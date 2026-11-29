@@ -79,7 +79,13 @@ test("no end date: nothing needed per month, never behind, no on-track bar; pace
   assert.equal(saving.estimatedCompletion.monthsToGo, Math.ceil(70_000 / saving.monthlyPace));
   assert.equal(goalTrack(saving), null);
 
-  const done = analyzeGoal({ targetAmount: 100_000, targetDate: null, contributions: [], startingAmount: 100_000, referenceDate: ref });
+  const done = analyzeGoal({
+    targetAmount: 100_000,
+    targetDate: null,
+    contributions: [],
+    startingAmount: 100_000,
+    referenceDate: ref,
+  });
   assert.equal(done.status, "completed");
 });
 
@@ -167,7 +173,11 @@ test("goalInputs: a main goal adds up its sub-goals; others use their own", () =
     startingAmount: 15_000,
     contributions: contributions.slice(0, 2),
   });
-  assert.equal(goalInputs({ ...goals[0], target_date: "2027-03-01" }, goals, contributions).targetDate, "2027-03-01", "its own date first");
+  assert.equal(
+    goalInputs({ ...goals[0], target_date: "2027-03-01" }, goals, contributions).targetDate,
+    "2027-03-01",
+    "its own date first",
+  );
   assert.deepEqual(goalInputs(goals[1], goals, contributions), {
     targetAmount: 60_000,
     targetDate: "2027-06-01",

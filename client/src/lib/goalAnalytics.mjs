@@ -122,7 +122,10 @@ export function goalInputs(goal, goals, contributions) {
   const subs = goals.filter((g) => g.parent_id === goal.id);
   const own = subs.length ? subs : [goal];
   const ids = new Set(own.map((g) => g.id));
-  const latest = own.reduce((/** @type {string | null} */ d, g) => (g.target_date && (!d || g.target_date > d) ? g.target_date : d), null);
+  const latest = own.reduce(
+    (/** @type {string | null} */ d, g) => (g.target_date && (!d || g.target_date > d) ? g.target_date : d),
+    null,
+  );
   return {
     targetAmount: own.reduce((s, g) => s + Number(g.target_amount), 0),
     targetDate: goal.target_date ?? latest,

@@ -68,7 +68,11 @@ test("planSplit: random plans never lose, make up or go below zero", () => {
     const savedBefore = rand(3) === 0 ? 0 : rand(1_000_000);
     const total = savedBefore + sum(contributions.map((c) => c.amount));
     const mode = ["equal", "target"][rand(2)];
-    const shares = splitShares(total, mode, Array.from({ length: n }, () => 1 + rand(5_000_000)));
+    const shares = splitShares(
+      total,
+      mode,
+      Array.from({ length: n }, () => 1 + rand(5_000_000)),
+    );
     const plan = planSplit({ savedBefore, contributions, shares });
     assert.equal(sum(plan.savedBefore), savedBefore);
     plan.savedBefore.forEach((x) => assert.ok(x >= 0));
@@ -88,7 +92,15 @@ test("splitGoal sends the sub-goals with their 'already saved' share and the con
   const calls = [];
   const sb = { rpc: async (...a) => (calls.push(a), { data: [], error: null }) };
   const plan = { savedBefore: [7, 0], contributions: [{ id: "c", parts: [0, 3] }] };
-  await splitGoal(sb, "g1", [{ name: "A", target_amount: 100 }, { name: "B", target_amount: 50, target_date: null }], plan);
+  await splitGoal(
+    sb,
+    "g1",
+    [
+      { name: "A", target_amount: 100 },
+      { name: "B", target_amount: 50, target_date: null },
+    ],
+    plan,
+  );
   assert.deepEqual(calls, [
     [
       "split_goal",

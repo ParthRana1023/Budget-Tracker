@@ -26,6 +26,10 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Bills, limits and goal targets re-price at each new cycle's rate; logged entries keep theirs.
   - If the rates service is down, the last cached rate is used and you can type your own.
 - **Payment Methods**: Tag expenses with how they were paid (card, UPI, cash and more), with defaults per recurring bill, a Ledger filter and a Reports breakdown.
+- **Credit Cards**: Several cards, each with its statement and due day. The Dashboard shows what you owe on each and when it's due, with reminders before the due date. Card spend counts toward safe to spend when you spend it, so paying the bill never counts twice.
+- **Cycle Review & Rollover**: Near payday, review the cycle and choose how its leftover is placed: carried into the next cycle, saved, or moved to goals, always the whole amount. A payday job applies your choice, along with any new category limits.
+- **Goals**: Sub-goals, goals with or without an end date, and Undo for splitting or deleting a goal.
+- **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), and split one expense across up to 5 categories.
 - **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders and a weekly summary with what's safe to spend.
 - **Spending Habits & Analytics**:
   - Month-over-month comparisons, savings rate tracking, and spending pace curves.
@@ -41,9 +45,11 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Two-way CSV export and import with preview, deduplication, and row-level validation. Each exported entry carries the currency it was recorded in.
   - Complete permanent account deletion with automated avatar storage cleanup.
 - **Custom Preferences**:
-  - Number formatting: Indian (`1,00,000.00`), International (`100,000.00`), and European (`100.000,00`).
+  - Number formatting: Indian (`1,00,000`), International (`100,000`), and European (`100.000`). Amounts show in whole units; exports and exchange rates keep the exact figure.
   - Weekday start preference (Monday or Sunday).
   - Dark, light, and system theme support.
+  - Accessibility: reduce motion (or follow the device), larger text, higher contrast, underlined links and a stronger focus ring.
+- **Cookies & Privacy**: A first-visit banner and Settings › Cookies & privacy. Essential storage is always on; preferences, the offline copy and analytics (Vercel Analytics, off by default) are your choice per device. `/cookies` lists every key the app stores.
 
 ---
 
@@ -56,7 +62,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 | **Auth & Security** | Supabase Auth via `@supabase/ssr` (PKCE, cookie sessions)                                                                                |
 | **Background Jobs** | Supabase Edge Functions (Deno), `pg_cron`, `pg_net`, Resend API, Web Push (VAPID)                                                        |
 | **Exchange Rates**  | [Frankfurter](https://frankfurter.dev/) (ECB reference rates), cached in Postgres                                                        |
-| **Hosting**         | Vercel, with Vercel Analytics and Speed Insights                                                                                         |
+| **Hosting**         | Vercel, with Vercel Analytics and Speed Insights (only after the user allows analytics)                                                  |
 | **Tooling & Tests** | TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                       |
 
 ---
@@ -82,6 +88,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
                     ┌──────────────────────────────────────────────┐
                     │  Supabase Edge Functions · Resend · Web Push │
                     │   Hourly notification job (quiet hours aware)│
+                    │   Hourly payday job (cycle rollover)         │
                     └──────────────────────────────────────────────┘
 ```
 
@@ -201,6 +208,8 @@ To update a project that already has data, run only the migrations it doesn't ha
 | **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                              |
 | **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                             |
 | **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                |
+| **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `npx supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).        |
+| **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                  |
 | **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                     |
 
 ---
@@ -209,7 +218,7 @@ To update a project that already has data, run only the migrations it doesn't ha
 
 ```bash
 # Unit tests across all timezones (UTC, Asia/Kolkata, America/Los_Angeles, Pacific/Auckland).
-# Covers client/src and the notification job's logic in server/supabase/functions.
+# Covers client/src and the notification and payday jobs' logic in server/supabase/functions.
 npm run test:unit
 
 # Check code formatting with Prettier
@@ -242,7 +251,7 @@ Budget-Tracker/
 │   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks
 │   │   │   ├── dashboard/      # Safe to spend, Until Payday, Ledger, Budgets
-│   │   │   ├── onboarding/     # 5-step interactive setup flow
+│   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   └── settings/       # Settings and Account management views
 │   │   ├── components/         # React UI components & dialog popups
 │   │   ├── lib/                # Pure business logic (cycle, periods, money, reports, log)
@@ -250,8 +259,8 @@ Budget-Tracker/
 │   └── tests/                  # Playwright E2E test suites
 ├── server/                     # Database and background jobs (no Node server; the API lives in client/)
 │   └── supabase/
-│       ├── cron/               # Scheduled pg_cron notification scripts
-│       ├── functions/          # Deno Edge Functions (send-notifications, with its unit tests; _shared/budget mirrors client/src/lib maths)
+│       ├── cron/               # pg_cron schedules for the notification and payday jobs
+│       ├── functions/          # Deno Edge Functions (send-notifications, cycle-rollover, with their unit tests; _shared/budget mirrors client/src/lib maths)
 │       ├── migrations/         # Versioned SQL migration files
 │       ├── tests/database/     # pgTAP database tests
 │       └── savefirst_full_setup.sql # Consolidated idempotent database setup

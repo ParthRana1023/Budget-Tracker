@@ -88,7 +88,8 @@ export function checkImport(text, { categories, existing = [] }) {
       return skip("Date isn’t YYYY-MM-DD");
     if (type === "savings_transfer" || type === "reserve_transfer")
       return skip("Savings and reserve moves aren’t imported");
-    if (type !== "expense" && type !== "income" && type !== "card_payment") return skip(`Unknown type “${get(at.type)}”`);
+    if (type !== "expense" && type !== "income" && type !== "card_payment")
+      return skip(`Unknown type “${get(at.type)}”`);
     // Optional column (exports since the base currency could change): only today's base goes in.
     const cur = get(at.currency).toUpperCase();
     if (cur && cur !== baseCurrency()) return skip(`In ${cur}; only ${baseCurrency()} amounts can be imported`);
