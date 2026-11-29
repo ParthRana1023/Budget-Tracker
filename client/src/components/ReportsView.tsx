@@ -25,6 +25,7 @@ import Drawer from "./ui/Drawer";
 import { useToast } from "./ui/Toast";
 import { CARD_H2, type Category, type CreditCard, type RecurringItem, type Settings, type Tx } from "./dashboard/types";
 import CardsReport from "./CardsReport";
+import { categoryParts } from "@/lib/split.mjs";
 
 /** Spend by payment method colours (design handoff v3): Not set is striped and always last. */
 const METHOD_COLOR: Record<string, string> = {
@@ -171,10 +172,14 @@ export default function ReportsView({
         }${t.recorded_currency ? ` · ${formatExact(Number(t.recorded_amount), t.recorded_currency)}` : ""}`,
         amt: Number(t.amount),
       }));
+  // A split expense shows as one row per part, each in its own category.
   const flexEntries = (cy: Cycle, filter: (t: Tx) => boolean = () => true) =>
-    (cy.entries as Tx[]).filter(
-      (t) => t.type === "expense" && !t.from_reserve && byId.get(t.category_id ?? "")?.type !== "fixed" && filter(t),
-    );
+    (cy.entries as Tx[])
+      .filter((t) => t.type === "expense" && !t.from_reserve)
+      .flatMap((t) =>
+        categoryParts(t).map((p) => ({ ...t, category_id: p.category_id, amount: p.amount, split: null })),
+      )
+      .filter((t) => byId.get(t.category_id ?? "")?.type !== "fixed" && filter(t));
   const open = (title: string, sub: string, rows: DrillRow[]) => setDrill({ title, sub, rows });
   const empty = tab === "habits" ? cur.flex + (prev?.flex ?? 0) === 0 : done.length === 0;
 

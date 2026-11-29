@@ -5,11 +5,13 @@
 import { recurringStatus } from "./recurringStatus.mjs";
 import { effectiveDate } from "./cycle.mjs";
 import { planFor } from "./plan.mjs";
+import { categoryParts } from "./split.mjs";
 
 /**
  * @typedef {{ id: string, name: string, type: "fixed" | "flexible", monthly_limit: number, due_day?: number | null, is_active?: boolean }} Category
  * @typedef {{ id: string, type: string, amount: number, date: string, category_id?: string | null,
- *   from_reserve?: boolean, source?: string | null, external_id?: string | null }} Tx
+ *   from_reserve?: boolean, source?: string | null, external_id?: string | null,
+ *   split?: Array<{ category_id: string, amount: number }> | null }} Tx
  */
 
 /**
@@ -39,10 +41,13 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     flexSpent = 0;
   for (const t of cycleTransactions) {
     if (t.type === "expense" && !t.from_reserve) {
-      const c = t.category_id ? byId.get(t.category_id) : undefined;
-      if (c) spentByCat.set(c.id, (spentByCat.get(c.id) ?? 0) + amt(t));
-      // Uncategorised or switched-off categories still cost money: count them as everyday spending.
-      if (!c || c.type === "flexible") flexSpent += amt(t);
+      // A split expense counts each part in its own category.
+      for (const p of categoryParts(t)) {
+        const c = p.category_id ? byId.get(p.category_id) : undefined;
+        if (c) spentByCat.set(c.id, (spentByCat.get(c.id) ?? 0) + p.amount);
+        // Uncategorised or switched-off categories still cost money: count them as everyday spending.
+        if (!c || c.type === "flexible") flexSpent += p.amount;
+      }
     } else if (t.type === "income") income += amt(t);
     else if (t.type === "savings_transfer") {
       if (t.source === "windfall") windfallSaved += amt(t);

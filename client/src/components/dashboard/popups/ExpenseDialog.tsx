@@ -3,7 +3,9 @@
 // Log expense (design handoff, Popups).
 
 import { createClient } from "@/utils/supabase/client";
-import { inr, showTyped } from "@/lib/money.mjs";
+import { Split, X } from "lucide-react";
+import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
+import { splitProblem } from "@/lib/split.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Category } from "../types";
@@ -27,6 +29,8 @@ import {
   Suggestions,
   safeAfterPreview,
   toField,
+  cleanAmount,
+  paise,
   useForeign,
   usePopupForm,
   type PreviewProps,
@@ -101,12 +105,21 @@ export default function ExpenseDialog({
     day: "",
     itemId: (item?.id ?? null) as string | null,
     cardId: startCard ?? liveCards[0]?.id ?? null,
+    /** Split across categories (handoff v4 §7): rows of category and typed amount; null = one category. */
+    split: null as Array<{ categoryId: string; amount: string }> | null,
   });
   // Typed in any supported currency; saved in the base currency at this cycle's rate.
   const fx = useForeign(period.startStr);
   const typed = fx.toBase(form.amount);
   const amount = typed.amount;
   const cat = form.categoryId ? model.byId.get(form.categoryId) : undefined;
+  // Not for reserve payments or repeating entries: those keep one category.
+  const canSplit = !form.fromReserve && !form.itemId && !form.repeat;
+  const splitOn = canSplit && !!form.split;
+  const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
+  const splitLeft = amount - parts.reduce((t, x) => t + x.amount, 0);
+  const putPart = (i: number, p: Partial<{ categoryId: string; amount: string }>) =>
+    set({ split: form.split!.map((r, j) => (j === i ? { ...r, ...p } : r)) });
   const spent = (c: Category) => model.spentByCat.get(c.id) ?? 0;
 
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
@@ -154,12 +167,13 @@ export default function ExpenseDialog({
         type: "expense",
         amount,
         date: form.date,
-        category_id: form.categoryId || null,
+        category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
         from_reserve: form.fromReserve,
+        split: splitOn && splitLeft === 0 ? parts : null,
       },
     ]);
     preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this");
-    if (cat?.type === "flexible" && Number(cat.monthly_limit) > 0 && !form.fromReserve) {
+    if (!splitOn && cat?.type === "flexible" && Number(cat.monthly_limit) > 0 && !form.fromReserve) {
       const limit = Number(cat.monthly_limit),
         b4 = spent(cat),
         aft = b4 + amount;
@@ -174,7 +188,7 @@ export default function ExpenseDialog({
           tone: "warn",
         });
     }
-    if (cat?.type === "fixed" && spent(cat) + amount <= Number(cat.monthly_limit)) {
+    if (!splitOn && cat?.type === "fixed" && spent(cat) + amount <= Number(cat.monthly_limit)) {
       preview = {
         ...preview,
         label: "Paid from reserved bills",
@@ -192,14 +206,18 @@ export default function ExpenseDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (!form.categoryId) return setError("Pick a category.");
+    if (splitOn) {
+      const problem = splitProblem(parts, amount, inr);
+      if (problem) return setError(problem);
+    } else if (!form.categoryId) return setError("Pick a category.");
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
     if (form.date < period.startStr || form.date > today) return setError("Pick a date in this cycle, up to today.");
     if (form.fromReserve && amount > model.reserveLeft)
       return setError(`The annual bills reserve only has ${inr(model.reserveLeft)} left.`);
-    const note = form.note.trim() || cat!.name;
+    const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
+    const note = form.note.trim() || (splitOn ? names.join(" + ") : cat!.name);
     const payee = form.payee.trim() || null;
     const supabase = createClient();
     const viaRecurring = !!form.itemId || form.repeat;
@@ -216,7 +234,8 @@ export default function ExpenseDialog({
               type: "expense",
               amount,
               date: form.date,
-              category_id: form.categoryId,
+              category_id: splitOn ? parts[0].category_id : form.categoryId,
+              split: splitOn ? parts : null,
               note,
               payee,
               payment_method: form.method,
@@ -277,7 +296,7 @@ export default function ExpenseDialog({
         onClose();
         const madeRule = form.repeat && !form.itemId;
         await ctx.saved(
-          `Logged ${inr(amount)} to ${cat!.name}${form.fromReserve ? " · paid from reserve" : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
+          `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${form.fromReserve ? " · paid from reserve" : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
           async () => {
             const { data: row } = await supabase.from("transactions").select("external_id").eq("id", txId).single();
             const del = await supabase.from("transactions").delete().eq("id", txId);
@@ -443,7 +462,119 @@ export default function ExpenseDialog({
           <span className="pt-1 font-serif text-[17px] text-ink-2 italic">Fixed bills</span>
           <div className={grid}>{model.fixed.map(tile)}</div>
         </div>
+        {canSplit && !splitOn && (
+          <button
+            type="button"
+            onClick={() =>
+              set({
+                split: [
+                  { categoryId: form.categoryId, amount: "" },
+                  { categoryId: "", amount: "" },
+                ],
+              })
+            }
+            className="flex h-10 cursor-pointer items-center gap-2 self-start rounded-full border border-dashed border-line-2 bg-transparent px-4 text-[13px] font-semibold hover:border-ink-2"
+          >
+            <Split size={14} aria-hidden />
+            Split across categories
+          </button>
+        )}
       </div>
+      {splitOn && (
+        <div
+          role="group"
+          aria-labelledby="ex-split-l"
+          className="flex flex-col gap-2.5 rounded-[14px] border border-line-2 bg-tile-2 p-3.5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span id="ex-split-l" className="text-sm font-semibold">
+              Split this expense
+            </span>
+            <button
+              type="button"
+              onClick={() => set({ split: null })}
+              className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-ink-2 underline underline-offset-2"
+            >
+              Don’t split
+            </button>
+          </div>
+          {form.split!.map((r, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label={`Part ${i + 1} category`}
+                value={r.categoryId}
+                onChange={(e) => putPart(i, { categoryId: e.target.value })}
+                className={`${FIELD} h-11 min-w-0 flex-[2_1_160px]`}
+              >
+                <option value="">Pick a category</option>
+                {[...model.flex, ...model.fixed]
+                  .filter((c) => c.id === r.categoryId || !form.split!.some((x) => x.categoryId === c.id))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+              <span className="flex h-11 min-w-0 flex-[1_1_120px] items-center gap-1 rounded-xl border border-line-2 bg-tile px-3 focus-within:border-lime">
+                <span className="text-muted">{currencySymbol()}</span>
+                <input
+                  inputMode="decimal"
+                  aria-label={`Part ${i + 1} amount`}
+                  placeholder="0"
+                  value={showTyped(r.amount)}
+                  onChange={(e) => putPart(i, { amount: cleanAmount(e.target.value) })}
+                  className="tabular min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
+                />
+              </span>
+              <button
+                type="button"
+                onClick={() => set({ split: form.split!.filter((_, j) => j !== i) })}
+                disabled={form.split!.length <= 2}
+                aria-label={`Remove part ${i + 1}`}
+                className="flex h-9 w-9 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-2 hover:bg-tile disabled:cursor-default disabled:opacity-35"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            {form.split!.length < 5 ? (
+              <button
+                type="button"
+                onClick={() => set({ split: [...form.split!, { categoryId: "", amount: "" }] })}
+                className="h-9 cursor-pointer rounded-full border border-dashed border-line-2 bg-transparent px-3.5 text-[13px] font-semibold hover:border-ink-2"
+              >
+                + Add category
+              </button>
+            ) : (
+              <span />
+            )}
+            <span
+              role="status"
+              aria-live="polite"
+              className="tabular text-[13px] font-semibold"
+              style={{
+                color:
+                  amount <= 0
+                    ? "var(--muted)"
+                    : splitLeft === 0
+                      ? "var(--lime-text)"
+                      : splitLeft > 0
+                        ? "var(--ink-2)"
+                        : "var(--danger)",
+              }}
+            >
+              {amount <= 0
+                ? "Enter the total first"
+                : splitLeft === 0
+                  ? "Adds up to the total"
+                  : splitLeft > 0
+                    ? `${inr(splitLeft)} left to assign`
+                    : `${inr(-splitLeft)} over the total`}
+            </span>
+          </div>
+        </div>
+      )}
 
       <MethodPicker
         id="ex-method"

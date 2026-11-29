@@ -33,6 +33,8 @@ export interface Tx {
   payment_method?: PaymentMethod | null;
   /** The card on credit-card spend and card payments (credit_cards.id); null otherwise. */
   card_id?: string | null;
+  /** A split expense (handoff v4 §7): base amounts per category; category_id is the first part's. */
+  split?: Array<{ category_id: string; amount: number }> | null;
   /** A foreign entry: what was typed (minor units of original_currency), the cycle's rate and its date. */
   original_amount?: number | null;
   original_currency?: string | null;

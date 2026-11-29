@@ -6,6 +6,7 @@ import { addDaysStr, cycleDayOf, dueDateInCycle } from "./cycle.mjs";
 import { parseLocalDate } from "./periods.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { toMinor } from "./money.mjs";
+import { categoryParts } from "./split.mjs";
 
 const HISTORY_DAYS = 90;
 const isRecurringEntry = (/** @type {{ external_id?: string | null }} */ t) =>
@@ -36,14 +37,18 @@ export function projectUntilPayday({
   const DAY = period.daysElapsed,
     N = period.totalDays;
   const amt = (t) => Number(t.amount);
-  const isFlexible = (t) => model.byId.get(t.category_id)?.type !== "fixed"; // uncategorised counts as everyday spending
-  const everyday = (t) => t.type === "expense" && !t.from_reserve && isFlexible(t) && !isRecurringEntry(t);
+  // The flexible part of an expense (all of it unless split with a fixed bill); uncategorised counts as everyday spending.
+  const flexAmt = (t) =>
+    categoryParts(t)
+      .filter((p) => model.byId.get(p.category_id)?.type !== "fixed")
+      .reduce((s, p) => s + p.amount, 0);
+  const everyday = (t) => t.type === "expense" && !t.from_reserve && !isRecurringEntry(t);
 
   // Pace: everyday spending so far this cycle. Recurring items are left out of the
   // average because they show up as their own drop on their due day.
   const spentSoFar = model.cycleTransactions
     .filter((t) => t.date <= today && everyday(t))
-    .reduce((s, t) => s + amt(t), 0);
+    .reduce((s, t) => s + flexAmt(t), 0);
   const pace = spentSoFar / Math.max(1, DAY);
   const burn = dailySpend ?? pace;
 
@@ -86,8 +91,9 @@ export function projectUntilPayday({
     if (!dv) continue;
     delta.set(day, (delta.get(day) ?? 0) + dv);
     const p = past.get(day) ?? { flex: 0, items: [] };
-    if (t.type === "expense" && isFlexible(t) && !isRecurringEntry(t)) p.flex += amt(t);
-    else p.items.push({ label: t.note || model.byId.get(t.category_id)?.name || "Entry", amount: dv });
+    const flex = t.type === "expense" && !isRecurringEntry(t) ? flexAmt(t) : 0;
+    p.flex += flex;
+    if (dv + flex) p.items.push({ label: t.note || model.byId.get(t.category_id)?.name || "Entry", amount: dv + flex });
     past.set(day, p);
   }
 
@@ -99,7 +105,8 @@ export function projectUntilPayday({
     cnt = Array(7).fill(0);
   const from = addDaysStr(today, -HISTORY_DAYS);
   for (let d = from; d < today; d = addDaysStr(d, 1)) cnt[weekdayOf(d)]++;
-  for (const t of transactions) if (t.date >= from && t.date < today && everyday(t)) sum[weekdayOf(t.date)] += amt(t);
+  for (const t of transactions)
+    if (t.date >= from && t.date < today && everyday(t)) sum[weekdayOf(t.date)] += flexAmt(t);
   const avg = sum.map((s, i) => (cnt[i] ? s / cnt[i] : 0));
   const mean = avg.reduce((a, b) => a + b, 0) / 7;
   const weight = avg.map((a) => (weekPattern && mean > 0 ? 0.35 + 0.65 * (a / mean) : 1));

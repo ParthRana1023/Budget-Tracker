@@ -2,6 +2,7 @@
 
 // Edit entry (design handoff, Popups): amount, category, date, note (+ payee, paid with), or delete.
 
+import { rescaleSplit } from "@/lib/split.mjs";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
@@ -66,8 +67,18 @@ export default function EditEntryDialog({
   const label = isExpense
     ? (model.byId.get(entry.category_id ?? "")?.name ?? entry.category?.name ?? "Uncategorised")
     : KIND[entry.type as keyof typeof KIND];
+  // A split keeps its parts (rescaled to a new amount) until another category is picked.
+  const keepsSplit = !!entry.split?.length && form.categoryId === (entry.category_id ?? "");
   const after = ctx.previewSafe(
-    [{ ...entry, amount, date: form.date, category_id: isExpense ? form.categoryId || null : entry.category_id }],
+    [
+      {
+        ...entry,
+        amount,
+        date: form.date,
+        category_id: isExpense ? form.categoryId || null : entry.category_id,
+        split: keepsSplit && amount > 0 ? rescaleSplit(entry.split!, amount) : null,
+      },
+    ],
     entry.id,
   );
 
@@ -88,6 +99,7 @@ export default function EditEntryDialog({
         payment_method: entry.payment_method ?? null,
         card_id: entry.card_id ?? null,
         ...(cur && { original_amount: entry.original_amount }),
+        ...(entry.split?.length && { split: entry.split }),
       })
       .eq("id", entry.id);
   };
@@ -152,6 +164,7 @@ export default function EditEntryDialog({
           fx_date: entry.fx_date ?? null,
           from_reserve: !!entry.from_reserve,
           external_id: entry.external_id,
+          split: entry.split ?? null,
         };
         const undo = isExpense ? () => createClient().from("transactions").insert(row) : undefined;
         await ctx.saved(`Deleted ${entry.note || label}`, undo);
@@ -208,6 +221,15 @@ export default function EditEntryDialog({
               </option>
             ))}
           </select>
+          {!!entry.split?.length && (
+            <span className="text-[13px] text-pretty text-muted">
+              {keepsSplit
+                ? `Split: ${rescaleSplit(entry.split, Math.max(amount, 0))
+                    .map((x) => `${model.byId.get(x.category_id)?.name ?? "Uncategorised"} ${inr(x.amount)}`)
+                    .join(" · ")}. Picking another category removes the split.`
+                : "Saving moves all of it to this category and removes the split."}
+            </span>
+          )}
         </Labeled>
       )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">

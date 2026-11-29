@@ -842,6 +842,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                   onIncome={() => openIncome()}
                   onExpense={() => openExpense()}
                   alwaysOpen={view === "ledger"}
+                  act={act}
                 />
               </div>
             )}

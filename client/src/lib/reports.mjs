@@ -4,6 +4,7 @@
 import { cycleFor } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, effectiveDate } from "./cycle.mjs";
 import { toMinor } from "./money.mjs";
+import { categoryParts } from "./split.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_L = [
@@ -83,13 +84,15 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
         if (t.source === "windfall") cy.extraSaved += amt(t);
         else cy.saved += amt(t);
       } else if (t.type === "expense" && !t.from_reserve) {
-        const c = byId.get(t.category_id);
-        if (c?.type === "fixed") cy.fixed += amt(t);
-        else {
-          cy.flex += amt(t);
-          cy.daily[cycleDayOf(t.date, period) - 1] += amt(t);
-          const key = c?.id ?? "none";
-          cy.byCat.set(key, (cy.byCat.get(key) ?? 0) + amt(t));
+        for (const p of categoryParts(t)) {
+          const c = byId.get(p.category_id);
+          if (c?.type === "fixed") cy.fixed += p.amount;
+          else {
+            cy.flex += p.amount;
+            cy.daily[cycleDayOf(t.date, period) - 1] += p.amount;
+            const key = c?.id ?? "none";
+            cy.byCat.set(key, (cy.byCat.get(key) ?? 0) + p.amount);
+          }
         }
       }
     }

@@ -4,7 +4,7 @@
 // Payment-method filter (design handoff v3, Payment): multi-select chips with this cycle's counts,
 // kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight,
   Banknote,
@@ -13,9 +13,14 @@ import {
   CircleEllipsis,
   CreditCard,
   ListFilter,
+  Search,
   Smartphone,
+  Split,
+  X,
 } from "lucide-react";
+import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr } from "@/lib/money.mjs";
+import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import {
   CARD_PAYMENTS,
@@ -38,6 +43,9 @@ const METHOD_ICON = {
   cash: Banknote,
   other: CircleEllipsis,
 };
+/** Bulk toolbar selects, on the --ink bar. */
+const TOOL_SELECT =
+  "h-10 min-w-0 flex-[1_1_140px] cursor-pointer rounded-full border border-line-2 bg-tile px-3.5 text-[13px] font-semibold text-ink outline-none disabled:cursor-default disabled:opacity-50";
 const nameOf = (k: string) => (k === "none" ? NOT_SET : k === CARD_PAYMENTS ? "Card payments" : methodLabel(k));
 
 export default function Ledger({
@@ -50,7 +58,15 @@ export default function Ledger({
   onIncome,
   onExpense,
   alwaysOpen = false,
+  act,
 }: {
+  /** One-tap write with a toast and optional Undo (DashboardClient's act): the bulk changes. */
+  act?: (
+    write: () => PromiseLike<{ error: unknown; data?: unknown }>,
+    message: string,
+    failMessage: string,
+    undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
+  ) => Promise<void>;
   entries: Tx[];
   byId: Map<string, Category>;
   /** Credit cards (archived too): names on card payments and, with two or more, on card spend. */
@@ -95,13 +111,75 @@ export default function Ledger({
   // Card payments filter as their own key (CARD_PAYMENTS), next to the expense methods.
   const methodOf = (t: Tx) => (t.type === "card_payment" ? CARD_PAYMENTS : (t.payment_method ?? "none"));
   const filtering = filter.length > 0;
-  const shown = filtering
-    ? entries.filter((t) => (t.type === "expense" || t.type === "card_payment") && filter.includes(methodOf(t)))
-    : entries;
+  // Search (handoff v4 §5) combines with the method filter.
+  const [q, setQ] = useState("");
+  const query = q.trim();
+  const catName = (id: string | null | undefined) => (id ? byId.get(id)?.name : undefined);
+  const shown = entries.filter(
+    (t) =>
+      (!filtering || ((t.type === "expense" || t.type === "card_payment") && filter.includes(methodOf(t)))) &&
+      ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)),
+  );
   const spent = shown.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
   const n = shown.length,
     word = n === 1 ? "entry" : "entries";
   const days = [...new Set(shown.map((t) => t.date))].sort().reverse();
+  const onSearchKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && q) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQ("");
+    }
+  };
+
+  // Select mode (handoff v4 §6): rows become checkboxes; the toolbar acts on the selected rows.
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
+  const sel = picked.filter((id) => entries.some((t) => t.id === id));
+  const selExpenses = entries.filter((t) => sel.includes(t.id) && t.type === "expense");
+  const allOn = n > 0 && shown.every((t) => sel.includes(t.id));
+  const entriesWord = (k: number) => `${k} ${k === 1 ? "entry" : "entries"}`;
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+    setAsking(false);
+  };
+  const bulk = (rpc: string, args: object, message: string, undoRpc: "restore_fields" | "restore_rows") => {
+    const db = createClient();
+    stopSelecting();
+    void act?.(
+      () => db.rpc(rpc, { p_ids: sel, ...args }),
+      message,
+      "Couldn’t save. Check your connection and try again. Nothing was changed.",
+      (data) => db.rpc(undoRpc, { p_rows: data }),
+    );
+  };
+  const moveTo = (id: string) => {
+    const c = byId.get(id);
+    if (!c) return;
+    bulk(
+      "bulk_set_category",
+      { p_category_id: id },
+      `Moved ${entriesWord(selExpenses.length)} to ${c.name}`,
+      "restore_fields",
+    );
+  };
+  const payWith = (v: string) => {
+    const [method, card] = v.split(":");
+    const name = card ? (cardName.get(card) ?? methodLabel(method)) : methodLabel(method);
+    bulk(
+      "bulk_set_method",
+      { p_method: method, p_card_id: card ?? null },
+      `${entriesWord(selExpenses.length)} set to ${name}`,
+      "restore_fields",
+    );
+  };
+  const remove = () => {
+    if (sel.length >= 5 && !asking) return setAsking(true);
+    bulk("bulk_delete", {}, `Deleted ${entriesWord(sel.length)}`, "restore_rows");
+  };
+  const liveCards = cards.filter((c) => !c.archived_at);
 
   const row = (t: Tx) => {
     const cat = t.category_id ? byId.get(t.category_id) : undefined;
@@ -166,6 +244,51 @@ export default function Ledger({
       </div>
       {open && (
         <div id="ledger-body" className="flex flex-col">
+          {entries.length > 0 && (
+            <div className="flex items-center gap-2 pt-3">
+              <span className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-line-2 bg-tile-2 px-3.5 focus-within:border-lime">
+                <Search size={16} aria-hidden className="flex-none text-muted" />
+                <input
+                  id="lg-q"
+                  type="search"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={onSearchKey}
+                  placeholder="Search notes, payees, categories, amounts"
+                  aria-label="Search the ledger"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {q && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQ("");
+                      document.getElementById("lg-q")?.focus();
+                    }}
+                    aria-label="Clear search"
+                    className="flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-2 hover:bg-tile"
+                  >
+                    <X size={14} aria-hidden />
+                  </button>
+                )}
+              </span>
+              {act && (
+                <button
+                  type="button"
+                  onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
+                  aria-pressed={selecting}
+                  className="h-10 flex-none cursor-pointer rounded-full border px-4 text-[13px] font-semibold"
+                  style={{
+                    borderColor: selecting ? "var(--ink)" : "var(--line-2)",
+                    background: selecting ? "var(--ink)" : "transparent",
+                    color: selecting ? "var(--bg)" : "var(--ink)",
+                  }}
+                >
+                  {selecting ? "Done" : "Select"}
+                </button>
+              )}
+            </div>
+          )}
           {(expenses.length > 0 || payments.length > 0) && (
             <div
               role="group"
@@ -224,7 +347,10 @@ export default function Ledger({
             className="flex flex-col"
             style={{ animation: "sf-rise .3s var(--ease-out-soft) both" }}
           >
-            {filtering && n > 0 && (
+            <div role="status" aria-live="polite" className="tabular text-[13px] text-muted empty:hidden">
+              {query && n > 0 ? `${entriesWord(n)} match “${query}”${spent ? ` · ${inr(spent)} spent` : ""}` : ""}
+            </div>
+            {filtering && !query && n > 0 && (
               <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1.5 text-[13px] text-muted">
                 <span className="tabular">
                   {n} of {expenses.length} expenses · {filter.map(nameOf).join(", ")} · {inr(spent)}
@@ -245,14 +371,35 @@ export default function Ledger({
                     .map((t) => {
                       const r = row(t);
                       const note = ("title" in r && r.title) || t.note || r.cat;
+                      const on = selecting && sel.includes(t.id);
                       return (
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => onEdit(t)}
-                          aria-label={`Edit ${note}, ${r.amt}`}
+                          {...(selecting
+                            ? {
+                                role: "checkbox",
+                                "aria-checked": on,
+                                "aria-label": `${note}, ${r.amt}`,
+                                onClick: () => setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                              }
+                            : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
                           className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
+                          style={on ? { background: "var(--lime-soft)" } : undefined}
                         >
+                          {selecting && (
+                            <span
+                              aria-hidden
+                              className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
+                              style={{
+                                borderColor: on ? "var(--lime)" : "var(--line-2)",
+                                background: on ? "var(--lime)" : "transparent",
+                                color: "var(--lime-ink)",
+                              }}
+                            >
+                              {on && <Check size={13} />}
+                            </span>
+                          )}
                           <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
                             {t.type === "card_payment" && (
                               <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
@@ -262,6 +409,17 @@ export default function Ledger({
                           <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
                             {r.cat}
                           </span>
+                          {!!t.split?.length && (
+                            <span
+                              title={t.split
+                                .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
+                                .join(" · ")}
+                              className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                            >
+                              <Split size={11} aria-hidden />
+                              Split · {t.split.length}
+                            </span>
+                          )}
                           {t.payment_method && (
                             <MethodChip
                               method={t.payment_method}
@@ -293,12 +451,22 @@ export default function Ledger({
                 </div>
               </div>
             ))}
-            {n === 0 && filtering && (
+            {n === 0 && query && (
+              <div className="flex flex-col items-start gap-2.5 pt-3.5 pb-1.5">
+                <p className="m-0 font-serif text-xl text-pretty text-ink-2 italic">
+                  Nothing matches “{query}”. Try a payee, a category or an amount like 450.
+                </p>
+                <button type="button" onClick={() => setQ("")} className={`${PILL_LINE} h-9 px-3.5`}>
+                  Clear search
+                </button>
+              </div>
+            )}
+            {n === 0 && filtering && !query && (
               <p className="m-0 pt-3.5 pb-1.5 font-serif text-xl text-pretty text-ink-2 italic">
                 Nothing paid with {filter.map(nameOf).join(" or ")} this cycle.
               </p>
             )}
-            {n === 0 && !filtering && (
+            {n === 0 && !filtering && !query && (
               <div className="flex flex-col items-start gap-3 pt-[22px] pb-1.5">
                 <p className="m-0 font-serif text-[22px] text-pretty text-ink-2 italic">
                   No entries this cycle. Record your salary first, then log spending as it happens.
@@ -314,6 +482,105 @@ export default function Ledger({
               </div>
             )}
           </div>
+          {selecting && (
+            <div
+              role="toolbar"
+              aria-label="Selected entries"
+              className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 mt-3 flex flex-col gap-2.5 rounded-2xl bg-ink p-3.5 text-bg min-[720px]:bottom-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-sm">
+                <span className="font-semibold" aria-live="polite">
+                  {sel.length ? `${entriesWord(sel.length)} selected` : "Tap entries to select"}
+                </span>
+                {n > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPicked(
+                        allOn
+                          ? sel.filter((id) => !shown.some((t) => t.id === id))
+                          : [...new Set([...sel, ...shown.map((t) => t.id)])],
+                      )
+                    }
+                    className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-bg underline underline-offset-2"
+                  >
+                    {allOn ? "Clear selection" : `Select all ${n}`}
+                  </button>
+                )}
+              </div>
+              {asking ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-danger-soft px-3.5 py-3 text-[13px] text-danger"
+                >
+                  <span className="flex-[1_1_220px] font-semibold text-pretty">
+                    Delete {sel.length} entries? They come out of every total. You can undo straight after.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAsking(false)}
+                    className="h-9 cursor-pointer rounded-full border border-danger bg-transparent px-3.5 text-[13px] font-semibold text-danger"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={remove}
+                    className="h-9 cursor-pointer rounded-full border-0 bg-danger px-3.5 text-[13px] font-bold text-danger-ink"
+                  >
+                    Delete {sel.length}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    aria-label="Move to category"
+                    value=""
+                    disabled={!selExpenses.length}
+                    onChange={(e) => moveTo(e.target.value)}
+                    className={TOOL_SELECT}
+                  >
+                    <option value="">Category…</option>
+                    {[...byId.values()].map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Set how it was paid"
+                    value=""
+                    disabled={!selExpenses.length}
+                    onChange={(e) => payWith(e.target.value)}
+                    className={TOOL_SELECT}
+                  >
+                    <option value="">Paid with…</option>
+                    {PAYMENT_METHODS.flatMap(([k, label]) =>
+                      k === "credit_card" && liveCards.length > 1
+                        ? liveCards.map((c) => (
+                            <option key={c.id} value={`credit_card:${c.id}`}>
+                              Credit · {c.name}
+                            </option>
+                          ))
+                        : [
+                            <option key={k} value={k}>
+                              {label}
+                            </option>,
+                          ],
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={remove}
+                    disabled={!sel.length}
+                    className="h-10 cursor-pointer rounded-full border-0 bg-danger px-4 text-[13px] font-bold text-danger-ink disabled:cursor-default disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Reveal>
