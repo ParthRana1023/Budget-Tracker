@@ -38,7 +38,8 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     regularSaved = 0,
     windfallSaved = 0,
     reservedThisCycle = 0,
-    flexSpent = 0;
+    flexSpent = 0,
+    carryIn = 0;
   for (const t of cycleTransactions) {
     if (t.type === "expense" && !t.from_reserve) {
       // A split expense counts each part in its own category.
@@ -49,11 +50,19 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
         if (!c || c.type === "flexible") flexSpent += p.amount;
       }
     } else if (t.type === "income") income += amt(t);
+    // Last cycle's leftover carried in (handoff v4 §8): it counts from this cycle's first day.
+    else if (t.type === "carry_over") carryIn += amt(t);
     else if (t.type === "savings_transfer") {
-      if (t.source === "windfall") windfallSaved += amt(t);
+      // Leftover moved to savings at payday counts outside the target, like windfall savings.
+      if (t.source === "windfall" || t.source === "rollover") windfallSaved += amt(t);
       else regularSaved += amt(t);
     } else if (t.type === "reserve_transfer") reservedThisCycle += amt(t);
   }
+
+  // This cycle's leftover carried on to the next: dated this cycle's last day, it leaves it.
+  const carryOut = transactions
+    .filter((t) => t.type === "carry_over" && t.date >= period.startStr && t.date <= period.endStr)
+    .reduce((s, t) => s + amt(t), 0);
 
   // The reserve is a running balance across cycles.
   let reserveIn = 0,
@@ -89,9 +98,11 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     pct = Number(plan.savings_pct ?? 0);
   const savingsTarget = Math.round((takeHome * pct) / 100);
   const savingsSetAside = Math.max(savingsTarget, regularSaved);
-  // No income recorded this cycle yet: nothing is safe to spend (never a negative figure).
+  // No income recorded (or carried in) this cycle yet: nothing is safe to spend (never a negative figure).
   const safe =
-    income > 0 ? income - savingsSetAside - windfallSaved - reservedThisCycle - fixedCommitted - flexSpent : 0;
+    income > 0 || carryIn > 0
+      ? income + carryIn - savingsSetAside - windfallSaved - reservedThisCycle - fixedCommitted - flexSpent - carryOut
+      : 0;
 
   const flexBudget = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
   const expectedByToday = Math.round((flexBudget * period.daysElapsed) / period.totalDays);
@@ -104,6 +115,8 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     spentByCat,
     skippedCats,
     income,
+    carryIn,
+    carryOut,
     savingsTarget,
     regularSaved,
     windfallSaved,

@@ -201,6 +201,14 @@ export default function Ledger({
         color: "var(--ink-2)",
       };
     }
+    // Last cycle's leftover (handoff v4 §8), counted from this cycle's first day.
+    if (t.type === "carry_over")
+      return {
+        title: "Carried from last cycle",
+        cat: "Carry over",
+        amt: `+ ${inr(t.amount)}`,
+        color: "var(--lime-text)",
+      };
     return { cat: "Reserved", amt: `→ ${inr(t.amount)}`, color: "var(--muted)" };
   };
 
@@ -383,7 +391,9 @@ export default function Ledger({
                                 "aria-label": `${note}, ${r.amt}`,
                                 onClick: () => setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
                               }
-                            : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
+                            : t.type === "carry_over"
+                              ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
+                              : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
                           className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
                           style={on ? { background: "var(--lime-soft)" } : undefined}
                         >

@@ -15,7 +15,14 @@ const TAG = "flex-[0_0_108px] text-xs font-bold tracking-[.09em] uppercase";
 export type DueRow = { item: RecurringItem; dueDate: string };
 export type Warning = { key: string; name: string; level: "80" | "over"; pct: number; spent: number; limit: number };
 /** Any other notice (exchange rates, base currency): a tag, a sentence and Dismiss. */
-export type Note = { key: string; label: string; tone: string; text: string };
+export type Note = {
+  key: string;
+  label: string;
+  tone: string;
+  text: string;
+  /** A lime button before Dismiss, e.g. "Review cycle". */
+  action?: { label: string; onClick: () => void };
+};
 
 export default function Notices({
   due,
@@ -85,9 +92,16 @@ export default function Notices({
                 {n.label}
               </span>
               <span className="min-w-0 flex-[1_1_240px] font-serif text-xl text-pretty">{n.text}</span>
-              <button type="button" onClick={() => onDismiss(n.key)} className={PILL_LINE}>
-                Dismiss
-              </button>
+              <span className="flex gap-1.5">
+                {n.action && (
+                  <button type="button" onClick={n.action.onClick} className={PILL_LIME}>
+                    {n.action.label}
+                  </button>
+                )}
+                <button type="button" onClick={() => onDismiss(n.key)} className={PILL_LINE}>
+                  Dismiss
+                </button>
+              </span>
             </div>
           ))}
           {due.map(({ item, dueDate }) => (

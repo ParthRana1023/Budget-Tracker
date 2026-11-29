@@ -52,8 +52,23 @@ import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
 import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
 import CardBillDialog from "./dashboard/popups/CardBillDialog";
+import ReviewDialog, { monthName, type Review } from "./dashboard/popups/ReviewDialog";
+import { REVIEW_DAYS, liveGoals } from "@/lib/rollover.mjs";
+import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
+
+/** What last payday did with the old cycle's leftover (cycle_rollovers). */
+type Rollover = {
+  id: string;
+  cycle_end: string;
+  leftover: number;
+  carried: number;
+  saved: number;
+  to_goals: Array<{ goal_id: string; amount: number }>;
+  rule_source: "review" | "last" | "default";
+  seen_at: string | null;
+};
 
 const NOTES_OFF_KEY = "sf-notes-off";
 const TX_SELECT = "*, category:categories(name, type)";
@@ -153,6 +168,11 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
   /** "Card bill paid": the card tapped, or null for the most urgent one. */
   const [payCard, setPayCard] = useState<{ cardId: string | null } | null>(null);
+  // End-of-cycle review (handoff v4 §8): this cycle's and the last one's, and what last payday did.
+  const [reviewOpen, setReviewOpen] = useState(false);
+  // null until loaded: the review sheet starts from them.
+  const [reviews, setReviews] = useState<{ own: Review | null; last: Review | null } | null>(null);
+  const [rollover, setRollover] = useState<Rollover | null>(null);
   const openExpense = (prefill: ExpensePrefill = {}) => setExpense(prefill);
   const openIncome = (expected = false) => setIncome({ expected });
 
@@ -178,6 +198,10 @@ export default function DashboardClient(props: DashboardClientProps) {
             : {},
       );
       window.history.replaceState(null, "", "/dashboard"); // a reload shouldn't reopen it
+    }
+    if (q.get("modal") === "review") {
+      setReviewOpen(true);
+      window.history.replaceState(null, "", "/dashboard");
     }
     // A tapped card bill reminder: ?modal=payCard&card=<card>, the sheet filled in for it.
     if (q.get("modal") === "payCard" && cards.some((c) => !c.archived_at)) {
@@ -349,6 +373,68 @@ export default function DashboardClient(props: DashboardClientProps) {
         ]
       : []),
   ];
+  const loadReviews = async () => {
+    const [r, ro] = await Promise.all([
+      db()
+        .from("cycle_reviews")
+        .select("cycle_end, rule, limits")
+        .eq("user_id", userId)
+        .lte("cycle_end", period.endStr)
+        .order("cycle_end", { ascending: false })
+        .limit(2),
+      db()
+        .from("cycle_rollovers")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("cycle_end", addDaysStr(period.startStr, -1))
+        .maybeSingle(),
+    ]);
+    const list = (r.data ?? []) as Review[];
+    setReviews({
+      own: list.find((x) => x.cycle_end === period.endStr) ?? null,
+      last: list.find((x) => x.cycle_end < period.endStr) ?? null,
+    });
+    setRollover((ro.data as Rollover | null) ?? null);
+  };
+  useEffect(() => {
+    void loadReviews();
+  }, [period.startStr, period.endStr]);
+  const goalName = (id: string) => goals.find((g) => g.id === id)?.name ?? "a goal";
+  const daysWord = `${period.daysRemaining} day${period.daysRemaining === 1 ? "" : "s"}`;
+  const cycleNotes = (
+    [
+      period.daysRemaining <= REVIEW_DAYS && {
+        key: `review-${period.endStr}`,
+        label: "Payday soon",
+        tone: "var(--lime-text)",
+        text: reviews?.own
+          ? `${monthName(period.startStr)} ends in ${daysWord}. You’ve set up how its leftover is placed; change it any time before payday.`
+          : `${monthName(period.startStr)} ends in ${daysWord}. See how the cycle went and set up the next one.`,
+        action: { label: "Review cycle", onClick: () => setReviewOpen(true) },
+      },
+      rollover &&
+        !rollover.seen_at &&
+        Number(rollover.leftover) > 0 && {
+          key: `rollover-${rollover.cycle_end}`,
+          label: "New cycle",
+          tone: "var(--lime-text)",
+          text: `${monthName(rollover.cycle_end)} ended with ${inr(Number(rollover.leftover))} left: ${[
+            Number(rollover.carried) > 0 && `${inr(Number(rollover.carried))} carried into this cycle`,
+            Number(rollover.saved) > 0 && `${inr(Number(rollover.saved))} to savings`,
+            ...rollover.to_goals.map((g) => `${inr(Number(g.amount))} to ${goalName(g.goal_id)}`),
+          ]
+            .filter(Boolean)
+            .join(", ")}. ${
+            rollover.rule_source === "review"
+              ? "As you chose in the review."
+              : rollover.rule_source === "last"
+                ? "Your choice from last time, as there was no review."
+                : "You hadn’t chosen yet, so it all carried over."
+          }`,
+          action: { label: "Change for next time", onClick: () => setReviewOpen(true) },
+        },
+    ] as Array<Note | false | null>
+  ).filter((n): n is Note => !!n && !notesOff.includes(n.key));
   const held = incomeSources.filter((i) => i.status === "expected");
   const holdTotal = held.reduce((s, i) => s + Number(i.amount), 0);
 
@@ -511,6 +597,9 @@ export default function DashboardClient(props: DashboardClientProps) {
       () => db().from("recurring_items").update({ active: item.active }).eq("id", item.id),
     );
   const dismiss = (key: string) => {
+    // What payday did is shown once, on any device.
+    if (rollover && key === `rollover-${rollover.cycle_end}`)
+      void db().from("cycle_rollovers").update({ seen_at: new Date().toISOString() }).eq("id", rollover.id);
     const next = [...notesOff, key];
     setNotesOff(next);
     try {
@@ -691,7 +780,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 <InstallCard />
 
                 <Notices
-                  notes={notes}
+                  notes={[...cycleNotes, ...notes]}
                   due={due}
                   warnings={warnings}
                   daysLeft={period.daysRemaining}
@@ -892,6 +981,18 @@ export default function DashboardClient(props: DashboardClientProps) {
       {categoriesOpen && <CategoriesDialog ctx={popupCtx} onClose={() => setCategoriesOpen(false)} />}
       {editingItem && <RecurringDialog ctx={popupCtx} item={editingItem} onClose={() => setEditingItem(null)} />}
       {payCard && <CardBillDialog ctx={popupCtx} cardId={payCard.cardId} onClose={() => setPayCard(null)} />}
+      {reviewOpen && reviews && (
+        <ReviewDialog
+          ctx={popupCtx}
+          own={reviews.own}
+          last={reviews.last}
+          live={liveGoals(goals, contribs)}
+          onClose={() => {
+            setReviewOpen(false);
+            void loadReviews();
+          }}
+        />
+      )}
     </div>
   );
 }

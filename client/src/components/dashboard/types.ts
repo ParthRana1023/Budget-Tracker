@@ -20,7 +20,7 @@ export interface Category {
 export interface Tx {
   id: string;
   /** card_payment: a card bill marked paid, a transfer (never spending; lib/cards.mjs). */
-  type: "expense" | "income" | "savings_transfer" | "reserve_transfer" | "card_payment";
+  type: "expense" | "income" | "savings_transfer" | "reserve_transfer" | "card_payment" | "carry_over";
   amount: number;
   date: string;
   note: string | null;

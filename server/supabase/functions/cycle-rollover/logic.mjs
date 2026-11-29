@@ -1,0 +1,54 @@
+// What the cycle-rollover job does for one user (pure, so it's tested in node): when a cycle has
+// just ended, its leftover and how to place it (plans/v4-handoff-plan.md, Step 5).
+import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
+import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
+import { addDaysStr } from "../_shared/budget/cycle.mjs";
+import { leftoverAt, liveGoals, resolveRule, rolloverParts } from "../_shared/budget/rollover.mjs";
+
+/** Within this many days after payday, a missed run still applies; older cycles are left alone. */
+export const CATCH_UP_DAYS = 3;
+
+const at = (/** @type {string} */ date) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d, 12);
+};
+
+/**
+ * The cycle that ended before `today`'s, if it ended in the last CATCH_UP_DAYS days.
+ * @param {any} settings @param {string} today 'YYYY-MM-DD' in the user's timezone
+ */
+export function endedCycle(settings, today) {
+  const schedule = paySchedule(settings);
+  const now = cycleFor(at(today), schedule);
+  if (today > addDaysStr(now.startStr, CATCH_UP_DAYS)) return null;
+  return cycleFor(at(addDaysStr(now.startStr, -1)), schedule);
+}
+
+/**
+ * The rollover for a cycle that has ended: its leftover (real safe to spend), the rule and its
+ * source, the exact parts, and the review's limit changes (a reused rule brings no limits).
+ * @param {{ settings: any, period: { startStr: string, endStr: string },
+ *   categories: any[], transactions: any[], recurringItems: any[],
+ *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[] }>,
+ *   goals: any[], contributions: any[] }} input
+ */
+export function planRollover({
+  settings,
+  period,
+  categories,
+  transactions,
+  recurringItems,
+  reviews,
+  goals,
+  contributions,
+}) {
+  const model = buildCycleModel({ settings, categories, transactions, recurringItems, period, today: period.endStr });
+  const leftover = leftoverAt(model);
+  const own = reviews.find((r) => r.cycle_end === period.endStr);
+  const last = reviews
+    .filter((r) => r.cycle_end < period.endStr)
+    .sort((a, b) => (a.cycle_end < b.cycle_end ? 1 : -1))[0];
+  const { rule, source } = resolveRule(own, last);
+  const parts = rolloverParts(leftover, rule, liveGoals(goals, contributions));
+  return { cycleEnd: period.endStr, leftover, source, ...parts, limits: own?.limits ?? [] };
+}

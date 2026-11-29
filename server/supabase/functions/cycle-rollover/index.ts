@@ -1,0 +1,96 @@
+// Hourly payday job (Supabase Edge Function, Deno), called by pg_cron (server/supabase/cron/cycle-rollover.sql).
+// For each set-up user whose cycle has just ended (in their timezone), places the old cycle's leftover
+// as their review chose (or the last review's split, or carry it all) and applies the review's limit
+// changes, through apply_cycle_rollover. That call records the cycle, so a second run does nothing.
+//
+// Secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (set by Supabase), CRON_SECRET (same value as
+// in the cron job; shared with send-notifications).
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { addDays, inTodaysBase, localParts } from "../send-notifications/logic.mjs";
+import { endedCycle, planRollover } from "./logic.mjs";
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+
+Deno.serve(async (req) => {
+  if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: { persistSession: false },
+  });
+
+  // shortcut: one pass over every set-up user each hour; page through past a few thousand users.
+  const { data: people, error } = await db
+    .from("user_settings")
+    .select(
+      "user_id, currency, timezone, take_home_pay, savings_pct, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+    )
+    .not("onboarded_at", "is", null);
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  const now = new Date();
+  let applied = 0,
+    failed = 0;
+  for (const s of people ?? []) {
+    try {
+      const period = endedCycle(s, localParts(now, s.timezone).date);
+      if (!period) continue;
+      const done = await db
+        .from("cycle_rollovers")
+        .select("id")
+        .eq("user_id", s.user_id)
+        .eq("cycle_end", period.endStr)
+        .maybeSingle();
+      if (done.error) throw done.error;
+      if (done.data) continue;
+
+      // Early pay (counts_from) and last cycle's carry are dated up to 6 days before the cycle.
+      const [cats, items, txs, reviews, goals, contribs] = await Promise.all([
+        db.from("categories").select("*").eq("user_id", s.user_id),
+        db.from("recurring_items").select("*").eq("user_id", s.user_id),
+        db
+          .from("transactions")
+          .select("*")
+          .eq("user_id", s.user_id)
+          .gte("date", addDays(period.startStr, -6))
+          .lte("date", period.endStr),
+        db.from("cycle_reviews").select("cycle_end, rule, limits").eq("user_id", s.user_id),
+        db.from("savings_goals").select("id, target_amount, saved_before, parent_id").eq("user_id", s.user_id),
+        db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id),
+      ]);
+      const failedRead = [cats, items, txs, reviews, goals, contribs].find((r) => r.error);
+      if (failedRead) throw failedRead.error;
+
+      const plan = planRollover({
+        settings: s,
+        period,
+        categories: cats.data ?? [],
+        recurringItems: items.data ?? [],
+        // Entries from before a base switch, in today's base.
+        transactions: inTodaysBase(txs.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+        reviews: reviews.data ?? [],
+        goals: goals.data ?? [],
+        contributions: contribs.data ?? [],
+      });
+      const { error: rpcError } = await db.rpc("apply_cycle_rollover", {
+        p_user: s.user_id,
+        p_cycle_end: plan.cycleEnd,
+        p_leftover: plan.leftover,
+        p_carried: plan.carried,
+        p_saved: plan.saved,
+        p_goals: plan.goals,
+        p_rule_source: plan.source,
+        p_limits: plan.limits,
+        p_note: "Leftover from last cycle",
+      });
+      if (rpcError) throw rpcError;
+      applied++;
+    } catch (e) {
+      // One user's failure doesn't stop the rest; it's retried next hour. No personal data in the log.
+      failed++;
+      console.error(JSON.stringify({ level: "error", event: "rollover_failed", message: String(e).slice(0, 200) }));
+    }
+  }
+  return Response.json({ applied, failed });
+});

@@ -6,7 +6,17 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const SHARED = ["cycleModel.mjs", "recurringStatus.mjs", "cycle.mjs", "periods.mjs", "plan.mjs", "cards.mjs", "split.mjs"];
+export const SHARED = [
+  "cycleModel.mjs",
+  "recurringStatus.mjs",
+  "cycle.mjs",
+  "periods.mjs",
+  "plan.mjs",
+  "cards.mjs",
+  "split.mjs",
+  "goalSplit.mjs",
+  "rollover.mjs",
+];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const from = join(here, "..", "src", "lib");
