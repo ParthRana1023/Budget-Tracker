@@ -45,6 +45,7 @@ select is((select payment_method from public.transactions where date = '2026-12-
   'a method given on the entry wins over the default');
 
 -- ================================================================ CSV import
+insert into public.credit_cards (name, statement_day, due_day) values ('Only card', 1, 18);
 select is(public.import_transactions('[
   {"date": "2026-11-20", "type": "expense", "amount": 50000, "note": "Fuel", "payment_method": "credit_card"},
   {"date": "2026-11-21", "type": "expense", "amount": 30000, "note": "Lunch"},

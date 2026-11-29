@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { openLogExpense, setUpAccount, show } from "./helpers";
+import { asAdmin, openLogExpense, setUpAccount, show } from "./helpers";
 
 // Design handoff v3, Payment: how an expense was paid. Tracking only; safe to spend doesn't change.
 
@@ -18,7 +18,7 @@ async function logExpense(page: Page, amount: string, note: string, method?: str
 
 test("payment method: pick, default to last used, filter in the URL, Reports, and edit", async ({ page }) => {
   test.setTimeout(90_000); // one long journey: sign-up, two entries, filters, a reload, Reports, an edit
-  await setUpAccount(page);
+  const email = await setUpAccount(page);
   await logExpense(page, "640", "Swiggy dinner", "UPI");
 
   // The next expense starts on the last method used.
@@ -60,7 +60,11 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
   await expect(card.getByRole("button", { name: /^UPI: ₹640/ })).toBeVisible();
   await expect(card.getByRole("button").last()).toHaveAccessibleName(/^Not set: ₹300/); // Not set is last
 
-  // Change it to a credit card in Edit entry.
+  // Change it to a credit card in Edit entry. Card spend needs a card (v5 Phase 0a); with one, it's used.
+  const { admin, userId } = await asAdmin(email);
+  const added = await admin.from("credit_cards").insert({ user_id: userId, name: "HDFC", statement_day: 20, due_day: 5 });
+  expect(added.error).toBeNull();
+  await page.reload();
   await show(page, "Home");
   await upiRow.click();
   const edit = page.getByRole("dialog");

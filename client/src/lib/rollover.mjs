@@ -3,6 +3,10 @@
 // basis points; at payday the cycle-rollover job applies it to the real leftover. Shared with that
 // job (client/scripts/sync-shared.mjs). Amounts are whole minor units.
 
+import { buildCycleModel } from "./cycleModel.mjs";
+import { cycleFor, paySchedule } from "./periods.mjs";
+import { addDaysStr } from "./cycle.mjs";
+
 /** @typedef {{ carry?: number, savings?: number, goals?: Array<{ goal_id: string, share: number }> }} Rule */
 export const CARRY_ALL = /** @type {Rule} */ ({ carry: 10000, savings: 0, goals: [] });
 export const REVIEW_DAYS = 5;
@@ -82,4 +86,30 @@ export function suggestLimit(limit, spent, period, step) {
   if (p > limit) to = up(p * 1.05);
   else if (spent > 0 && period.daysElapsed >= 10 && p < limit * 0.6) to = up(Math.max(p * 1.15, limit * 0.7));
   return to !== null && to !== limit ? to : null;
+}
+
+/**
+ * What changed in a cycle after its payday (v5 Phase 0b, approach A): its entries now against the
+ * entries as they were at payday (cycle_rollovers.entries), built with the same categories, plan
+ * and recurring items, so only entry changes count. Negative = more was spent; this comes off the
+ * next cycle's safe to spend. No payday yet: 0 (the change simply goes into its leftover).
+ * Both entry lists must already be in today's base (baseSwitch.mjs inTodaysBase).
+ * @param {{ settings: any, categories: any[], recurringItems: any[],
+ *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
+ *   transactions: any[], atPayday: any[] | null | undefined }} input period: the earlier cycle
+ */
+export function lastCycleChange({ settings, categories, recurringItems, period, transactions, atPayday }) {
+  if (!atPayday) return 0;
+  const net = (/** @type {any[]} */ txs) =>
+    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr }).net;
+  return net(transactions) - net(atPayday);
+}
+
+/**
+ * The cycle before `period`, on the user's pay-day schedule.
+ * @param {{ startStr: string }} period @param {any} settings
+ */
+export function cycleBefore(period, settings) {
+  const [y, m, d] = addDaysStr(period.startStr, -1).split("-").map(Number);
+  return cycleFor(new Date(y, m - 1, d, 12), paySchedule(settings));
 }

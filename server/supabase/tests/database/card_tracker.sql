@@ -1,7 +1,7 @@
 -- Credit cards (migration 20261127000000_card_tracker, rewritten for handoff v4).
 begin;
 
-select plan(17);
+select plan(25);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -22,6 +22,11 @@ insert into ids select 'theirs', id from c;
 
 select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
 select is((select count(*)::int from public.credit_cards), 0, 'another user''s cards are not visible');
+
+-- ================================================================ no card yet
+select throws_ok($$insert into public.transactions (user_id, type, amount, date, note, payment_method)
+                   values ('44444444-4444-4444-4444-444444444444', 'expense', 100, '2026-11-09', 'No card', 'credit_card')$$,
+  'P0001', 'Choose which card this was on', 'with no card, card spend is refused');
 
 -- ================================================================ one card
 with c as (
@@ -67,10 +72,24 @@ insert into ids select 'axis', id from c;
 select throws_ok($$insert into public.transactions (user_id, type, amount, date)
                    values ('44444444-4444-4444-4444-444444444444', 'card_payment', 100, '2026-11-30')$$,
   'P0001', 'Choose which card this bill was for', 'with two cards, a card payment must name one');
-insert into public.transactions (user_id, type, amount, date, note, payment_method)
-values ('44444444-4444-4444-4444-444444444444', 'expense', 30000, '2026-11-12', 'Fuel', 'credit_card');
-select is((select card_id from public.transactions where note = 'Fuel'), null,
-  'with two cards, card spend without a card is left untagged');
+select throws_ok($$insert into public.transactions (user_id, type, amount, date, note, payment_method)
+                   values ('44444444-4444-4444-4444-444444444444', 'expense', 30000, '2026-11-12', 'Fuel', 'credit_card')$$,
+  'P0001', 'Choose which card this was on', 'with two cards, card spend must name one');
+select throws_ok($$update public.transactions set payment_method = 'credit_card' where note = 'Chai'$$,
+  'P0001', 'Choose which card this was on', 'with two cards, switching an entry to credit card needs a card');
+select throws_ok($$insert into public.recurring_items (user_id, name, amount, type, day_of_month, payment_method)
+                   values ('44444444-4444-4444-4444-444444444444', 'Fuel', 30000, 'expense', 12, 'credit_card')$$,
+  'P0001', 'Choose which card this was on', 'with two cards, a credit-card recurring item must name one');
+select is(public.import_transactions(jsonb_build_array(
+  jsonb_build_object('date', '2026-11-13', 'type', 'expense', 'amount', 40000, 'note', 'Imported fuel',
+                     'payment_method', 'credit_card', 'card_id', (select id from ids where k = 'axis')))),
+  '{"added": 1, "duplicates": 0}'::jsonb, 'import takes a card for card spend');
+select is((select card_id from public.transactions where note = 'Imported fuel'), (select id from ids where k = 'axis'),
+  'the imported entry is on that card');
+select throws_ok($$select public.import_transactions('[{"date": "2026-11-14", "type": "expense", "amount": 100, "payment_method": "credit_card"}]')$$,
+  'P0001', 'Choose which card this was on', 'import of card spend without a card stops, with two cards');
+select throws_ok($$select public.import_transactions('[{"date": "2026-11-14", "type": "expense", "amount": 100, "payment_method": "credit_card", "card_id": "nope"}]')$$,
+  'P0001', 'Unknown card', 'a malformed card id is refused');
 
 -- A recurring bill on Axis: its posted entry takes the item's card.
 with r as (
@@ -90,8 +109,12 @@ select is((select payment_method || ':' || (card_id = (select id from ids where 
 update public.credit_cards set archived_at = now() where id = (select id from ids where k = 'axis');
 select lives_ok($$insert into public.credit_cards (name, statement_day, due_day) values ('Axis Ace', 5, 25)$$,
   'an archived card''s name can be used again');
-select is((select count(*)::int from public.transactions where card_id = (select id from ids where k = 'axis')), 1,
+select is((select count(*)::int from public.transactions where card_id = (select id from ids where k = 'axis')), 2,
   'an archived card keeps its history');
+select lives_ok($$insert into public.transactions (user_id, type, amount, date, note, payment_method, card_id)
+                  values ('44444444-4444-4444-4444-444444444444', 'expense', 100, '2026-11-15', 'Late entry', 'credit_card',
+                          (select id from ids where k = 'axis'))$$,
+  'an archived card can still be named explicitly');
 delete from public.credit_cards where id = (select id from ids where k = 'hdfc');
 select is((select count(*)::int from public.credit_cards where id = (select id from ids where k = 'hdfc')), 1,
   'cards can''t be deleted, only archived');

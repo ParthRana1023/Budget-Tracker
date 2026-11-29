@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CARRY_ALL, leftoverAt, liveGoals, resolveRule, rolloverParts, suggestLimit } from "./rollover.mjs";
+import { CARRY_ALL, lastCycleChange, leftoverAt, liveGoals, resolveRule, rolloverParts, suggestLimit } from "./rollover.mjs";
 import { addDaysStr } from "./cycle.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
 import { demoAccount, R } from "./demoAccount.fixture.mjs";
@@ -105,4 +105,54 @@ test("limit suggestions: raise when over, lower only when well under", () => {
   assert.equal(suggestLimit(1_000_000, 100_000, { daysElapsed: 5, totalDays: 30 }, step), null, "too early");
   assert.equal(suggestLimit(1_000_000, 400_000, mid, step), null, "80% projected: fine as it is");
   assert.equal(suggestLimit(0, 400_000, mid, step), null, "no limit");
+});
+
+// v5 Phase 0b, approach A: changes to a cycle after its payday land on the next cycle.
+const after = (/** @type {any[]} */ transactions, over = {}) =>
+  lastCycleChange({ ...DEMO, transactions, atPayday: DEMO.transactions, ...over });
+const day = DEMO.period.startStr;
+
+test("no payday yet for the earlier cycle: nothing to move", () => {
+  assert.equal(lastCycleChange({ ...DEMO, atPayday: null }), 0);
+});
+
+test("unchanged entries move nothing, even when limits changed at payday", () => {
+  assert.equal(after(DEMO.transactions), 0);
+  const categories = DEMO.categories.map((c) => ({ ...c, monthly_limit: Number(c.monthly_limit) * 2 }));
+  assert.equal(after(DEMO.transactions, { categories }), 0, "both sides use today's categories");
+});
+
+test("a back-dated expense, income or delete moves exactly its amount", () => {
+  const lunch = { id: "late", type: "expense", category_id: "dine", amount: 2000 * R, date: day, note: "Late", source: "manual" };
+  assert.equal(after([...DEMO.transactions, lunch]), -2000 * R);
+  const refund = { id: "ref", type: "income", amount: 500 * R, date: day, note: "Refund", source: "manual" };
+  assert.equal(after([...DEMO.transactions, refund]), 500 * R);
+  const spent = DEMO.transactions.find((t) => t.type === "expense" && t.category_id === "groc");
+  assert.ok(spent);
+  assert.equal(after(DEMO.transactions.filter((t) => t !== spent)), Number(spent.amount), "a deleted expense gives it back");
+  const edited = DEMO.transactions.map((t) => (t === spent ? { ...t, amount: Number(t.amount) + 300 * R } : t));
+  assert.equal(after(edited), -300 * R, "an edit moves the difference");
+});
+
+test("a fixed bill paid within what was reserved moves nothing; above it, the extra", () => {
+  const rent = DEMO.categories.find((c) => c.id === "rent");
+  const paid = DEMO.transactions.filter((t) => t.category_id === "rent").reduce((s, t) => s + Number(t.amount), 0);
+  const left = Number(rent?.monthly_limit) - paid;
+  const bill = (/** @type {number} */ amount) => ({ id: "b", type: "expense", category_id: "rent", amount, date: day, note: "Rent", source: "manual" });
+  if (left > 0) assert.equal(after([...DEMO.transactions, bill(left)]), 0, "it was already set aside");
+  assert.equal(after([...DEMO.transactions, bill(Math.max(0, left) + 700 * R)]), -700 * R);
+});
+
+test("an earlier cycle with no income still passes its spending on", () => {
+  const noIncome = DEMO.transactions.filter((t) => t.type !== "income");
+  const late = { id: "late", type: "expense", category_id: "fuel", amount: 900 * R, date: day, note: "Fuel", source: "manual" };
+  assert.equal(lastCycleChange({ ...DEMO, transactions: [...noIncome, late], atPayday: noIncome }), -900 * R);
+});
+
+test("the change comes off this cycle's safe to spend, never shown before income arrives", () => {
+  const m = buildCycleModel({ ...DEMO, lastCycleChange: -2000 * R });
+  assert.equal(m.safe, buildCycleModel(DEMO).safe - 2000 * R);
+  assert.equal(m.lastCycleChange, -2000 * R);
+  const empty = buildCycleModel({ ...DEMO, transactions: [], lastCycleChange: -2000 * R });
+  assert.equal(empty.safe, 0);
 });

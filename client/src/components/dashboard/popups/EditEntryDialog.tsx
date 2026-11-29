@@ -105,7 +105,7 @@ export default function EditEntryDialog({
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (form.date < period.startStr || form.date > today) return setError("Pick a date in this cycle, up to today.");
+    if (form.date < ctx.earliest || form.date > today) return setError("Pick a date from last cycle’s first day up to today.");
     const supabase = createClient();
     save(
       async () => {
@@ -219,7 +219,7 @@ export default function EditEntryDialog({
           <input
             id="ed-date"
             type="date"
-            min={period.startStr}
+            min={ctx.earliest}
             max={today}
             value={form.date}
             onChange={(e) => set({ date: e.target.value })}

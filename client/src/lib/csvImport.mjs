@@ -40,12 +40,13 @@ import { baseCurrency, currencySymbol, inr, minorDigits, toMinor } from "./money
 /**
  * Checks a CSV for import. Rows that can't go in are listed with the reason (line numbers
  * as a spreadsheet shows them). Exact duplicates of saved entries (`existing`) or of earlier
- * rows are counted, not imported.
+ * rows are counted, not imported. Rows dated on or before `lockedThrough` (the day before last
+ * cycle, from locked_through) are listed too: the database refuses them.
  * @param {string} text
- * @param {{ categories: { name: string }[], existing?: { date: string, type: string, category?: { name: string } | null, amount: number, note: string | null }[] }} ctx
+ * @param {{ categories: { name: string }[], existing?: { date: string, type: string, category?: { name: string } | null, amount: number, note: string | null }[], lockedThrough?: string | null }} ctx
  * @returns {{ rows: ImportRow[], skipped: { line: number, reason: string }[], duplicates: number, error: string | null }}
  */
-export function checkImport(text, { categories, existing = [] }) {
+export function checkImport(text, { categories, existing = [], lockedThrough = null }) {
   const out = { rows: /** @type {ImportRow[]} */ ([]), skipped: [], duplicates: 0, error: null };
   const [head, ...body] = parseCsv(text);
   const col = (/** @type {RegExp} */ re) => (head ?? []).findIndex((h) => re.test(h.trim()));
@@ -86,6 +87,7 @@ export function checkImport(text, { categories, existing = [] }) {
       type = (get(at.type) || "expense").toLowerCase();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)))
       return skip("Date isn’t YYYY-MM-DD");
+    if (lockedThrough && date <= lockedThrough) return skip("Before last cycle, so it can’t be added");
     if (type === "savings_transfer" || type === "reserve_transfer")
       return skip("Savings and reserve moves aren’t imported");
     if (type !== "expense" && type !== "income" && type !== "card_payment")
@@ -124,3 +126,16 @@ export function checkImport(text, { categories, existing = [] }) {
   });
   return out;
 }
+
+/** Rows that must name a card: credit-card spend and card bill payments (set_entry_card). */
+const onCard = (/** @type {ImportRow} */ r) => r.type === "card_payment" || r.payment_method === "credit_card";
+
+/** Whether the import has to ask "Which card were these on?" (the file has no card column). */
+export const needsCard = (/** @type {ImportRow[]} */ rows) => rows.some(onCard);
+
+/**
+ * The rows with `cardId` on every one that must name a card; the others are unchanged.
+ * @param {ImportRow[]} rows @param {string} cardId
+ * @returns {Array<ImportRow & { card_id?: string }>}
+ */
+export const withCard = (rows, cardId) => rows.map((r) => (onCard(r) ? { ...r, card_id: cardId } : r));

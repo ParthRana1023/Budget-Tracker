@@ -46,3 +46,21 @@ test("planRollover: the leftover placed by this cycle's review, with its limits"
   const over = [...transactions, { id: "tv", type: "expense", amount: 2000000, date: "2026-11-20" }];
   assert.equal(planRollover({ ...base, period, transactions: over, reviews: [] }).leftover, 0);
 });
+
+test("planRollover: a change to the cycle before, after its payday, moves this leftover (v5 0b)", () => {
+  const period = endedCycle(settings, "2026-12-01");
+  const october = [{ id: "oct-pay", type: "income", amount: 10000000, date: "2026-10-01" }];
+  const transactions = [
+    ...october,
+    { id: "pay", type: "income", amount: 10000000, date: "2026-11-01" },
+    { id: "food", type: "expense", amount: 7000000, date: "2026-11-10" },
+  ];
+  const lateOct = { id: "late", type: "expense", amount: 400000, date: "2026-10-20" };
+  // Same as at October's payday: 10,000 left, as before.
+  assert.equal(planRollover({ ...base, period, transactions, reviews: [], earlierAtPayday: october }).leftover, 1000000);
+  // 4,000 spent in October after its payday comes out of November's leftover.
+  const p = planRollover({ ...base, period, transactions: [...transactions, lateOct], reviews: [], earlierAtPayday: october });
+  assert.equal(p.leftover, 600000);
+  // October never had a payday: nothing moves.
+  assert.equal(planRollover({ ...base, period, transactions: [...transactions, lateOct], reviews: [] }).leftover, 1000000);
+});

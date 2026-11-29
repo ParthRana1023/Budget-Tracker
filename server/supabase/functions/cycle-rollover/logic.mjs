@@ -3,7 +3,7 @@
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { addDaysStr } from "../_shared/budget/cycle.mjs";
-import { leftoverAt, liveGoals, resolveRule, rolloverParts } from "../_shared/budget/rollover.mjs";
+import { cycleBefore, lastCycleChange, leftoverAt, liveGoals, resolveRule, rolloverParts } from "../_shared/budget/rollover.mjs";
 
 /** Within this many days after payday, a missed run still applies; older cycles are left alone. */
 export const CATCH_UP_DAYS = 3;
@@ -25,12 +25,15 @@ export function endedCycle(settings, today) {
 }
 
 /**
- * The rollover for a cycle that has ended: its leftover (real safe to spend), the rule and its
- * source, the exact parts, and the review's limit changes (a reused rule brings no limits).
- * @param {{ settings: any, period: { startStr: string, endStr: string },
+ * The rollover for a cycle that has ended: its leftover (real safe to spend, with what changed in
+ * the cycle before it since that one's payday), the rule and its source, the exact parts, and the
+ * review's limit changes (a reused rule brings no limits).
+ * @param {{ settings: any, period: any,
  *   categories: any[], transactions: any[], recurringItems: any[],
  *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[] }>,
- *   goals: any[], contributions: any[] }} input
+ *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null }} input
+ *   transactions: from the cycle before's first day - 6; earlierAtPayday: that cycle's
+ *   cycle_rollovers.entries (null when it had no payday), in today's base
  */
 export function planRollover({
   settings,
@@ -41,8 +44,25 @@ export function planRollover({
   reviews,
   goals,
   contributions,
+  earlierAtPayday = null,
 }) {
-  const model = buildCycleModel({ settings, categories, transactions, recurringItems, period, today: period.endStr });
+  const change = lastCycleChange({
+    settings,
+    categories,
+    recurringItems,
+    period: cycleBefore(period, settings),
+    transactions,
+    atPayday: earlierAtPayday,
+  });
+  const model = buildCycleModel({
+    settings,
+    categories,
+    transactions,
+    recurringItems,
+    period,
+    today: period.endStr,
+    lastCycleChange: change,
+  });
   const leftover = leftoverAt(model);
   const own = reviews.find((r) => r.cycle_end === period.endStr);
   const last = reviews

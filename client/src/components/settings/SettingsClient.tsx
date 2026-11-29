@@ -9,6 +9,7 @@ import { Search } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
+import { cycleBefore } from "@/lib/rollover.mjs";
 import { formatMoney, setCurrency, setNumberFormat } from "@/lib/money.mjs";
 import { deleteAccount, SETTINGS_SELECT, undoPlan } from "@/lib/settings.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
@@ -215,6 +216,7 @@ export default function SettingsClient({
     today,
     period,
     schedule,
+    earliest: cycleBefore(period, settings).startStr,
     model,
     categories,
     transactions: data.transactions,

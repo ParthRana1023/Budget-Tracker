@@ -18,6 +18,7 @@ import {
   cardPush,
   cardReminders,
   channels,
+  cycleOf,
   isQuiet,
   localParts,
   money,
@@ -165,13 +166,20 @@ Deno.serve(async (req) => {
       const weeklyEmail = on.weekly.email && !!to;
       if ((weeklyEmail || on.weekly.push) && local.weekday === 1 && local.hour >= WEEKLY_HOUR) {
         if (await claim("weekly", local.date)) {
-          // A cycle is at most about two months (pay-day changes), so this covers it and last week.
-          const [cats, items, txs] = await Promise.all([
+          // A cycle is at most about two months (pay-day changes), so this covers it, the cycle
+          // before (whose changes since its payday count here) and last week.
+          const [cats, items, txs, paydays] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
-            db.from("transactions").select("*").eq("user_id", s.user_id).gte("date", addDays(local.date, -70)),
+            db.from("transactions").select("*").eq("user_id", s.user_id).gte("date", addDays(local.date, -140)),
+            db
+              .from("cycle_rollovers")
+              .select("cycle_end, entries")
+              .eq("user_id", s.user_id)
+              .order("cycle_end", { ascending: false })
+              .limit(2),
           ]);
-          const failedRead = [cats, items, txs].find((r) => r.error);
+          const failedRead = [cats, items, txs, paydays].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           // Entries from before a base switch, in today's base.
           const entries = inTodaysBase(txs.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
@@ -189,12 +197,18 @@ Deno.serve(async (req) => {
             sent++;
           }
           if (on.weekly.push) {
+            // The cycle before this one ended the day before this cycle's first day.
+            const start = cycleOf(s, local.date).startStr;
+            const snapshot = (paydays.data ?? []).find((r) => r.cycle_end === addDays(start, -1))?.entries;
             const cycle = safeNow({
               settings: s,
               categories: cats.data ?? [],
               transactions: entries,
               recurringItems: items.data ?? [],
               today: local.date,
+              earlierAtPayday: snapshot
+                ? inTodaysBase(snapshot, s.currency, [...(cats.data ?? []), ...(items.data ?? [])])
+                : null,
             });
             sent += await push(subs, weeklyPush(total, cycle.safe, cycle.cycleEnd, s.currency));
           }

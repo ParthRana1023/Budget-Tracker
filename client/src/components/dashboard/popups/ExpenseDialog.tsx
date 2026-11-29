@@ -216,7 +216,7 @@ export default function ExpenseDialog({
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
-    if (form.date < period.startStr || form.date > today) return setError("Pick a date in this cycle, up to today.");
+    if (form.date < ctx.earliest || form.date > today) return setError("Pick a date from last cycle’s first day up to today.");
     if (form.fromReserve && amount > model.reserveLeft)
       return setError(`The annual bills reserve only has ${inr(model.reserveLeft)} left.`);
     const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
@@ -600,7 +600,7 @@ export default function ExpenseDialog({
           <input
             id="ex-date"
             type="date"
-            min={period.startStr}
+            min={ctx.earliest}
             max={today}
             value={form.date}
             onChange={(e) => set({ date: e.target.value })}

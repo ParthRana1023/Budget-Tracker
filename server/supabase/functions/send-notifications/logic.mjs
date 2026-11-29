@@ -4,6 +4,7 @@
 // user's base currency.
 
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
+import { cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
 import { cardStatus, DUE_SOON_DAYS } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 
@@ -211,15 +212,31 @@ export const cardPush = (r, currency = "INR") => ({
   actions: [{ action: "paid", title: "Mark paid" }],
 });
 
+/** The cycle `today` ('YYYY-MM-DD') falls in. @param {any} settings @param {string} today */
+export function cycleOf(settings, today) {
+  const [y, m, d] = today.split("-").map(Number);
+  return cycleFor(new Date(y, m - 1, d, 12), paySchedule(settings));
+}
+
 /**
- * This cycle's safe to spend for the weekly summary, the same way the Dashboard works it out.
- * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string }} input
+ * This cycle's safe to spend for the weekly summary, the same way the Dashboard works it out:
+ * with what changed in the cycle before since its payday (`earlierAtPayday`: that cycle's
+ * cycle_rollovers.entries, or null).
+ * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
+ *   earlierAtPayday?: any[] | null }} input
  * @returns {{ safe: number, cycleEnd: string, cycleStart: string }}
  */
-export function safeNow({ settings, categories, transactions, recurringItems, today }) {
-  const [y, m, d] = today.split("-").map(Number);
-  const period = cycleFor(new Date(y, m - 1, d, 12), paySchedule(settings));
-  const model = buildCycleModel({ settings, categories, transactions, recurringItems, period, today });
+export function safeNow({ settings, categories, transactions, recurringItems, today, earlierAtPayday = null }) {
+  const period = cycleOf(settings, today);
+  const change = lastCycleChange({
+    settings,
+    categories,
+    recurringItems,
+    period: cycleBefore(period, settings),
+    transactions,
+    atPayday: earlierAtPayday,
+  });
+  const model = buildCycleModel({ settings, categories, transactions, recurringItems, period, today, lastCycleChange: change });
   return { safe: model.safe, cycleEnd: period.endStr, cycleStart: period.startStr };
 }
 

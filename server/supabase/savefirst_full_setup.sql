@@ -4305,3 +4305,339 @@ revoke execute on function public.apply_cycle_rollover(uuid, date, bigint, bigin
 grant execute on function public.apply_cycle_rollover(uuid, date, bigint, bigint, bigint, jsonb, text, jsonb, text) to service_role;
 
 commit;
+
+-- ============================================================
+-- 20261203000000_card_required.sql
+-- ============================================================
+-- SaveFirst v5 Phase 0a (plans/v5-handoff-plan.md): every credit-card expense names its card.
+-- Re-runnable.
+--
+-- Until now set_entry_card filled the card only when the user had exactly one live card; with none,
+-- or with several and no choice, card spend was saved untagged and counted toward no bill. Now it
+-- is refused, the same way an untagged card payment already was. Recurring items follow the same
+-- rule. CSV import takes an optional card_id per row (the app asks which card when the file has
+-- credit-card rows without one).
+begin;
+
+-- ---------------------------------------------------------------- existing untagged card spend
+-- Hosted data is test data: give untagged card spend the user's only card (live first, else any);
+-- with no card or several, the method becomes 'other' (set_entry_card then clears the card).
+with only_card as (
+  select user_id,
+         coalesce(case when count(*) filter (where archived_at is null) = 1
+                       then min(id::text) filter (where archived_at is null) end,
+                  case when count(*) = 1 then min(id::text) end)::uuid as card_id
+    from public.credit_cards
+   group by user_id
+)
+update public.transactions t
+   set card_id = o.card_id
+  from only_card o
+ where o.user_id = t.user_id and o.card_id is not null
+   and t.type = 'expense' and t.payment_method = 'credit_card' and t.card_id is null;
+update public.transactions
+   set payment_method = 'other'
+ where type = 'expense' and payment_method = 'credit_card' and card_id is null;
+
+with only_card as (
+  select user_id,
+         coalesce(case when count(*) filter (where archived_at is null) = 1
+                       then min(id::text) filter (where archived_at is null) end,
+                  case when count(*) = 1 then min(id::text) end)::uuid as card_id
+    from public.credit_cards
+   group by user_id
+)
+update public.recurring_items r
+   set card_id = o.card_id
+  from only_card o
+ where o.user_id = r.user_id and o.card_id is not null
+   and r.type = 'expense' and r.payment_method = 'credit_card' and r.card_id is null;
+update public.recurring_items
+   set payment_method = 'other'
+ where type = 'expense' and payment_method = 'credit_card' and card_id is null;
+
+-- ---------------------------------------------------------------- set_entry_card
+-- Same as 20261127000000_card_tracker, plus: credit-card spend with no card (none given and not
+-- exactly one live card to fill in) is refused. A card given explicitly may be an archived one, so
+-- history and recurring items on an archived card keep working.
+create or replace function public.set_entry_card()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_only uuid;
+begin
+  if new.type = 'card_payment' or (new.type = 'expense' and new.payment_method = 'credit_card') then
+    if new.card_id is null then
+      select min(c.id::text)::uuid into v_only from credit_cards c
+       where c.user_id = new.user_id and c.archived_at is null
+      having count(*) = 1;
+      new.card_id := v_only;
+    elsif not exists (select 1 from credit_cards c where c.id = new.card_id and c.user_id = new.user_id) then
+      raise exception 'Unknown card';
+    end if;
+    if new.card_id is null then
+      if new.type = 'card_payment' then raise exception 'Choose which card this bill was for'; end if;
+      raise exception 'Choose which card this was on';
+    end if;
+  else
+    new.card_id := null;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists transactions_set_card on public.transactions;
+create trigger transactions_set_card before insert or update of type, payment_method, card_id on public.transactions
+  for each row execute procedure public.set_entry_card();
+drop trigger if exists recurring_items_set_card on public.recurring_items;
+create trigger recurring_items_set_card before insert or update of type, payment_method, card_id on public.recurring_items
+  for each row execute procedure public.set_entry_card();
+
+-- ---------------------------------------------------------------- CSV import
+-- Same as 20261127000000_card_tracker, plus an optional card_id per row for credit-card spend and
+-- card payments (set_entry_card checks it is the user's).
+create or replace function public.import_transactions(p_rows jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  r jsonb;
+  v_date date;
+  v_type text;
+  v_amount bigint;
+  v_note text;
+  v_cat uuid;
+  v_method text;
+  v_card uuid;
+  v_added int := 0;
+  v_dupes int := 0;
+begin
+  if v_user is null then raise exception 'Not authenticated'; end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then
+    raise exception 'Nothing to import';
+  end if;
+  if jsonb_array_length(p_rows) > 5000 then raise exception 'Import at most 5,000 entries at a time'; end if;
+
+  for r in select * from jsonb_array_elements(p_rows) loop
+    v_type := r->>'type';
+    if v_type is null or v_type not in ('expense', 'income', 'card_payment') then
+      raise exception 'Only expenses, income and card payments can be imported';
+    end if;
+    begin
+      v_date := (r->>'date')::date;
+      v_amount := (r->>'amount')::bigint;
+    exception when others then
+      raise exception 'Every entry needs a date and an amount';
+    end;
+    if v_date is null or v_amount is null or v_amount <= 0 then raise exception 'Every entry needs a date and an amount'; end if;
+    v_note := nullif(left(btrim(r->>'note'), 500), '');
+    v_method := case when v_type = 'expense' then nullif(btrim(r->>'payment_method'), '') end;
+    if v_method is not null and v_method not in ('upi', 'debit_card', 'credit_card', 'cash', 'other') then
+      raise exception 'Unknown payment method %', v_method;
+    end if;
+    begin
+      v_card := case when v_type = 'card_payment' or v_method = 'credit_card'
+                     then nullif(btrim(r->>'card_id'), '')::uuid end;
+    exception when others then
+      raise exception 'Unknown card';
+    end;
+    v_cat := null;
+    if v_type = 'expense' and nullif(btrim(r->>'category'), '') is not null then
+      select id into v_cat from categories
+       where user_id = v_user and lower(name) = lower(btrim(r->>'category'))
+       order by is_active desc limit 1;
+      if v_cat is null then raise exception 'No category called %', btrim(r->>'category'); end if;
+    end if;
+
+    if exists (select 1 from transactions t
+                where t.user_id = v_user and t.date = v_date and t.type = v_type and t.amount = v_amount
+                  and t.category_id is not distinct from v_cat and coalesce(t.note, '') = coalesce(v_note, '')) then
+      v_dupes := v_dupes + 1;
+    else
+      insert into transactions (user_id, category_id, amount, type, date, note, source, payment_method, card_id)
+      values (v_user, v_cat, v_amount, v_type, v_date, v_note, 'import', v_method, v_card);
+      v_added := v_added + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('added', v_added, 'duplicates', v_dupes);
+end;
+$$;
+grant execute on function public.import_transactions(jsonb) to authenticated;
+
+commit;
+
+-- ============================================================
+-- 20261204000000_backdating.sql
+-- ============================================================
+-- SaveFirst v5 Phase 0b (plans/v5-handoff-plan.md): entries may be dated in the previous cycle;
+-- anything older is locked. Re-runnable.
+--
+-- Approach A: once a cycle's leftover was placed at payday (apply_cycle_rollover), that split is
+-- never redone. A later add, edit or delete in that cycle changes this cycle's safe to spend by the
+-- same amount instead. The app works the difference out (rollover.mjs lastCycleChange) by building
+-- the old cycle twice, from its entries now and from the entries as they were at payday, with the
+-- same categories, plan and recurring items, so only entry changes count. That snapshot is stored
+-- here (cycle_rollovers.entries).
+--
+-- The lock: the previous cycle starts the day after the second-latest rollover's cycle_end, so an
+-- entry dated on or before that day can't be added, changed or deleted by the user. With fewer
+-- than two rollovers (a new account) nothing is locked. Jobs (no signed-in user) and account
+-- deletion are not checked. Payday's own carry and savings rows can't be changed by the user either: changing
+-- them would move money between the two cycles without anything being spent.
+begin;
+
+-- ---------------------------------------------------------------- the payday snapshot
+alter table public.cycle_rollovers add column if not exists entries jsonb not null default '[]'::jsonb;
+
+-- Rows that can bear on a cycle: its own dates plus early pay and carry dated up to 6 days before
+-- its first day. Cycles are at most about two months long, so 70 days before its last day covers
+-- them; extra older rows are ignored by the model.
+create or replace function public.cycle_entries(p_user uuid, p_cycle_end date)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.date, t.created_at), '[]'::jsonb)
+    from transactions t
+   where t.user_id = p_user and t.date between p_cycle_end - 70 and p_cycle_end
+$$;
+revoke execute on function public.cycle_entries(uuid, date) from public, anon, authenticated;
+grant execute on function public.cycle_entries(uuid, date) to service_role;
+
+-- Rollovers made before this migration: their snapshot is today's entries, so nothing changes.
+update public.cycle_rollovers r
+   set entries = public.cycle_entries(r.user_id, r.cycle_end)
+ where r.entries = '[]'::jsonb;
+
+-- Same as 20261202000000_cycle_rollover, plus: the cycle's entries (with payday's own rows) are
+-- kept on the rollover.
+create or replace function public.apply_cycle_rollover(
+  p_user uuid,
+  p_cycle_end date,
+  p_leftover bigint,
+  p_carried bigint,
+  p_saved bigint,
+  p_goals jsonb,
+  p_rule_source text,
+  p_limits jsonb default '[]'::jsonb,
+  p_note text default null
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  g jsonb;
+  v_tx uuid;
+  v_n int := 0;
+begin
+  if p_leftover < 0 or p_carried < 0 or p_saved < 0
+     or exists (select 1 from jsonb_array_elements(coalesce(p_goals, '[]'::jsonb)) e where (e->>'amount')::bigint <= 0)
+     or p_carried + p_saved + coalesce((select sum((e->>'amount')::bigint) from jsonb_array_elements(coalesce(p_goals, '[]'::jsonb)) e), 0) <> p_leftover then
+    raise exception 'The leftover doesn''t add up';
+  end if;
+
+  insert into cycle_rollovers (user_id, cycle_end, leftover, carried, saved, to_goals, rule_source)
+  values (p_user, p_cycle_end, p_leftover, p_carried, p_saved, coalesce(p_goals, '[]'::jsonb), p_rule_source)
+  on conflict (user_id, cycle_end) do nothing;
+  if not found then return false; end if;
+
+  if p_carried > 0 then
+    insert into transactions (user_id, type, amount, date, counts_from, note, source)
+    values (p_user, 'carry_over', p_carried, p_cycle_end, p_cycle_end + 1, p_note, 'rollover');
+  end if;
+  if p_saved > 0 then
+    insert into transactions (user_id, type, amount, date, note, source)
+    values (p_user, 'savings_transfer', p_saved, p_cycle_end, p_note, 'rollover');
+  end if;
+  for g in select x from jsonb_array_elements(coalesce(p_goals, '[]'::jsonb)) x loop
+    if not exists (select 1 from savings_goals where id = (g->>'goal_id')::uuid and user_id = p_user) then
+      raise exception 'Goal not found';
+    end if;
+    insert into transactions (user_id, type, amount, date, note, source)
+    values (p_user, 'savings_transfer', (g->>'amount')::bigint, p_cycle_end, p_note, 'rollover')
+    returning id into v_tx;
+    insert into goal_contributions (user_id, goal_id, transaction_id, amount, date)
+    values (p_user, (g->>'goal_id')::uuid, v_tx, (g->>'amount')::bigint, p_cycle_end);
+  end loop;
+
+  update categories c
+     set monthly_limit = (l->>'monthly_limit')::bigint
+    from jsonb_array_elements(coalesce(p_limits, '[]'::jsonb)) l
+   where c.id = (l->>'category_id')::uuid and c.user_id = p_user and (l->>'monthly_limit')::bigint >= 0;
+  get diagnostics v_n = row_count;
+  update cycle_rollovers set limits_applied = v_n, entries = cycle_entries(p_user, p_cycle_end)
+   where user_id = p_user and cycle_end = p_cycle_end;
+  return true;
+end;
+$$;
+revoke execute on function public.apply_cycle_rollover(uuid, date, bigint, bigint, bigint, jsonb, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.apply_cycle_rollover(uuid, date, bigint, bigint, bigint, jsonb, text, jsonb, text) to service_role;
+
+-- ---------------------------------------------------------------- the lock
+-- The last locked day for a user (the second-latest rollover's cycle_end), or null.
+create or replace function public.locked_through(p_user uuid)
+returns date
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select cycle_end from cycle_rollovers where user_id = p_user order by cycle_end desc offset 1 limit 1
+$$;
+grant execute on function public.locked_through(uuid) to authenticated, service_role;
+
+create or replace function public.guard_locked_entries()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_lock date;
+begin
+  -- Jobs (service role) run without a signed-in user; delete_my_account sets savefirst.bypass.
+  if auth.uid() is null or current_setting('savefirst.bypass', true) = 'on' then return coalesce(new, old); end if;
+  if tg_op <> 'INSERT' and old.source = 'rollover' then
+    raise exception 'Payday''s leftover entries can''t be changed';
+  end if;
+  v_lock := locked_through(coalesce(new.user_id, old.user_id));
+  -- By the day an entry counts from: early pay dated just before last cycle belongs to it.
+  if v_lock is not null
+     and ((tg_op <> 'DELETE' and coalesce(new.counts_from, new.date) <= v_lock)
+          or (tg_op <> 'INSERT' and coalesce(old.counts_from, old.date) <= v_lock)) then
+    raise exception 'Entries before last cycle can''t be changed';
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+drop trigger if exists transactions_guard_locked on public.transactions;
+create trigger transactions_guard_locked before insert or update or delete on public.transactions
+  for each row execute procedure public.guard_locked_entries();
+
+-- Same as 20261119000000_cycle_settings, plus: the cascade passes the lock.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Not authenticated'; end if;
+  perform set_config('savefirst.bypass', 'on', true);
+  delete from auth.users where id = auth.uid();
+  perform set_config('savefirst.bypass', 'off', true);
+end;
+$$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+commit;

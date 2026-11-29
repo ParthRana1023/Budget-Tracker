@@ -1,7 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { STARTER_CATEGORIES } from "@/lib/starterCategories.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
-import { SETTINGS_SELECT } from "@/lib/settings.mjs";
+import { fetchAllTransactions, SETTINGS_SELECT } from "@/lib/settings.mjs";
 import { redirect } from "next/navigation";
 import DashboardClient, { type View } from "@/components/DashboardClient";
 
@@ -68,12 +68,9 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     if (seeded) categories = seeded;
   }
 
-  // Fetch transactions with category join
-  const { data: transactions, error: transactionsError } = await supabase
-    .from("transactions")
-    .select("*, category:categories(name, type)")
-    .eq("user_id", user.id)
-    .order("date", { ascending: false });
+  // Every transaction with its category, page by page: the ledger shows the whole history and the
+  // API returns at most 1000 rows a request.
+  const { data: transactions, error: transactionsError } = await fetchAllTransactions(supabase);
   if (transactionsError) throw new Error(`Could not load your transactions: ${transactionsError.message}`);
 
   // Fetch income sources

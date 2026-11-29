@@ -176,8 +176,8 @@ export default function IncomeDialog({
         },
       );
     }
-    if (form.date < period.startStr || form.date > today)
-      return setError("Received income needs a date in this cycle, up to today.");
+    if (form.date < ctx.earliest || form.date > today)
+      return setError("Received income needs a date from last cycle’s first day up to today.");
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
@@ -359,7 +359,7 @@ export default function IncomeDialog({
           <input
             id="in-date"
             type="date"
-            min={received ? period.startStr : addDaysStr(today, 1)}
+            min={received ? ctx.earliest : addDaysStr(today, 1)}
             max={received ? today : undefined}
             value={form.date}
             onChange={(e) => set({ date: e.target.value })}

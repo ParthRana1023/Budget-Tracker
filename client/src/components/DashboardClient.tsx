@@ -8,8 +8,9 @@ import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, shortDate } from "@/lib/cycle.mjs";
-import { payDayLabel, payDayStatus } from "@/lib/settings.mjs";
+import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
+import { cycleBefore, lastCycleChange } from "@/lib/rollover.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
 import { baseCurrency, currencySymbol, formatExact, inr, setCurrency, setNumberFormat, toMinor } from "@/lib/money.mjs";
@@ -70,10 +71,11 @@ type Rollover = {
   to_goals: Array<{ goal_id: string; amount: number }>;
   rule_source: "review" | "last" | "default";
   seen_at: string | null;
+  /** The cycle's entries as they were at payday (v5 Phase 0b). */
+  entries?: Tx[];
 };
 
 const NOTES_OFF_KEY = "sf-notes-off";
-const TX_SELECT = "*, category:categories(name, type)";
 
 /**
  * The Dashboard and Reports tabs, plus the phone-only pages (design handoff v3, Mobile):
@@ -323,9 +325,31 @@ export default function DashboardClient(props: DashboardClientProps) {
     })();
   }, [switchDue]);
 
+  // Changes to last cycle after its payday come off this cycle (v5 Phase 0b, approach A).
+  const lastPayday = useMemo(
+    () =>
+      rollover?.cycle_end === addDaysStr(period.startStr, -1) && rollover.entries
+        ? (inTodaysBase(rollover.entries, txBase, rates) as Tx[])
+        : null,
+    [rollover, period.startStr, rates],
+  );
+  const changeFor = (list: Tx[]) =>
+    lastCycleChange({
+      settings,
+      categories,
+      recurringItems,
+      period: cycleBefore(period, settings),
+      transactions: list,
+      atPayday: lastPayday,
+    });
+  const changeToLast = useMemo(
+    () => changeFor(txs),
+    [settings, categories, recurringItems, period, txs, lastPayday],
+  );
   const model = useMemo(
-    () => buildCycleModel({ settings, categories, transactions: txs, recurringItems, period, today }),
-    [settings, categories, txs, recurringItems, period, today],
+    () =>
+      buildCycleModel({ settings, categories, transactions: txs, recurringItems, period, today, lastCycleChange: changeToLast }),
+    [settings, categories, txs, recurringItems, period, today, changeToLast],
   );
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
   const due = recurringItems
@@ -511,7 +535,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     const supabase = createClient();
     const [cat, tx, inc, goal, contrib, rec, card] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
-      supabase.from("transactions").select(TX_SELECT).eq("user_id", userId).order("date", { ascending: false }),
+      fetchAllTransactions(supabase),
       supabase.from("income_sources").select("*").eq("user_id", userId),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
       supabase.from("goal_contributions").select("id, goal_id, amount, date").eq("user_id", userId),
@@ -677,6 +701,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     today,
     period,
     schedule,
+    earliest: cycleBefore(period, settings).startStr,
     model,
     categories,
     transactions: txs,
@@ -684,15 +709,18 @@ export default function DashboardClient(props: DashboardClientProps) {
     cards,
     goals,
     held,
-    previewSafe: (extra, removeId) =>
-      buildCycleModel({
+    previewSafe: (extra, removeId) => {
+      const list = [...txs.filter((t) => t.id !== removeId), ...(extra as Tx[])];
+      return buildCycleModel({
         settings,
         categories,
         recurringItems,
         period,
         today,
-        transactions: [...txs.filter((t) => t.id !== removeId), ...(extra as Tx[])],
-      }).safe,
+        transactions: list,
+        lastCycleChange: changeFor(list),
+      }).safe;
+    },
     saved: async (message, undo) => {
       await refreshData();
       toast(

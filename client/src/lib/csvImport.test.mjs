@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkImport, parseCsv } from "./csvImport.mjs";
+import { checkImport, needsCard, parseCsv, withCard } from "./csvImport.mjs";
 import { transactionsToCsv } from "./csvExport.mjs";
 import { setCurrency } from "./money.mjs";
 
@@ -129,4 +129,28 @@ test("Currency column: today's base goes in, an older base is listed with the re
     ["today's base"],
   );
   assert.deepEqual(r.skipped, [{ line: 3, reason: "In USD; only INR amounts can be imported" }]);
+});
+
+test("card spend and card payments get the chosen card; other rows don't", () => {
+  const rows = /** @type {any[]} */ ([
+    { date: "2026-11-01", type: "expense", category: "", amount: 100, note: "Fuel", payment_method: "credit_card" },
+    { date: "2026-11-02", type: "expense", category: "", amount: 200, note: "Chai", payment_method: "upi" },
+    { date: "2026-11-03", type: "card_payment", category: "", amount: 300, note: "Bill" },
+    { date: "2026-11-04", type: "income", category: "", amount: 400, note: "Pay" },
+  ]);
+  assert.equal(needsCard(rows), true);
+  assert.equal(needsCard(rows.filter((r) => r.type !== "card_payment" && r.payment_method !== "credit_card")), false);
+  assert.deepEqual(
+    withCard(rows, "card-1").map((r) => r.card_id ?? null),
+    ["card-1", null, "card-1", null],
+  );
+  assert.equal(rows[0].card_id, undefined, "the input rows are not changed");
+});
+
+test("rows before last cycle are listed, not imported", () => {
+  const csv = "Date,Type,Category,Amount (INR),Note\n2026-10-31,expense,,100,Old\n2026-11-01,expense,,200,New";
+  const r = checkImport(csv, { categories, lockedThrough: "2026-10-31" });
+  assert.deepEqual(r.rows.map((x) => x.note), ["New"]);
+  assert.deepEqual(r.skipped, [{ line: 2, reason: "Before last cycle, so it can’t be added" }]);
+  assert.equal(checkImport(csv, { categories }).rows.length, 2, "nothing is locked without a lock date");
 });

@@ -43,6 +43,13 @@ export const cleanDay = (v: string) => v.replace(/\D/g, "").slice(0, 2);
 export const toField = (p: number) => String(toMajor(Math.round(p)));
 
 /** Form state for a popup: values, dirty flag, inline error and the busy save. */
+/** Database messages a popup shows as they are (set_entry_card, guard_locked_entries). */
+const USER_RULES = [
+  "Choose which card this was on",
+  "Choose which card this bill was for",
+  "Entries before last cycle can't be changed",
+];
+
 export function usePopupForm<T extends object>(initial: T) {
   const [form, setForm] = useState(initial);
   const [dirty, setDirty] = useState(false);
@@ -63,6 +70,9 @@ export function usePopupForm<T extends object>(initial: T) {
     const { error, data } = await write();
     setBusy(false);
     if (error) {
+      const message = (error as { message?: string }).message ?? "";
+      // Rules the user can act on (v5 Phase 0): say them as they are; they aren't failures to report.
+      if (USER_RULES.includes(message)) return setError(`${message}.`);
       reportClientError("popup_save_failed", { source: "usePopupForm", ...errorFields(error) });
       return setError(SAVE_FAILED);
     }

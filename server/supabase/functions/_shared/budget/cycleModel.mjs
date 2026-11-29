@@ -20,10 +20,12 @@ import { categoryParts } from "./split.mjs";
  *   categories: Category[], transactions: Tx[],
  *   recurringItems: Array<{ id: string, type: string, amount: number, category_id: string | null, day_of_month: number | null, active: boolean, skip_month?: string | null }>,
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
- *   today: string
- * }} input
+ *   today: string,
+ *   lastCycleChange?: number
+ * }} input lastCycleChange: what changed in the previous cycle after its payday (rollover.mjs
+ *   lastCycleChange); it comes off (or onto) this cycle's safe to spend (v5 Phase 0b, approach A).
  */
-export function buildCycleModel({ settings, categories, transactions, recurringItems, period, today }) {
+export function buildCycleModel({ settings, categories, transactions, recurringItems, period, today, lastCycleChange = 0 }) {
   const amt = (/** @type {Tx} */ t) => Number(t.amount);
   const active = categories.filter((c) => c.is_active !== false);
   const byId = new Map(active.map((c) => [c.id, c]));
@@ -98,11 +100,11 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     pct = Number(plan.savings_pct ?? 0);
   const savingsTarget = Math.round((takeHome * pct) / 100);
   const savingsSetAside = Math.max(savingsTarget, regularSaved);
+  // What this cycle's entries leave, before the no-income rule below.
+  const net =
+    income + carryIn - savingsSetAside - windfallSaved - reservedThisCycle - fixedCommitted - flexSpent - carryOut;
   // No income recorded (or carried in) this cycle yet: nothing is safe to spend (never a negative figure).
-  const safe =
-    income > 0 || carryIn > 0
-      ? income + carryIn - savingsSetAside - windfallSaved - reservedThisCycle - fixedCommitted - flexSpent - carryOut
-      : 0;
+  const safe = income > 0 || carryIn > 0 ? net + lastCycleChange : 0;
 
   const flexBudget = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
   const expectedByToday = Math.round((flexBudget * period.daysElapsed) / period.totalDays);
@@ -130,6 +132,9 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
     unpaidBills,
     flexSpent,
     flexBudget,
+    /** Income, carry and spending of this cycle's own entries, whether or not income has come in. */
+    net,
+    lastCycleChange,
     safe,
     perDay: Math.floor(Math.max(0, safe) / Math.max(1, period.daysRemaining)),
     /** Hero bar parts; the UI divides each by max(income, 1). */
