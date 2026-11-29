@@ -76,7 +76,7 @@ select throws_ok($$select public.import_transactions('[{"date":"2026-11-03","typ
   'P0001', 'No category called Gym', 'an unknown category stops the whole import');
 select is((select count(*)::int from public.transactions where date = '2026-11-03'), 0, 'and nothing from it is saved');
 select throws_ok($$select public.import_transactions('[{"date":"2026-11-03","type":"savings_transfer","amount":500}]')$$,
-  'P0001', 'Only expenses and income can be imported', 'goal and reserve moves are not imported');
+  'P0001', 'Only expenses, income and card payments can be imported', 'goal and reserve moves are not imported');
 
 -- ================================================================ download all my data
 select is((select jsonb_array_length(d->'entries') || ':' || (d->'profile'->>'email') || ':' || (d->>'amountsIn')

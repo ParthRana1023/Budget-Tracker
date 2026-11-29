@@ -206,7 +206,7 @@ export default function PlanSection({
           </span>
           {statusCell("salary")}
         </Row>
-        <Row narrow label="Payday" htmlFor="f-pay">
+        <Row narrow label="Payday" help="Day of the month" htmlFor="f-pay">
           <select
             id="f-pay"
             value={form.payday}

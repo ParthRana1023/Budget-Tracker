@@ -43,15 +43,15 @@ test("a USD expense: chip, list, rate line, ledger and Edit entry with bank fees
   await expect(dialog.getByRole("button", { name: /^Currency: USD/ })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "+100" })).toBeHidden(); // quick amounts are in ₹
   await dialog.getByLabel("Amount").fill("19.99");
-  await expect(dialog).toContainText("$19.99 = ₹1,852.67 at ₹92.68");
+  await expect(dialog).toContainText("$19.99 = ₹1,853 at ₹92.68");
   await expect(dialog).toContainText("Rate locked for this cycle, from 1 Nov");
   await dialog.getByRole("button", { name: /^Groceries/ }).click();
   await dialog.getByLabel("Note").fill("App subscription");
-  await dialog.getByRole("button", { name: "Log ₹1,852.67" }).click();
+  await dialog.getByRole("button", { name: "Log ₹1,853" }).click();
   await expect(dialog).toHaveCount(0);
 
   const row = () => page.locator("#ledger-body").getByRole("button", { name: /^Edit App subscription/ });
-  await expect(row()).toContainText("₹1,852.67");
+  await expect(row()).toContainText("₹1,853");
   await expect(row()).toContainText("$19.99");
 
   // Editing keeps the saved rate: $10 at 92.68 = ₹926.80.
@@ -62,14 +62,14 @@ test("a USD expense: chip, list, rate line, ledger and Edit entry with bank fees
   await edit.getByLabel("Amount").fill("10");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toHaveCount(0);
-  await expect(row()).toContainText("₹926.80");
+  await expect(row()).toContainText("₹927");
 
   // The bank charged a little more: the base amount can be typed over.
   await row().click();
   await edit.getByLabel("Charged in INR").fill("930");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toHaveCount(0);
-  await expect(row()).toContainText("₹930.00");
+  await expect(row()).toContainText("₹930");
   await expect(row()).toContainText("$10.00");
 });
 
@@ -88,15 +88,15 @@ test("rate line: an error offers Try again or your own rate; your own rate is fo
 
   down = false;
   await dialog.getByRole("button", { name: "Try again" }).click();
-  await expect(dialog).toContainText("$1.00 = ₹92.68 at ₹92.68");
+  await expect(dialog).toContainText("$1.00 = ₹93 at ₹92.68");
 
   await dialog.getByRole("button", { name: "Use my own rate" }).click();
   await expect(dialog.getByLabel("₹ for 1 USD")).toHaveValue("92.68");
   await dialog.getByLabel("₹ for 1 USD").fill("95");
   await dialog.getByLabel("Amount").fill("10");
-  await expect(dialog).toContainText("$10.00 = ₹950.00 at ₹95.00");
+  await expect(dialog).toContainText("$10.00 = ₹950 at ₹95.00");
   await dialog.getByRole("button", { name: "Use this cycle’s rate" }).click();
-  await expect(dialog).toContainText("$10.00 = ₹926.80 at ₹92.68");
+  await expect(dialog).toContainText("$10.00 = ₹927 at ₹92.68");
 });
 
 test("rates under ₹1 read per 100 units; yen have no decimals", async ({ page }) => {
@@ -106,7 +106,7 @@ test("rates under ₹1 read per 100 units; yen have no decimals", async ({ page 
   const dialog = page.getByRole("dialog");
   await pickCurrency(dialog, /^Currency: INR/, "yen");
   await dialog.getByLabel("Amount").fill("3200");
-  await expect(dialog).toContainText("¥3,200 = ₹1,782.72 at ₹55.71 per ¥100");
+  await expect(dialog).toContainText("¥3,200 = ₹1,783 at ₹55.71 per ¥100");
 });
 
 test("a category limit set in USD is budgeted at this cycle's rate", async ({ page }) => {
@@ -118,12 +118,12 @@ test("a category limit set in USD is budgeted at this cycle's rate", async ({ pa
   await pickCurrency(dialog, /^Groceries currency: INR/, "USD");
   await expect(dialog.getByLabel("₹ for 1 USD")).toHaveValue("92.68");
   await dialog.getByLabel("Groceries monthly limit").fill("100");
-  await expect(dialog).toContainText("≈ ₹9,268.00 this cycle");
+  await expect(dialog).toContainText("≈ ₹9,268 this cycle");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
   const groceries = page.locator('[data-testid="budget-row"][data-name="Groceries"]');
-  await expect(groceries).toContainText("₹9,268.00");
-  await expect(groceries).toContainText("$100.00 a month · ₹9,268.00 this cycle");
+  await expect(groceries).toContainText("₹9,268");
+  await expect(groceries).toContainText("$100.00 a month · ₹9,268 this cycle");
 
   // Reopened, it still shows what was typed, in USD.
   await page.getByRole("button", { name: "Manage" }).click();
@@ -151,7 +151,7 @@ test("base currency: before the first entry it changes straight away", async ({ 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Amount").fill("12.5");
   await dialog.getByRole("button", { name: /^Groceries/ }).click();
-  await dialog.getByRole("button", { name: "Log $12.50" }).click();
+  await dialog.getByRole("button", { name: "Log $13" }).click();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -222,12 +222,12 @@ test("after a base switch: everything in USD, INR bills underneath, older cycles
 
   await show(page, "Bills");
   const rent = page.locator('[data-testid="bill-row"][data-name="Rent"]');
-  await expect(rent).toContainText("$336.00");
+  await expect(rent).toContainText("$336");
   await expect(rent).toContainText("₹28,000.00");
   await expect(rent).toContainText("rate changes each cycle");
 
-  // Reports: last cycle's ₹2,000 reads $24.00 (today's rate), with a footnote saying so.
+  // Reports: last cycle's ₹2,000 reads $24 (today's rate), with a footnote saying so.
   await show(page, "Reports");
   await expect(page.getByText(`Before ${shortLabel(thisStart())}, amounts are converted from INR`)).toBeVisible();
-  await expect(page.getByText("$24.00").first()).toBeVisible();
+  await expect(page.getByText("$24").first()).toBeVisible();
 });

@@ -6,6 +6,7 @@
 // again once installed or when already running as the installed app. Per device (localStorage).
 
 import { useEffect, useState } from "react";
+import { setPref } from "@/lib/consent.mjs";
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 export type InstallKind = "prompt" | "ios";
@@ -31,7 +32,7 @@ const read = (k: string) => {
 const write = (k: string, v: string | null) => {
   try {
     if (v === null) localStorage.removeItem(k);
-    else localStorage.setItem(k, v);
+    else setPref(k, v);
   } catch {}
 };
 

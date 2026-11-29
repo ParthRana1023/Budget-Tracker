@@ -10,12 +10,12 @@ test.describe("Dashboard", () => {
 
     await expect(page.getByText(/^Cycle .* · Day \d+ of \d+$/)).toBeVisible();
     // No salary recorded yet: nothing is safe to spend.
-    await expect(page.getByTestId("safe-to-spend")).toHaveText("₹0.00", { timeout: 5_000 });
-    await expect(page.getByText(/after ₹20,000.00 to savings and ₹28,000.00 in bills still due/)).toBeVisible();
+    await expect(page.getByTestId("safe-to-spend")).toHaveText("₹0", { timeout: 5_000 });
+    await expect(page.getByText(/after ₹20,000 to savings and ₹28,000 in bills still due/)).toBeVisible();
 
     await show(page, "Budgets");
     const groceries = page.locator('[data-testid="budget-row"][data-name="Groceries"]');
-    await expect(groceries).toContainText("₹0.00 / ₹10,000.00");
+    await expect(groceries).toContainText("₹0 / ₹10,000");
     await expect(page.locator('[data-testid="budget-row"][data-name="Dining out"]')).toContainText("no limit");
 
     await show(page, "Bills");
@@ -39,7 +39,7 @@ test.describe("Dashboard", () => {
     await expect(page.getByRole("status").filter({ hasText: "Created Emergency fund" })).toBeVisible();
 
     const goal = page.locator('[data-testid="goal-row"][data-name="Emergency fund"]');
-    await expect(goal).toContainText("₹25,000.00 of ₹1,00,000.00");
+    await expect(goal).toContainText("₹25,000 of ₹1,00,000");
     await expect(goal).toContainText("25%");
     // No target month chosen: an open-ended goal, with no monthly figure or on-track bar.
     await expect(goal).toContainText("No end date");
@@ -47,8 +47,8 @@ test.describe("Dashboard", () => {
 
     await goal.getByRole("button", { name: "Add money to Emergency fund" }).click();
     await page.getByRole("dialog").getByLabel("Amount").fill("5000");
-    await page.getByRole("dialog").getByRole("button", { name: "Add ₹5,000.00" }).click();
-    await expect(goal).toContainText("₹30,000.00 of ₹1,00,000.00");
+    await page.getByRole("dialog").getByRole("button", { name: "Add ₹5,000" }).click();
+    await expect(goal).toContainText("₹30,000 of ₹1,00,000");
 
     await goal.getByRole("button", { name: "Edit Emergency fund" }).click();
     await page.getByRole("dialog").getByLabel("Goal name").fill("Rainy day");
@@ -66,7 +66,7 @@ test.describe("Dashboard", () => {
       .filter({ hasText: "Deleted Rainy day" })
       .getByRole("button", { name: "Undo" })
       .click();
-    await expect(renamed).toContainText("₹30,000.00 of ₹1,00,000.00");
+    await expect(renamed).toContainText("₹30,000 of ₹1,00,000");
   });
 
   test("goals: sub-goals, split a goal that holds money, Undo, delete by typing its name", async ({ page }) => {
@@ -111,19 +111,17 @@ test.describe("Dashboard", () => {
     await dialog.getByLabel("Name").nth(1).fill("Hotel");
     await dialog.getByLabel("Target").nth(1).fill("20000");
     await dialog.getByRole("radio", { name: /I’ll choose/ }).click();
-    await dialog.getByRole("button", { name: "Put all ₹10,000.00 into Flights" }).click();
+    await dialog.getByRole("button", { name: "Put all ₹10,000 into Flights" }).click();
     await expect(dialog.getByRole("status")).toContainText("All placed");
     await dialog.getByRole("button", { name: "Split goal" }).click();
-    await expect(toast("Split Holiday into 2 sub-goals · ₹10,000.00 shared out")).toBeVisible();
-    await expect(page.locator('[data-testid="sub-goal-row"][data-name="Flights"]')).toContainText(
-      "₹10,000.00 of ₹40,000.00",
-    );
-    await expect(holiday).toContainText("₹10,000.00 of ₹60,000.00");
+    await expect(toast("Split Holiday into 2 sub-goals · ₹10,000 shared out")).toBeVisible();
+    await expect(page.locator('[data-testid="sub-goal-row"][data-name="Flights"]')).toContainText("₹10,000 of ₹40,000");
+    await expect(holiday).toContainText("₹10,000 of ₹60,000");
 
     // Undo the split: one goal again, with its money.
     await toast("Split Holiday").getByRole("button", { name: "Undo" }).click();
     await expect(page.locator('[data-testid="sub-goal-row"][data-name="Flights"]')).toHaveCount(0);
-    await expect(holiday).toContainText("₹10,000.00 of ₹60,000.00");
+    await expect(holiday).toContainText("₹10,000 of ₹60,000");
 
     // Deleting a main goal with sub-goals needs its name typed.
     await house.getByRole("button", { name: "House options" }).click();
@@ -158,7 +156,7 @@ test.describe("Dashboard", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(page.getByText(/0 entries · ₹0.00 spent this cycle/)).toBeVisible();
+    await expect(page.getByText(/0 entries · ₹0 spent this cycle/)).toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Ledger" })).toHaveAttribute("aria-expanded", "false");
   });

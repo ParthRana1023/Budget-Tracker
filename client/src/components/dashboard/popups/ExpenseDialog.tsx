@@ -35,6 +35,7 @@ import {
   usePopupForm,
   type PreviewProps,
 } from "./parts";
+import { setPref } from "@/lib/consent.mjs";
 
 export type ExpensePrefill = {
   categoryId?: string;
@@ -45,6 +46,8 @@ export type ExpensePrefill = {
   typed?: string;
   /** A recurring item to record (a tapped bill reminder): fills amount, category, note and method. */
   itemId?: string;
+  /** "Add a monthly bill" (Bills & recurring, empty): Repeat every month starts on. */
+  repeat?: boolean;
 };
 const QUICK = [100, 250, 500, 1000, 2000];
 const LAST_METHOD_KEY = "sf-last-method";
@@ -62,7 +65,7 @@ function lastMethod(transactions: { type: string; payment_method?: string | null
 }
 const rememberMethod = (method: string | null) => {
   try {
-    localStorage.setItem(LAST_METHOD_KEY, method ?? "");
+    setPref(LAST_METHOD_KEY, method ?? "");
   } catch {}
 };
 /** "Which card" starts on the card this user picked last on this device (handoff v4 §1). */
@@ -101,7 +104,7 @@ export default function ExpenseDialog({
     payee: "",
     method: (item ? (item.payment_method ?? null) : lastMethod(ctx.transactions)) as PaymentMethod | null,
     fromReserve: !!prefill.fromReserve,
-    repeat: false,
+    repeat: !!prefill.repeat && !item,
     day: "",
     itemId: (item?.id ?? null) as string | null,
     cardId: startCard ?? liveCards[0]?.id ?? null,
@@ -291,7 +294,7 @@ export default function ExpenseDialog({
         rememberMethod(form.method);
         if (card_id)
           try {
-            localStorage.setItem(lastCardKey(ctx.userId), card_id);
+            setPref(lastCardKey(ctx.userId), card_id);
           } catch {}
         onClose();
         const madeRule = form.repeat && !form.itemId;

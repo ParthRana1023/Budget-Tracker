@@ -80,9 +80,15 @@ export function billsDueOn(items, categories, due) {
  * @param {number} minor amount in minor units (paise, cents; whole yen) @param {string} [currency]
  */
 export function money(minor, currency = "INR") {
-  const f = new Intl.NumberFormat("en-IN", { style: "currency", currency, currencyDisplay: "narrowSymbol" });
-  const digits = f.resolvedOptions().maximumFractionDigits ?? 2;
-  return f.format(minor / 10 ** digits);
+  // Whole units, like every amount on screen (handoff v4 §12); a rounded zero has no minus.
+  const whole = Math.round(minor / 10 ** digitsOf(currency)) || 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(whole);
 }
 
 const digitsOf = (/** @type {string} */ currency) =>

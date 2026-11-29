@@ -29,7 +29,7 @@ test.describe("Phones", () => {
     await expect(page.getByRole("heading", { name: "More" })).toBeVisible();
     await page.getByRole("button", { name: /^Budgets/ }).click();
     await expect(page).toHaveURL(/\/budgets$/);
-    await expect(page.locator('[data-testid="budget-row"][data-name="Groceries"]')).toContainText("₹0.00 / ₹10,000.00");
+    await expect(page.locator('[data-testid="budget-row"][data-name="Groceries"]')).toContainText("₹0 / ₹10,000");
     await expect(tab(page, "More")).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "More", exact: true }).first().click();
     await page.getByRole("button", { name: /^Bills & recurring/ }).click();
@@ -59,9 +59,9 @@ test.describe("Phones", () => {
     await expect(sheet.getByLabel("Amount")).toHaveValue("250");
 
     await sheet.getByRole("group", { name: "Category" }).getByRole("button", { name: "Groceries" }).click();
-    await sheet.getByRole("button", { name: "Log ₹250.00" }).click();
+    await sheet.getByRole("button", { name: "Log ₹250" }).click();
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByText("Logged ₹250.00 to Groceries")).toBeVisible();
+    await expect(page.getByText("Logged ₹250 to Groceries")).toBeVisible();
 
     await tab(page, "Ledger").click();
     await expect(page.locator("#ledger-body").getByRole("button", { name: /^Edit Groceries/ })).toBeVisible();

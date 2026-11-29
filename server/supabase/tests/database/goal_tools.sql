@@ -14,9 +14,11 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
 
 -- Holiday: 100.00 already saved plus a 50.00 transfer.
-insert into ids select 'g', id from (
+with g as (
   insert into public.savings_goals (user_id, name, target_amount, saved_before)
-  values ('66666666-6666-6666-6666-666666666666', 'Holiday', 60000, 10000) returning id) g;
+  values ('66666666-6666-6666-6666-666666666666', 'Holiday', 60000, 10000) returning id
+)
+insert into ids select 'g', id from g;
 select public.record_goal_contribution((select id from ids where k = 'g'), 5000, current_date, 'Holiday');
 
 create temp view held as

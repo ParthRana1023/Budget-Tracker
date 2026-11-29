@@ -40,7 +40,7 @@ language plpgsql
 set search_path = public
 as $$
 declare
-  e jsonb;
+  v_e jsonb;
   v_parts jsonb := '[]'::jsonb;
   v_n int;
   v_i int := 0;
@@ -52,12 +52,12 @@ begin
       new.split := null;
     elsif new.amount <> old.amount then
       v_n := jsonb_array_length(new.split);
-      for e in select x from jsonb_array_elements(new.split) x loop
+      for v_e in select x from jsonb_array_elements(new.split) x loop
         v_i := v_i + 1;
         v_a := case when v_i = v_n then new.amount - v_used
-                    else floor((e->>'amount')::numeric * new.amount / old.amount)::bigint end;
+                    else floor((v_e->>'amount')::numeric * new.amount / old.amount)::bigint end;
         v_used := v_used + v_a;
-        v_parts := v_parts || jsonb_build_array(jsonb_set(e, '{amount}', to_jsonb(v_a)));
+        v_parts := v_parts || jsonb_build_array(jsonb_set(v_e, '{amount}', to_jsonb(v_a)));
       end loop;
       new.split := v_parts;
     end if;

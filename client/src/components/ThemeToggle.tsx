@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { applyTheme, THEME_EVENT, THEME_KEY, type ThemeMode } from "@/lib/theme";
+import { setPref } from "@/lib/consent.mjs";
 
 /** `onChange` lets a signed-in page save the choice to the account. */
 export default function ThemeToggle({ onChange }: { onChange?: (theme: ThemeMode) => void } = {}) {
@@ -36,7 +37,7 @@ export function useThemeToggle(onChange?: (theme: ThemeMode) => void) {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
     applyTheme(next);
     try {
-      window.localStorage.setItem(THEME_KEY, next);
+      setPref(THEME_KEY, next);
     } catch {
       // Storage blocked (private mode): the theme still applies for this visit.
     }

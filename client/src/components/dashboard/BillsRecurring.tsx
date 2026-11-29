@@ -30,6 +30,7 @@ export default function BillsRecurring({
   onPayBill,
   onEdit,
   onManage,
+  onAddBill,
 }: {
   items: RecurringItem[];
   fixed: Category[];
@@ -45,6 +46,8 @@ export default function BillsRecurring({
   onPayBill: (category: Category) => void;
   onEdit: (item: RecurringItem) => void;
   onManage: () => void;
+  /** Empty state: Log expense with Repeat every month on. */
+  onAddBill: () => void;
 }) {
   const ctx = { cycleTransactions, period, today };
   const rows = items.map((item) => ({ item, st: recurringStatus(item, ctx) }));
@@ -316,10 +319,19 @@ export default function BillsRecurring({
       })}
 
       {rows.length + billCats.length === 0 && (
-        <p className="mt-[18px] mb-1 font-serif text-xl text-pretty text-ink-2 italic">
-          No bills or recurring payments yet. Add rent or EMIs in Manage, or turn on “Repeat every month” when you log a
-          subscription.
-        </p>
+        <div className="flex flex-col items-start gap-2.5 pt-[18px] pb-1">
+          <p className="m-0 font-serif text-xl text-pretty text-ink-2 italic">
+            No bills or recurring payments yet. Add rent or EMIs, or turn on “Repeat every month” when you log a
+            subscription.
+          </p>
+          <button
+            type="button"
+            onClick={onAddBill}
+            className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold hover:border-ink-2"
+          >
+            Add a monthly bill
+          </button>
+        </div>
       )}
     </Reveal>
   );

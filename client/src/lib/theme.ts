@@ -1,3 +1,5 @@
+import { setPref } from "@/lib/consent.mjs";
+
 /** A user's choice; "system" follows the device's light/dark setting. */
 export type Theme = "dark" | "light" | "system";
 /** What is actually shown. */
@@ -26,7 +28,7 @@ export function syncSavedTheme(saved: Theme | null | undefined) {
   if (!saved) return;
   applyTheme(saved);
   try {
-    window.localStorage.setItem(THEME_KEY, saved);
+    setPref(THEME_KEY, saved);
   } catch {
     // Storage blocked (private mode): the theme still applies for this visit.
   }

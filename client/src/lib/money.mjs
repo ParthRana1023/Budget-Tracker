@@ -89,20 +89,18 @@ const prefix = (/** @type {string} */ code) => {
 };
 
 /**
- * An amount with its currency's decimals (design handoff v3, Multicurrency) and a true minus
- * sign: "₹1,00,000.00" Indian, "₹100,000.00" international, "₹100.000,00" European; "¥3,200",
- * "KWD 4.250". Never abbreviated.
+ * An amount for display (handoff v4 §12): rounded to the nearest whole unit, no decimals, and a
+ * true minus sign that a rounded zero never gets: "₹1,00,000" Indian, "₹100,000" international,
+ * "₹100.000" European; "$13", "¥3,200". Never abbreviated. Inputs, exports and stored values keep
+ * full precision (formatExact, toMajor); only this rounds.
  * @param {number} minor @param {NumberFormat | null} [format] defaults to the user's
  * @param {string} [code] defaults to the base currency
  * @returns {string}
  */
 export function formatMoney(minor, format, code = base) {
-  const d = minorDigits(code);
-  const n = Math.abs(toMajor(Math.round(minor), code)).toLocaleString(NUMBER_LOCALES[format ?? current], {
-    minimumFractionDigits: d,
-    maximumFractionDigits: d,
-  });
-  return `${Math.round(minor) < 0 ? "−" : ""}${prefix(code)}${n}`;
+  const whole = Math.round(toMajor(minor, code));
+  const n = Math.abs(whole).toLocaleString(NUMBER_LOCALES[format ?? current], { maximumFractionDigits: 0 });
+  return `${whole < 0 ? "−" : ""}${prefix(code)}${n}`;
 }
 
 /** Design-handoff money format in the base currency and the user's number format ("₹1,00,000", "−₹650"). */
@@ -124,7 +122,7 @@ export function inrShort(minor) {
         : a >= 1000
           ? `${Math.round(a / 1000)}k`
           : String(Math.round(a));
-  return `${minor < 0 ? "−" : ""}${prefix(base)}${s}`;
+  return `${minor < 0 && s !== "0" ? "−" : ""}${prefix(base)}${s}`;
 }
 
 /** An amount as typed, with its decimals: "$19.99", "¥1,200". For original foreign amounts. */

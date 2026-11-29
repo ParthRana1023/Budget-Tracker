@@ -58,7 +58,7 @@ export default function Drawer({ open, onClose, eyebrow, title, footer, children
             <X size={16} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1.5 pb-3">{children}</div>
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pt-1.5 pb-3">{children}</div>
         {footer && (
           <div className="flex items-baseline justify-between gap-3 border-t border-line px-6 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
             {footer}

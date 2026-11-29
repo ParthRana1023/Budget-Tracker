@@ -13,12 +13,14 @@ grant all on ids to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
 
-insert into ids select lower(name), id from (
+with c as (
   insert into public.categories (user_id, name, type, monthly_limit)
   values ('77777777-7777-7777-7777-777777777777', 'Groceries', 'flexible', 0),
          ('77777777-7777-7777-7777-777777777777', 'Household', 'flexible', 0),
          ('77777777-7777-7777-7777-777777777777', 'Dining', 'flexible', 0)
-  returning id, name) c;
+  returning id, name
+)
+insert into ids select lower(name), id from c;
 create temp view s as select split from public.transactions where note = 'DMart';
 
 -- ================================================================ split

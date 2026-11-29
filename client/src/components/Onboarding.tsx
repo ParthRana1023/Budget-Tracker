@@ -20,6 +20,7 @@ import {
 import { PAYDAY_OPTIONS } from "@/lib/settings.mjs";
 import { currencySymbol, inr as money, showTyped, toMinor } from "@/lib/money.mjs";
 import { monthLabel } from "@/lib/cycle.mjs";
+import { reducedMotion } from "@/lib/a11y";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 
@@ -116,7 +117,7 @@ export default function Onboarding() {
   const go = (to: number) => {
     setErr("");
     setShown(false);
-    const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const animate = !reducedMotion();
     setTimeout(
       () => {
         window.scrollTo(0, 0);
@@ -248,7 +249,7 @@ export default function Onboarding() {
               </div>
               <div className="flex flex-col gap-2">
                 <label htmlFor="ob-day" className="eyebrow">
-                  Salary lands on
+                  Salary lands on (day of the month)
                 </label>
                 <select
                   id="ob-day"

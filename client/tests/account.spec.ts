@@ -32,7 +32,7 @@ test.describe("Account and data", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /^Groceries/ })
       .click();
-    await page.getByRole("dialog").getByRole("button", { name: "Log ₹9,000.00" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Log ₹9,000" }).click();
     await expect(page.getByText(warning)).toBeVisible();
 
     await page.goto("/settings?s=notif");
@@ -80,7 +80,7 @@ test.describe("Account and data", () => {
     const csv = Buffer.from(
       [
         "Date,Type,Category,Amount (INR),Note",
-        `${today},expense,Groceries,450.00,Imported milk`,
+        `${today},expense,Groceries,450,Imported milk`,
         "2026-11-02,expense,Gym,100,b",
       ].join("\r\n"),
     );

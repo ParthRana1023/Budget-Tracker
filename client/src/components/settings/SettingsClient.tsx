@@ -26,9 +26,12 @@ import ProfileSection, { type AccountUser } from "./ProfileSection";
 import DataSection, { downloadAllData } from "./DataSection";
 import NotifSection from "./NotifSection";
 import CardsSection from "./CardsSection";
+import A11ySection from "./A11ySection";
+import PrivacySection from "./PrivacySection";
 import SecuritySection from "./SecuritySection";
 import { GOOGLE_ON, GoogleSection, PasswordSection, VerifyBanner } from "./AccountSections";
 import { BTN_LINE, Card, INPUT, Row, SectionHead } from "./parts";
+import CookieBanner from "../CookieBanner";
 
 export type SettingsPageData = {
   user: AccountUser;
@@ -47,6 +50,8 @@ const SECTIONS = {
     ["card", "Credit cards"],
     ["notif", "Notifications"],
     ["prefs", "Preferences"],
+    ["a11y", "Accessibility"],
+    ["priv", "Cookies & privacy"],
     ["data", "Data"],
     ["sec", "Security"],
     ["del", "Delete account"],
@@ -64,6 +69,8 @@ const WHERE: Record<Section, string> = {
   card: "Credit cards",
   notif: "Notifications",
   prefs: "Preferences",
+  a11y: "Accessibility",
+  priv: "Cookies & privacy",
   data: "Data",
   sec: "Security",
   del: "Delete account",
@@ -89,6 +96,13 @@ const INDEX: [string, Section, string | null, string][] = [
   ["Base currency", "prefs", "f-cur", "currency rupee inr dollar usd euro symbol"],
   ["Number format", "prefs", "f-num", "commas decimal lakh thousands separator"],
   ["Week starts on", "prefs", "f-wk", "monday sunday"],
+  ["Motion", "a11y", null, "animations reduce accessibility"],
+  ["Text size", "a11y", null, "font bigger zoom large accessibility"],
+  ["Higher contrast", "a11y", null, "accessibility borders"],
+  ["Underline links", "a11y", null, "accessibility"],
+  ["Focus ring", "a11y", null, "keyboard outline accessibility"],
+  ["Cookies", "priv", null, "storage privacy consent analytics tracking"],
+  ["Offline copy", "priv", null, "cache service worker"],
   ["Download all my data", "data", null, "export account backup json"],
   ["Export entries", "data", null, "csv json spreadsheet download"],
   ["Import CSV", "data", null, "upload bring in spreadsheet"],
@@ -405,6 +419,8 @@ export default function SettingsClient({
               />
             )}
 
+            {section === "a11y" && <A11ySection />}
+            {section === "priv" && <PrivacySection />}
             {section === "data" && <DataSection categories={categories} onImported={refresh} />}
 
             {section === "sec" && <SecuritySection onChangePassword={() => goTo("pw")} />}
@@ -472,6 +488,7 @@ export default function SettingsClient({
             )}
           </main>
         </div>
+        <CookieBanner nav />
         <BottomNav current="more" />
       </div>
 

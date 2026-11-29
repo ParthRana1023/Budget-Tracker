@@ -34,6 +34,23 @@ export default defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3124",
     trace: "on-first-retry",
+    // A storage choice is already made, so the cookie banner doesn't cover the page; the
+    // a11y-cookies spec clears it to test the banner.
+    storageState: {
+      cookies: [
+        {
+          name: "sf_consent",
+          value: "v2.a0.p1.o1.2026-11-29",
+          domain: new URL(process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3124").hostname,
+          path: "/",
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ],
+      origins: [],
+    },
   },
   projects: [
     {

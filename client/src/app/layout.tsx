@@ -20,6 +20,7 @@ import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import "./globals.css";
 
 // Fonts ship with the app (./fonts, SIL OFL), so no request goes to Google at build or run time.
@@ -87,6 +88,8 @@ export default function RootLayout({
     <html lang="en" data-theme="dark" className={`${hanken.variable} ${instrument.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Settings › Accessibility, before first paint (handoff v4 §10). */}
+        <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen antialiased flex flex-col">
         <ErrorReporter />

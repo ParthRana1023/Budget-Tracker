@@ -25,7 +25,7 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
     page.getByRole("button", { name: /HDFC Regalia.*Statement on the 1st · due on the 18th · reminders on/ }),
   ).toBeVisible();
   await addCard(page, "hdfc regalia");
-  await expect(page.getByRole("alert")).toHaveText("You already have a card with this name.");
+  await expect(page.getByText("You already have a card with this name.")).toHaveRole("alert");
 
   // One card: Log expense has no "Which card"; the spend lands on the card.
   await page.goto("/dashboard");

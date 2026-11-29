@@ -1,81 +1,120 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { cookies } from "next/headers";
 import { StatusShell } from "@/components/StatusPage";
+import { CONSENT_COOKIE, parseConsent } from "@/lib/consent.mjs";
 
 export const metadata: Metadata = { title: "Cookies & storage · SaveFirst" };
 
 type Row = [name: string, purpose: string, kept: string];
 
-// Everything SaveFirst stores in the browser (keep in step with lib/consent.mjs and the *_KEY
-// constants). Plain on purpose until the design handoff restyles it.
-const NECESSARY: Row[] = [
+// Everything SaveFirst stores on the device (handoff v4 §4), with the real keys: keep in step with
+// lib/consent.mjs (PREF_KEYS), lib/a11y.ts, lib/install.ts and the *_KEY constants.
+const ESSENTIAL: Row[] = [
   ["sb-…-auth-token", "Keeps you signed in (Supabase). Split into .0/.1 when long.", "Until you sign out"],
   ["sb-…-auth-token-code-verifier", "Finishes a Google or email-link sign-in.", "A few minutes"],
-  ["sf_consent", "Your cookie choice, so we don't ask again.", "180 days"],
+  ["sf_consent", "Your storage choice on this device, so we don’t ask again.", "180 days"],
+  ["sf-a11y", "Settings › Accessibility: motion, text size, contrast, links, focus ring.", "Until cleared"],
+  [
+    "sf-visit-counted (session storage)",
+    "Counts a visit once per tab, for the install prompt.",
+    "Until the tab closes",
+  ],
 ];
-const SETTINGS: Row[] = [
+const PREFERENCES: Row[] = [
   ["sf-theme-d (savefirst-theme)", "Light, dark or system theme.", "Until cleared"],
   ["sf-ledger-open", "Whether the ledger is open.", "Until cleared"],
-  ["sf-notices-hidden", "Whether notices are hidden.", "Until cleared"],
-  ["sf-notes-off", "Notices you dismissed.", "Until cleared"],
-  ["sf-last-method", "Payment method you used last, picked first next time.", "Until cleared"],
+  ["sf-notices-hidden, sf-notes-off", "Whether notices are hidden, and the ones you dismissed.", "Until cleared"],
+  [
+    "sf-last-method, sf-last-card:…",
+    "The payment method and card you used last, picked first next time.",
+    "Until cleared",
+  ],
   ["sf-visits, sf-install-dismissed, sf-installed", "When to offer installing the app.", "Until cleared"],
-  ["sf-visit-counted (session storage)", "Counts a visit once per tab.", "Until the tab closes"],
-  ["Service worker cache", "App files and the offline page. Never your money or entries.", "Until the next update"],
+];
+const OFFLINE: Row[] = [
+  [
+    "Service worker cache",
+    "App files and the offline page, so it opens without a connection. Never your money or entries.",
+    "Until the next update",
+  ],
 ];
 const ANALYTICS: Row[] = [
   [
     "Vercel Analytics, Speed Insights",
-    "Anonymous page views and load times. No cookies, no ads, nothing sold. Only after you accept.",
-    "Not stored in your browser",
+    "Anonymous page views and load times. No cookies of their own, no ads, nothing sold.",
+    "Not stored on your device",
   ],
 ];
 
-function Table({ title, note, rows }: { title: string; note: string; rows: Row[] }) {
+function Group({ title, status, on, rows }: { title: string; status: string; on: boolean; rows: Row[] }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-[18px] font-bold text-ink">{title}</h2>
-      <p className="text-[14px] text-ink-2">{note}</p>
-      <table className="w-full border-collapse text-left text-[14px]">
-        <thead>
-          <tr className="border-b border-line-2 text-muted">
-            <th className="py-2 pr-4 font-semibold">Name</th>
-            <th className="py-2 pr-4 font-semibold">What it does</th>
-            <th className="py-2 font-semibold">Kept</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, purpose, kept]) => (
-            <tr key={name} className="border-b border-line align-top">
-              <td className="py-2.5 pr-4 font-mono text-[13px] text-ink">{name}</td>
-              <td className="py-2.5 pr-4 text-ink-2">{purpose}</td>
-              <td className="py-2.5 whitespace-nowrap text-muted">{kept}</td>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="m-0 text-[18px] font-bold text-ink">{title}</h2>
+        <span className="text-[13px] font-semibold" style={{ color: on ? "var(--lime-text)" : "var(--muted)" }}>
+          {status}
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-[14px]">
+          <thead>
+            <tr className="border-b border-line-2 text-muted">
+              <th className="py-2 pr-4 font-semibold">Key</th>
+              <th className="py-2 pr-4 font-semibold">What it does</th>
+              <th className="py-2 font-semibold">How long</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([name, purpose, kept]) => (
+              <tr key={name} className="border-b border-line align-top">
+                <td className="py-2.5 pr-4 font-mono text-[13px] text-ink">{name}</td>
+                <td className="py-2.5 pr-4 text-ink-2">{purpose}</td>
+                <td className="py-2.5 whitespace-nowrap text-muted">{kept}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
 
-export default function CookiesPage() {
+export default async function CookiesPage() {
+  const raw = (await cookies()).get(CONSENT_COOKIE)?.value;
+  const c = parseConsent(raw ? `${CONSENT_COOKIE}=${raw}` : "");
+  const state = (on: boolean) => (on ? "On for this device" : "Off for this device");
   return (
     <StatusShell>
       <div className="flex w-full max-w-[760px] flex-col gap-8">
         <div className="flex flex-col gap-3">
           <span className="eyebrow">Cookies &amp; storage</span>
-          <h1 className="text-[32px] leading-tight font-bold text-ink">What SaveFirst keeps in your browser</h1>
-          <p className="text-[15px] text-ink-2">
-            SaveFirst uses only what it needs to sign you in and remember your settings. Analytics stays off unless
-            you turn it on, and you can change that any time in Settings.
+          <h1 className="m-0 font-serif text-[clamp(36px,6vw,52px)] leading-[1.02] font-normal text-balance">
+            What SaveFirst keeps <em>on your device.</em>
+          </h1>
+          <p className="m-0 text-[15px] text-pretty text-ink-2">
+            Only what it needs to sign you in and remember your choices. Analytics stays off unless you allow it, and
+            you can change any of this in Settings › Cookies &amp; privacy.
           </p>
         </div>
-        <Table title="Necessary" note="Always on: the app can't sign you in without these." rows={NECESSARY} />
-        <Table
-          title="Your settings"
-          note="Choices you make on this device, kept in local storage. Part of Necessary."
-          rows={SETTINGS}
-        />
-        <Table title="Analytics" note="Off until you accept." rows={ANALYTICS} />
+        <Group title="Essential" status="Always on" on rows={ESSENTIAL} />
+        <Group title="Preferences" status={state(c?.prefs !== false)} on={c?.prefs !== false} rows={PREFERENCES} />
+        <Group title="Offline copy" status={state(c?.offline !== false)} on={c?.offline !== false} rows={OFFLINE} />
+        <Group title="Analytics" status={state(!!c?.analytics)} on={!!c?.analytics} rows={ANALYTICS} />
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            href="/settings?s=priv"
+            className="flex h-11 items-center rounded-full bg-lime px-5 text-sm font-bold text-lime-ink"
+          >
+            Change your choices
+          </Link>
+          <Link
+            href="/dashboard"
+            className="flex h-11 items-center rounded-full border border-line-2 px-5 text-sm font-semibold"
+          >
+            Back to dashboard
+          </Link>
+        </div>
       </div>
     </StatusShell>
   );

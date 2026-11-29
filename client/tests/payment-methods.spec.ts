@@ -38,7 +38,7 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
   await expect(page).toHaveURL(/[?&]method=upi\b/);
   await expect(upiRow).toBeVisible();
   await expect(shopRow).toHaveCount(0);
-  await expect(page.getByText("1 of 2 expenses · UPI · ₹640.00")).toBeVisible();
+  await expect(page.getByText("1 of 2 expenses · UPI · ₹640")).toBeVisible();
 
   // Kept across a reload; Not set added alongside.
   await page.reload();
@@ -57,8 +57,8 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
   await page.getByRole("tab", { name: /Spending habits/ }).click();
   const card = page.locator("#pm-card");
   await expect(card.getByRole("heading", { name: "Spend by payment method" })).toBeVisible();
-  await expect(card.getByRole("button", { name: /^UPI: ₹640.00/ })).toBeVisible();
-  await expect(card.getByRole("button").last()).toHaveAccessibleName(/^Not set: ₹300.00/); // Not set is last
+  await expect(card.getByRole("button", { name: /^UPI: ₹640/ })).toBeVisible();
+  await expect(card.getByRole("button").last()).toHaveAccessibleName(/^Not set: ₹300/); // Not set is last
 
   // Change it to a credit card in Edit entry.
   await show(page, "Home");

@@ -25,16 +25,16 @@ test("ledger: split an expense, search, bulk move / method / delete with Undo", 
   await dialog.getByLabel("Amount").fill("1000");
   await dialog.getByRole("button", { name: /^Groceries/ }).click();
   await dialog.getByRole("button", { name: "Split across categories" }).click();
-  await expect(dialog.getByRole("status").filter({ hasText: "₹1,000.00 left to assign" })).toBeVisible();
+  await expect(dialog.getByRole("status").filter({ hasText: "₹1,000 left to assign" })).toBeVisible();
   await dialog.getByLabel("Part 1 amount").fill("600");
   await dialog.getByLabel("Part 2 category").selectOption({ label: "Dining out" });
   await dialog.getByLabel("Part 2 amount").fill("300");
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Assign the last ₹100.00 to a category.");
+  await expect(dialog.getByRole("alert")).toContainText("Assign the last ₹100 to a category.");
   await dialog.getByLabel("Part 2 amount").fill("400");
   await expect(dialog.getByText("Adds up to the total")).toBeVisible();
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
-  await expect(toast(page, "Logged ₹1,000.00 across 2 categories")).toBeVisible();
+  await expect(toast(page, "Logged ₹1,000 across 2 categories")).toBeVisible();
 
   await logExpense(page, "450", "Fuel", "Petrol");
   await logExpense(page, "1450", "Shopping", "Shoes");
@@ -46,7 +46,7 @@ test("ledger: split an expense, search, bulk move / method / delete with Undo", 
   // Search: split categories and amounts match; nothing found offers to clear.
   const search = page.getByLabel("Search the ledger");
   await search.fill("dining");
-  await expect(page.getByText("1 entry match “dining” · ₹1,000.00 spent")).toBeVisible();
+  await expect(page.getByText("1 entry match “dining” · ₹1,000 spent")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Edit Petrol/ })).toHaveCount(0);
   await search.fill("450");
   await expect(page.getByText(/^2 entries match “450”/)).toBeVisible();

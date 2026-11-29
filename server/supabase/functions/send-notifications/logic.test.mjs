@@ -82,7 +82,10 @@ test("channels: email needs a sender and the switch, push needs a device and the
     weekly: { email: false, push: false },
     cards: { push: false },
   });
-  assert.equal(channels({ ...s, push_cards: false }, { emailReady: true, pushReady: true, devices: 1 }).cards.push, false);
+  assert.equal(
+    channels({ ...s, push_cards: false }, { emailReady: true, pushReady: true, devices: 1 }).cards.push,
+    false,
+  );
   assert.equal(channels(s, { emailReady: true, pushReady: false, devices: 2 }).bills.push, false, "no VAPID keys");
   assert.equal(
     channels({ ...s, notify_due: false }, { emailReady: true, pushReady: true, devices: 1 }).bills.email,
@@ -104,7 +107,7 @@ test("push text for bills and the weekly summary (design handoff v3)", () => {
   const rent = { ref: "item:11111111-1111-1111-1111-111111111111:2026-11-25", name: "Rent", amount: 1200000 };
   assert.deepEqual(billPush(rent, 1, "2026-11-25"), {
     title: "Rent is due tomorrow",
-    body: "₹12,000.00 · Tap to record it once it’s paid.",
+    body: "₹12,000 · Tap to record it once it’s paid.",
     url: "/dashboard?record=11111111-1111-1111-1111-111111111111",
     tag: "bill-11111111-1111-1111-1111-111111111111-2026-11",
     actions: [{ action: "record", title: "Record it" }],
@@ -113,10 +116,10 @@ test("push text for bills and the weekly summary (design handoff v3)", () => {
   assert.equal(billPush(rent, 7, "2026-11-25").title, "Rent is due on 25 Nov");
   const bill = { ref: "bill:22222222-2222-2222-2222-222222222222:2026-12-01", name: "Insurance", amount: 300000 };
   assert.equal(billPush(bill, 1, "2026-12-01").url, "/dashboard?pay=22222222-2222-2222-2222-222222222222");
-  assert.equal(weeklyPush(842000, 1430000, "2026-11-30").title, "Your week: ₹8,420.00 spent");
+  assert.equal(weeklyPush(842000, 1430000, "2026-11-30").title, "Your week: ₹8,420 spent");
   assert.equal(
     weeklyPush(842000, 1430000, "2026-11-30").body,
-    "₹14,300.00 is safe to spend until 30 Nov. Savings are already set aside.",
+    "₹14,300 is safe to spend until 30 Nov. Savings are already set aside.",
   );
   assert.equal(
     weeklyPush(842000, -5000, "2026-11-30").body,
@@ -125,12 +128,12 @@ test("push text for bills and the weekly summary (design handoff v3)", () => {
 });
 
 test("message amounts follow the user's base currency", () => {
-  assert.equal(money(1200000), "₹12,000.00");
-  assert.equal(money(150050, "USD"), "$1,500.50");
+  assert.equal(money(1200000), "₹12,000");
+  assert.equal(money(150050, "USD"), "$1,501", "whole units");
   assert.equal(money(12000, "JPY"), "¥12,000", "yen have no minor unit");
   assert.equal(
     billPush({ ref: "bill:c1:2026-11-25", name: "Rent", amount: 150000 }, 3, "2026-11-25", "USD").body,
-    "$1,500.00 · Tap to record it once it’s paid.",
+    "$1,500 · Tap to record it once it’s paid.",
   );
 });
 
@@ -164,7 +167,7 @@ test("the weekly summary's safe to spend is the Dashboard's: pay minus savings, 
 
 test("a week across a base switch: older entries in today's base, at the rate rows set in it carry", () => {
   const entries = [
-    { amount: 200000, base_currency: "INR" }, // ₹2,000.00
+    { amount: 200000, base_currency: "INR" }, // ₹2,000
     { amount: 2500, base_currency: "USD" },
     { amount: 9999, base_currency: "EUR" }, // no rate known: left out
   ];
@@ -189,7 +192,14 @@ test("card bill reminders: 3 days before and on the due day, per card, only whil
     { type: "expense", payment_method: "credit_card", card_id: "c2", amount: 500000, date: "2026-11-10" },
   ];
   const [r] = cardReminders(cards, spend, "2026-12-15");
-  assert.deepEqual(r, { ref: "card:c1:2026-12-18:3", cardId: "c1", name: "HDFC Regalia", amount: 1800000, due: "2026-12-18", days: 3 });
+  assert.deepEqual(r, {
+    ref: "card:c1:2026-12-18:3",
+    cardId: "c1",
+    name: "HDFC Regalia",
+    amount: 1800000,
+    due: "2026-12-18",
+    days: 3,
+  });
   assert.equal(cardReminders(cards, spend, "2026-12-15").length, 1, "reminders off and archived cards left out");
   assert.equal(cardReminders(cards, spend, "2026-12-16").length, 0, "not 2 days before");
   assert.equal(cardReminders(cards, spend, "2026-12-18")[0].ref, "card:c1:2026-12-18:0", "on the day");
@@ -197,7 +207,7 @@ test("card bill reminders: 3 days before and on the due day, per card, only whil
   assert.deepEqual(cardReminders(cards, paid, "2026-12-15"), [], "already paid");
   assert.deepEqual(cardPush(r, "INR"), {
     title: "Card bill due in 3 days",
-    body: "₹18,000.00 on HDFC Regalia is due Fri, 18 Dec. Mark it paid once it’s done.",
+    body: "₹18,000 on HDFC Regalia is due Fri, 18 Dec. Mark it paid once it’s done.",
     url: "/dashboard?modal=payCard&card=c1",
     tag: "card-c1-2026-12-18",
     actions: [{ action: "paid", title: "Mark paid" }],

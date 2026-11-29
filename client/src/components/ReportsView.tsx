@@ -1403,6 +1403,12 @@ export default function ReportsView({
               {EMPTY[tab][0]}
             </h2>
             <p className="m-0 max-w-[520px] text-ink-2">{EMPTY[tab][1]}</p>
+            <a
+              href="/dashboard?modal=expense"
+              className="flex h-11 items-center self-start rounded-full bg-lime px-5 text-sm font-bold text-lime-ink"
+            >
+              Log an expense
+            </a>
           </section>
         ) : tab === "overview" ? (
           overview()

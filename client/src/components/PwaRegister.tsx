@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles, WifiOff, X } from "lucide-react";
 import { startInstallWatch } from "@/lib/install";
+import { CONSENT_EVENT, offlineAllowed } from "@/lib/consent.mjs";
 import { useOnline } from "./ui/useOnline";
 
 // Registers the service worker (public/sw.js) and offers "New version ready" when a deploy
@@ -41,6 +42,20 @@ export default function PwaRegister() {
     // Only after "Refresh": the first install also changes controller (clients.claim).
     const onSwap = () => reloadOnSwap && window.location.reload();
     navigator.serviceWorker.addEventListener("controllerchange", onSwap);
+    // Offline copy turned off (Settings › Cookies & privacy): no service worker and no cache.
+    const dropOffline = () => {
+      if (offlineAllowed(document.cookie)) return;
+      void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
+      if ("caches" in window) void caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
+    };
+    window.addEventListener(CONSENT_EVENT, dropOffline);
+    if (!offlineAllowed(document.cookie)) {
+      dropOffline();
+      return () => {
+        navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
+        window.removeEventListener(CONSENT_EVENT, dropOffline);
+      };
+    }
 
     navigator.serviceWorker
       .register(`/sw.js?v=${encodeURIComponent(BUILD)}`)
@@ -54,7 +69,10 @@ export default function PwaRegister() {
         });
       })
       .catch((err) => console.debug("ServiceWorker registration failed:", err));
-    return () => navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
+      window.removeEventListener(CONSENT_EVENT, dropOffline);
+    };
   }, []);
 
   const refresh = () => {

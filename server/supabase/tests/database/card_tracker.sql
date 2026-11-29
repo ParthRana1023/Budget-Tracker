@@ -15,16 +15,20 @@ grant all on ids to authenticated;
 set local role authenticated;
 -- The other user's card, to try to borrow.
 select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
-insert into ids select 'theirs', id from (
-  insert into public.credit_cards (name, statement_day, due_day) values ('Theirs', 1, 18) returning id) c;
+with c as (
+  insert into public.credit_cards (name, statement_day, due_day) values ('Theirs', 1, 18) returning id
+)
+insert into ids select 'theirs', id from c;
 
 select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
 select is((select count(*)::int from public.credit_cards), 0, 'another user''s cards are not visible');
 
 -- ================================================================ one card
-insert into ids select 'hdfc', id from (
+with c as (
   insert into public.credit_cards (name, statement_day, due_day, opening_balance)
-  values ('HDFC Regalia', 20, 5, 1250000) returning id) c;
+  values ('HDFC Regalia', 20, 5, 1250000) returning id
+)
+insert into ids select 'hdfc', id from c;
 select throws_ok($$insert into public.credit_cards (name, statement_day, due_day) values ('hdfc regalia', 1, 1)$$,
   '23505', null, 'card names are unique, ignoring case');
 select throws_ok($$insert into public.credit_cards (name, statement_day, due_day) values ('Bad day', 30, 1)$$,
@@ -56,8 +60,10 @@ select throws_ok($$insert into public.transactions (user_id, type, amount, date,
   'P0001', 'Unknown card', 'another user''s card is refused');
 
 -- ================================================================ two cards
-insert into ids select 'axis', id from (
-  insert into public.credit_cards (name, statement_day, due_day) values ('Axis Ace', 1, 18) returning id) c;
+with c as (
+  insert into public.credit_cards (name, statement_day, due_day) values ('Axis Ace', 1, 18) returning id
+)
+insert into ids select 'axis', id from c;
 select throws_ok($$insert into public.transactions (user_id, type, amount, date)
                    values ('44444444-4444-4444-4444-444444444444', 'card_payment', 100, '2026-11-30')$$,
   'P0001', 'Choose which card this bill was for', 'with two cards, a card payment must name one');
@@ -67,10 +73,12 @@ select is((select card_id from public.transactions where note = 'Fuel'), null,
   'with two cards, card spend without a card is left untagged');
 
 -- A recurring bill on Axis: its posted entry takes the item's card.
-insert into ids select 'gym', id from (
+with r as (
   insert into public.recurring_items (user_id, name, amount, type, day_of_month, payment_method, card_id)
   values ('44444444-4444-4444-4444-444444444444', 'Gym', 150000, 'expense', 10, 'credit_card', (select id from ids where k = 'axis'))
-  returning id) r;
+  returning id
+)
+insert into ids select 'gym', id from r;
 insert into public.transactions (user_id, type, amount, date, note, external_id)
 values ('44444444-4444-4444-4444-444444444444', 'expense', 150000, '2026-11-10', 'Gym',
         'recurring:' || (select id from ids where k = 'gym') || ':2026-11-10');

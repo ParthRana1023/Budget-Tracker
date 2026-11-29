@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { PILL_LIME, PILL_LINE, type RecurringItem } from "./types";
+import { setPref } from "@/lib/consent.mjs";
 
 const HIDDEN_KEY = "sf-notices-hidden";
 const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3";
@@ -52,7 +53,7 @@ export default function Notices({
   const toggle = () => {
     setOpen(!open);
     try {
-      localStorage.setItem(HIDDEN_KEY, open ? "1" : "0");
+      setPref(HIDDEN_KEY, open ? "1" : "0");
     } catch {}
   };
 

@@ -537,7 +537,7 @@ export function safeAfterPreview(
 
 export type Suggestion = { id: string; name: string; amount: number; when: string; recorded: boolean };
 
-/** Recurring quick-picks at the top of Log expense / Record income, each with a Stop. */
+/** Recurring quick-picks at the top of Log expense / Record income, each with a Stop (at once, with Undo). */
 export function Suggestions({
   items,
   selected,
@@ -551,7 +551,6 @@ export function Suggestions({
   onStop: (id: string) => void;
   icon?: boolean;
 }) {
-  const [asking, setAsking] = useState<string | null>(null);
   if (!items.length) return null;
   return (
     <div className="flex flex-col gap-2.5">
@@ -559,60 +558,31 @@ export function Suggestions({
       <div className="flex flex-col gap-1.5">
         {items.map((s) => (
           <div key={s.id} className="flex gap-1.5" data-testid="recurring-suggestion" data-name={s.name}>
-            {asking === s.id ? (
-              <div
-                role="alertdialog"
-                aria-label={`Stop repeating ${s.name}`}
-                className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-danger bg-danger-soft px-3.5 py-2 text-[13px]"
-              >
-                <span className="flex-[1_1_180px]">Stop repeating {s.name}? Past entries are kept.</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAsking(null);
-                    onStop(s.id);
-                  }}
-                  className="h-8 cursor-pointer rounded-full border-0 bg-danger px-3 text-[13px] font-bold text-danger-ink"
-                >
-                  Stop
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAsking(null)}
-                  className="h-8 cursor-pointer border-0 bg-transparent px-2.5 text-[13px] font-semibold text-ink-2"
-                >
-                  Keep
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={s.recorded}
-                  onClick={() => onPick(s.id)}
-                  aria-pressed={selected === s.id}
-                  className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-dashed px-3.5 py-1.5 text-left text-[13px] font-semibold transition-colors duration-200 disabled:cursor-default"
-                  style={{
-                    borderColor: selected === s.id ? "var(--lime)" : "var(--line-2)",
-                    background: selected === s.id ? "var(--lime-soft)" : "transparent",
-                    opacity: s.recorded ? 0.5 : 1,
-                  }}
-                >
-                  {icon && <Repeat size={13} className="flex-none" />}
-                  <span>{s.name}</span>
-                  <span className="tabular">{inr(s.amount)}</span>
-                  <span className="ml-auto font-serif text-[15px] font-normal text-muted italic">{s.when}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAsking(s.id)}
-                  aria-label={`Stop repeating ${s.name}`}
-                  className="flex w-11 flex-none cursor-pointer items-center justify-center rounded-xl border border-line bg-transparent text-muted hover:border-danger hover:text-danger"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              disabled={s.recorded}
+              onClick={() => onPick(s.id)}
+              aria-pressed={selected === s.id}
+              className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-dashed px-3.5 py-1.5 text-left text-[13px] font-semibold transition-colors duration-200 disabled:cursor-default"
+              style={{
+                borderColor: selected === s.id ? "var(--lime)" : "var(--line-2)",
+                background: selected === s.id ? "var(--lime-soft)" : "transparent",
+                opacity: s.recorded ? 0.5 : 1,
+              }}
+            >
+              {icon && <Repeat size={13} className="flex-none" />}
+              <span>{s.name}</span>
+              <span className="tabular">{inr(s.amount)}</span>
+              <span className="ml-auto font-serif text-[15px] font-normal text-muted italic">{s.when}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onStop(s.id)}
+              aria-label={`Stop repeating ${s.name}`}
+              className="flex w-11 flex-none cursor-pointer items-center justify-center rounded-xl border border-line bg-transparent text-muted hover:border-danger hover:text-danger"
+            >
+              <Trash2 size={14} />
+            </button>
           </div>
         ))}
       </div>

@@ -11,6 +11,7 @@ import DemoSplit, { Legend } from "./DemoSplit";
 import Reveal from "./ui/Reveal";
 import CountUp from "./ui/CountUp";
 import Logo from "./Logo";
+import CookieBanner from "./CookieBanner";
 
 const H2 = "m-0 font-serif text-[clamp(40px,5vw,64px)] leading-none font-normal tracking-[-0.015em] text-balance";
 const CARD = "rounded-[20px] border border-line bg-tile";
@@ -555,6 +556,7 @@ export default function Landing() {
           </span>
         </div>
       </footer>
+      <CookieBanner />
     </div>
   );
 }

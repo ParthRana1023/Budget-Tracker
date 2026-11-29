@@ -34,6 +34,7 @@ import Reveal from "../ui/Reveal";
 import { rateText } from "./popups/currency";
 import { useDragScroll } from "../ui/useDragScroll";
 import { CARD_H2, LINK_BUTTON, PILL_LIME, PILL_LINE, type Category, type CreditCard as Card, type Tx } from "./types";
+import { setPref } from "@/lib/consent.mjs";
 
 const OPEN_KEY = "sf-ledger-open";
 const METHOD_ICON = {
@@ -89,7 +90,7 @@ export default function Ledger({
   const toggle = () => {
     setOpen(!savedOpen);
     try {
-      localStorage.setItem(OPEN_KEY, savedOpen ? "0" : "1");
+      setPref(OPEN_KEY, savedOpen ? "0" : "1");
     } catch {}
   };
 

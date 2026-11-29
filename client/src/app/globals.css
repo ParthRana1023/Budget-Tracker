@@ -199,11 +199,93 @@ html[data-theme="light"] {
     transform: translateY(14px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-    animation: none !important;
+/* Settings › Accessibility (handoff v4 §10). data-motion="reduce" follows the device unless the
+   user chose Reduce or Full (lib/a11y.ts). */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-contrast="more"] {
+  --muted: #b4b4ad;
+  --ink-2: #e2e2dc;
+  --line: #3c3c42;
+  --line-2: #5a5a62;
+}
+html[data-contrast="more"][data-theme="light"] {
+  --muted: #45453f;
+  --ink-2: #222220;
+  --line: #b3b3aa;
+  --line-2: #86867e;
+}
+html[data-links="underline"] a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html[data-focus="strong"] :focus-visible {
+  outline: 3px solid var(--lime) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px var(--bg) !important;
+}
+
+:root {
+  --calendar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c8c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4'/%3E%3Cpath d='M16 2v4'/%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M3 10h18'/%3E%3C/svg%3E");
+}
+html[data-theme="light"] {
+  --calendar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362625d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4'/%3E%3Cpath d='M16 2v4'/%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M3 10h18'/%3E%3C/svg%3E");
+}
+
+/* Handoff v4 §12: nothing scrolls sideways, fields never outgrow their slot, and one date/month
+   picker style app-wide (the whole field opens the picker). In the base layer, so a component's
+   own size utilities still win. */
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  input[type="date"],
+  input[type="month"] {
+    position: relative;
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 48px;
+    border-radius: 12px;
+    border: 1px solid var(--line-2);
+    background-color: var(--tile-2);
+    background-image: var(--calendar-icon);
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 18px 18px;
+    padding-right: 44px;
+    font-size: 15px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  input[type="date"]:hover,
+  input[type="month"]:hover {
+    border-color: var(--ink-2);
+  }
+  input[type="date"]:focus,
+  input[type="month"]:focus {
+    border-color: var(--lime);
+    box-shadow: 0 0 0 3px var(--lime-soft);
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="month"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    opacity: 0;
+    cursor: pointer;
   }
 }

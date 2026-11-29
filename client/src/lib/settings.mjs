@@ -15,10 +15,10 @@ export const ordinal = (d) =>
   d + (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th");
 /** Pay day for a sentence: "25th", or "last day" for 31. @param {number} d */
 export const payDayLabel = (d) => (d === 31 ? "last day" : ordinal(d));
-/** Payday select (Settings, Onboarding): 1st…28th of each month, then the last day (31). */
+/** Payday select (Settings, Onboarding): bare ordinals 1st…28th, then the last day (31); "Day of the month" is in the label (handoff v4). */
 export const PAYDAY_OPTIONS = [
-  ...Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: `${ordinal(i + 1)} of each month` })),
-  { value: 31, label: "Last day of the month" },
+  ...Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: ordinal(i + 1) })),
+  { value: 31, label: "Last day" },
 ];
 
 /** user_settings with its plan history (Dashboard, Settings). */
@@ -83,8 +83,11 @@ export async function saveCard(supabase, card) {
     reminders: card.reminders ?? true,
   };
   const table = supabase.from("credit_cards");
-  const { data, error } = await (card.id ? table.update(row).eq("id", card.id) : table.insert(row)).select("id").single();
-  if (error?.code === "23505") return { id: null, error: { ...error, message: "You already have a card with this name." } };
+  const { data, error } = await (card.id ? table.update(row).eq("id", card.id) : table.insert(row))
+    .select("id")
+    .single();
+  if (error?.code === "23505")
+    return { id: null, error: { ...error, message: "You already have a card with this name." } };
   return { id: data?.id ?? null, error };
 }
 

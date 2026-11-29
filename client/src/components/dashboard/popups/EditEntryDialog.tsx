@@ -58,7 +58,6 @@ export default function EditEntryDialog({
   });
   const liveCards = ctx.cards.filter((c) => !c.archived_at || c.id === entry.card_id);
   const cardId = form.method === "credit_card" ? form.cardId : null;
-  const [confirming, setConfirming] = useState(false);
   const originalMinor = cur ? toMinor(parseFloat(form.amount) || 0, cur) : null;
   // A foreign entry's base amount follows the saved rate, unless typed over (bank fees).
   const [charged, setCharged] = useState("");
@@ -141,35 +140,18 @@ export default function EditEntryDialog({
     );
   };
 
-  // Linked rows (income source, goal contribution) go with the transaction; a recurring item stays.
-  const remove = () =>
+  // Deleted at once, with Undo (handoff v4 §9). bulk_delete returns the entry with its linked rows
+  // (income source, goal contribution), so restore_rows can put them all back. A recurring item stays.
+  const remove = () => {
+    const db = createClient();
     save(
-      () => createClient().from("transactions").delete().eq("id", entry.id),
-      async () => {
+      () => db.rpc("bulk_delete", { p_ids: [entry.id] }),
+      async (snapshot) => {
         onClose();
-        // Undo puts a plain expense back; income and transfers have linked rows, so no undo for those.
-        const row = {
-          user_id: ctx.userId,
-          type: entry.type,
-          amount: entry.amount,
-          date: entry.date,
-          note: entry.note,
-          category_id: entry.category_id,
-          payee: entry.payee ?? null,
-          payment_method: entry.payment_method ?? null,
-          card_id: entry.card_id ?? null,
-          original_amount: entry.original_amount ?? null,
-          original_currency: entry.original_currency ?? null,
-          fx_rate: entry.fx_rate ?? null,
-          fx_date: entry.fx_date ?? null,
-          from_reserve: !!entry.from_reserve,
-          external_id: entry.external_id,
-          split: entry.split ?? null,
-        };
-        const undo = isExpense ? () => createClient().from("transactions").insert(row) : undefined;
-        await ctx.saved(`Deleted ${entry.note || label}`, undo);
+        await ctx.saved(`Deleted ${entry.note || label}`, () => db.rpc("restore_rows", { p_rows: snapshot }));
       },
     );
+  };
 
   return (
     <Dialog
@@ -277,45 +259,15 @@ export default function EditEntryDialog({
       {isExpense && form.method === "credit_card" && (
         <CardPicker id="ed-card" cards={liveCards} value={form.cardId} onChange={(cardId) => set({ cardId })} />
       )}
-      {confirming ? (
-        <div
-          role="alertdialog"
-          aria-label="Delete entry"
-          className="flex flex-col gap-3 rounded-[14px] border border-danger bg-danger-soft p-4"
-        >
-          <span className="font-bold">Delete this entry?</span>
-          <span className="text-sm text-pretty text-ink-2">
-            {entry.external_id?.startsWith("recurring:")
-              ? `${inr(entry.amount)} on ${dayLabel(entry.date, today)} will be removed. It stays on your recurring list for next month.`
-              : `${inr(entry.amount)} on ${dayLabel(entry.date, today)} will be removed from this cycle.`}
-          </span>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={remove}
-              className="h-10 cursor-pointer rounded-full border-0 bg-danger px-[18px] text-sm font-bold text-danger-ink"
-            >
-              Delete
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="h-10 cursor-pointer rounded-full border border-line-2 bg-transparent px-4 text-sm font-semibold"
-            >
-              Keep it
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger"
-        >
-          <Trash2 size={14} />
-          Delete this entry
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={remove}
+        disabled={busy}
+        className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger disabled:opacity-60"
+      >
+        <Trash2 size={14} />
+        Delete this entry
+      </button>
       <Preview {...safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget)} />
     </Dialog>
   );

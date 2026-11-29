@@ -14,10 +14,11 @@ test.describe("Status pages", () => {
   test("cookie policy opens signed out and lists what the app stores", async ({ page }) => {
     await page.goto("/cookies");
     await expect(page).toHaveURL(/\/cookies$/);
-    await expect(page.getByRole("heading", { name: "What SaveFirst keeps in your browser" })).toBeVisible();
-    for (const name of ["Necessary", "Your settings", "Analytics"])
+    await expect(page.getByRole("heading", { name: /What SaveFirst keeps on your device/ })).toBeVisible();
+    for (const name of ["Essential", "Preferences", "Offline copy", "Analytics"])
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: "sf_consent", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Change your choices" })).toHaveAttribute("href", "/settings?s=priv");
   });
 
   test("offline page offers a retry", async ({ page }) => {

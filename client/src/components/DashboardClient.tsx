@@ -57,6 +57,8 @@ import { REVIEW_DAYS, liveGoals } from "@/lib/rollover.mjs";
 import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
+import { setPref } from "@/lib/consent.mjs";
+import CookieBanner from "./CookieBanner";
 
 /** What last payday did with the old cycle's leftover (cycle_rollovers). */
 type Rollover = {
@@ -198,6 +200,11 @@ export default function DashboardClient(props: DashboardClientProps) {
             : {},
       );
       window.history.replaceState(null, "", "/dashboard"); // a reload shouldn't reopen it
+    }
+    // Reports' empty state: /dashboard?modal=expense opens Log expense.
+    if (q.get("modal") === "expense" && !item && !bill) {
+      setExpense({});
+      window.history.replaceState(null, "", "/dashboard");
     }
     if (q.get("modal") === "review") {
       setReviewOpen(true);
@@ -603,7 +610,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     const next = [...notesOff, key];
     setNotesOff(next);
     try {
-      localStorage.setItem(NOTES_OFF_KEY, JSON.stringify(next));
+      setPref(NOTES_OFF_KEY, JSON.stringify(next));
     } catch {}
   };
   const retryOnline = async () => {
@@ -850,7 +857,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                         onClick={() => openExpense({ fromReserve: true })}
                         className={`${LINK_BUTTON} mt-auto self-start`}
                       >
-                        Pay a bill from it
+                        Record a bill from it
                       </button>
                     )}
                   </section>
@@ -906,6 +913,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                   today={today}
                   onRecord={recordItem}
                   onToggle={toggleItem}
+                  onAddBill={() => openExpense({ repeat: true })}
                   onPayBill={(c) =>
                     openExpense({
                       categoryId: c.id,
@@ -937,6 +945,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             )}
           </>
         )}
+        <CookieBanner nav />
         <BottomNav
           current={NAV_TAB[view]}
           onGo={(t) => go(t === "home" ? "dashboard" : t)}
