@@ -2,7 +2,7 @@
 
 // Settings › Cookies & privacy (handoff v4 §4, plus Analytics as agreed): what this device keeps.
 // Saved in sf_consent (lib/consent.mjs). Preferences off clears its keys; Offline copy off drops the
-// service worker and its cache (PwaRegister); Analytics off after it loaded reloads the page.
+// service worker and its cache (PwaRegister); changing Analytics reloads the page after 0.7s (v4.1 B).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,7 +23,7 @@ export default function PrivacySection() {
         clearPrefs(localStorage);
       } catch {}
     setC(parseConsent(document.cookie));
-    if (patch.analytics === false && now.analytics) window.location.reload(); // unloads its scripts
+    if (patch.analytics !== undefined) setTimeout(() => window.location.reload(), 700); // loads or unloads its scripts
   };
   const when = c?.date
     ? `Choice saved ${new Date(`${c.date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} on this device.`
@@ -47,7 +47,12 @@ export default function PrivacySection() {
         </Row>
         <Row
           label="Analytics"
-          help="Anonymous page views and load times (Vercel). No cookies of its own, nothing sold."
+          help={
+            <>
+              Anonymous page views and loading speed, to find what to improve. No ads, nothing sold.
+              <span className="mt-1 block text-xs">Changing this reloads the page.</span>
+            </>
+          }
         >
           <Switch on={now.analytics} onToggle={() => put({ analytics: !now.analytics })} label="Analytics" />
         </Row>

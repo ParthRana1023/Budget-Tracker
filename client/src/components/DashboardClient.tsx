@@ -53,7 +53,7 @@ import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
 import CardBillDialog from "./dashboard/popups/CardBillDialog";
 import ReviewDialog, { monthName, type Review } from "./dashboard/popups/ReviewDialog";
-import { REVIEW_DAYS, liveGoals } from "@/lib/rollover.mjs";
+import { REVIEW_DAYS, liveGoals, rolloverParts } from "@/lib/rollover.mjs";
 import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
@@ -407,38 +407,75 @@ export default function DashboardClient(props: DashboardClientProps) {
     void loadReviews();
   }, [period.startStr, period.endStr]);
   const goalName = (id: string) => goals.find((g) => g.id === id)?.name ?? "a goal";
+  const nextMonth = monthName(addDaysStr(period.endStr, 1));
+  const lastMonth = monthName(addDaysStr(period.startStr, -1));
+  // "Undo setup" on the Payday notice: back to the last cycle's choice, with Undo.
+  const undoSetup = (own: Review) =>
+    act(
+      () => db().from("cycle_reviews").delete().eq("user_id", userId).eq("cycle_end", own.cycle_end),
+      `${nextMonth} setup undone`,
+      "Couldn’t undo the setup. Try again.",
+      () =>
+        db()
+          .from("cycle_reviews")
+          .upsert({ user_id: userId, ...own }, { onConflict: "user_id,cycle_end" })
+          .then((r) => (void loadReviews(), r)),
+    ).then(() => loadReviews());
+  // What payday did with last cycle's leftover, and why (handoff v4.1 C).
+  const rolloverText = (r: Rollover) => {
+    const amount = inr(Number(r.leftover));
+    if (r.rule_source === "default")
+      return `${amount} left from ${lastMonth} was carried into ${monthName(period.startStr)}’s safe to spend. Review the cycle before next payday to save it instead.`;
+    // A goal the rule named that took nothing (complete or removed): its share went to savings.
+    const rule = reviews?.last?.rule;
+    const meant = rule
+      ? rolloverParts(Number(r.leftover), rule, new Set((rule.goals ?? []).map((g) => g.goal_id))).goals
+      : [];
+    const gone = meant.filter((g) => !r.to_goals.some((t) => t.goal_id === g.goal_id));
+    const parts = [
+      Number(r.carried) > 0 && `${inr(Number(r.carried))} carried into safe to spend`,
+      Number(r.saved) > 0 && `${inr(Number(r.saved))} to savings`,
+      ...r.to_goals.map((g) => `${inr(Number(g.amount))} to ${goalName(g.goal_id)}`),
+    ].filter(Boolean);
+    return [
+      `${amount} from ${lastMonth}: ${parts.join(", ")}.`,
+      ...gone.map((g) =>
+        goals.some((x) => x.id === g.goal_id)
+          ? `${goalName(g.goal_id)} was complete, so its ${inr(g.amount)} went to savings.`
+          : `A goal you picked was removed, so its ${inr(g.amount)} went to savings.`,
+      ),
+      r.rule_source === "last" && "Using your choice from last time. Change it in the next review.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
   const daysWord = `${period.daysRemaining} day${period.daysRemaining === 1 ? "" : "s"}`;
   const cycleNotes = (
     [
-      period.daysRemaining <= REVIEW_DAYS && {
-        key: `review-${period.endStr}`,
-        label: "Payday soon",
-        tone: "var(--lime-text)",
-        text: reviews?.own
-          ? `${monthName(period.startStr)} ends in ${daysWord}. You’ve set up how its leftover is placed; change it any time before payday.`
-          : `${monthName(period.startStr)} ends in ${daysWord}. See how the cycle went and set up the next one.`,
-        action: { label: "Review cycle", onClick: () => setReviewOpen(true) },
-      },
+      period.daysRemaining <= REVIEW_DAYS &&
+        (reviews?.own
+          ? {
+              key: `review-${period.endStr}`,
+              label: "Payday soon",
+              tone: "var(--lime-text)",
+              text: `${nextMonth} is set up · applies at payday`,
+              action: { label: "Change", onClick: () => setReviewOpen(true) },
+              action2: { label: "Undo setup", onClick: () => void undoSetup(reviews.own!) },
+            }
+          : {
+              key: `review-${period.endStr}`,
+              label: "Payday soon",
+              tone: "var(--lime-text)",
+              text: `${monthName(period.startStr)} ends in ${daysWord}. See how the cycle went and set up the next one.`,
+              action: { label: "Review cycle", onClick: () => setReviewOpen(true) },
+            }),
       rollover &&
         !rollover.seen_at &&
         Number(rollover.leftover) > 0 && {
           key: `rollover-${rollover.cycle_end}`,
           label: "New cycle",
           tone: "var(--lime-text)",
-          text: `${monthName(rollover.cycle_end)} ended with ${inr(Number(rollover.leftover))} left: ${[
-            Number(rollover.carried) > 0 && `${inr(Number(rollover.carried))} carried into this cycle`,
-            Number(rollover.saved) > 0 && `${inr(Number(rollover.saved))} to savings`,
-            ...rollover.to_goals.map((g) => `${inr(Number(g.amount))} to ${goalName(g.goal_id)}`),
-          ]
-            .filter(Boolean)
-            .join(", ")}. ${
-            rollover.rule_source === "review"
-              ? "As you chose in the review."
-              : rollover.rule_source === "last"
-                ? "Your choice from last time, as there was no review."
-                : "You hadn’t chosen yet, so it all carried over."
-          }`,
-          action: { label: "Change for next time", onClick: () => setReviewOpen(true) },
+          text: rolloverText(rollover),
         },
     ] as Array<Note | false | null>
   ).filter((n): n is Note => !!n && !notesOff.includes(n.key));
@@ -798,7 +835,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 />
 
                 <div className="flex flex-wrap gap-3.5">
-                  <SafeToSpend model={model} daysLeft={period.daysRemaining} />
+                  <SafeToSpend model={model} daysLeft={period.daysRemaining} carriedFrom={lastMonth} />
                   <UntilPayday
                     model={model}
                     period={period}
@@ -884,6 +921,14 @@ export default function DashboardClient(props: DashboardClientProps) {
                     flexSpent={model.flexSpent}
                     flexBudget={model.flexBudget}
                     onManage={() => setCategoriesOpen(true)}
+                    pending={
+                      reviews?.own?.limits.length
+                        ? {
+                            limits: new Map(reviews.own.limits.map((l) => [l.category_id, Number(l.monthly_limit)])),
+                            from: addDaysStr(period.endStr, 1),
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {view !== "budgets" && (

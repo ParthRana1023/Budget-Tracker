@@ -21,6 +21,22 @@ test("cookie banner: shown until a choice is made; Essential only turns Preferen
   await expect(page.getByRole("heading", { name: "Preferences" }).locator("..")).toContainText("Off for this device");
 });
 
+test("cookie banner: Choose opens the four groups in place and saves just those", async ({ page, context }) => {
+  await context.clearCookies({ name: "sf_consent" });
+  await page.goto("/");
+  const banner = page.getByRole("region", { name: "Cookies and storage" });
+  await banner.getByRole("button", { name: "Choose" }).click();
+  await expect(banner.getByRole("switch", { name: "Essential, always on" })).toHaveAttribute("aria-disabled", "true");
+  await banner.getByRole("switch", { name: "Analytics" }).click();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect(banner).toHaveCount(0);
+  const consent = (await context.cookies()).find((c) => c.name === "sf_consent");
+  expect(consent?.value).toMatch(/^v2\.a1\.p0\.o0\./);
+  await page.goto("/cookies");
+  await expect(page.getByRole("heading", { name: "Analytics" }).locator("..")).toContainText("On for this device");
+  await expect(page.getByText("Speed Insights")).toBeVisible();
+});
+
 test("Settings › Cookies & privacy saves each group on this device", async ({ page, context }) => {
   await setUpAccount(page);
   await page.goto("/settings?s=priv");

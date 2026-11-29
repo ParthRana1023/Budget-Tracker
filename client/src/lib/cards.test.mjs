@@ -34,6 +34,8 @@ test("owed, this statement and its due date; only this card's spend", () => {
   assert.equal(s.dueDate, "2026-12-05");
   assert.equal(s.daysToDue, 10);
   assert.equal(s.status, "due");
+  assert.equal(s.sinceStatement, 300 * R);
+  assert.equal(s.nextStatement, "2026-12-20");
   assert.deepEqual([s.spend, s.spendCount, s.paid, s.payments], [800 * R, 2, 0, 0]);
   // On the statement day itself, that day's spend is on the statement.
   assert.equal(at("2026-11-20", [...SPEND, spend(40, "2026-11-20")]).statement, 540 * R);
@@ -54,7 +56,7 @@ test("paid in full before the due date, then a new purchase: not overdue", () =>
   const s = cardStatus(card, entries, "2026-11-20");
   assert.equal(s.statement, 0);
   assert.equal(s.owed, 200 * R);
-  assert.equal(s.status, "due");
+  assert.equal(s.status, "next", "nothing on the last statement yet");
   assert.equal(s.dueDate, "2026-12-18", "the next statement's due date");
 });
 

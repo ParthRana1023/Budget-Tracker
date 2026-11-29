@@ -43,14 +43,23 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(tile.locator("#card-h")).toHaveText("Card bill · HDFC Regalia");
   await expect(tile).toContainText("₹1,500");
   await expect(tile).toContainText("Card spend (1 entry)");
+  // The opening balance is on the last statement; today's spend goes on the next one.
+  await expect(tile).toContainText("This bill ₹1,000 · due");
+  await expect(tile).toContainText("Since the statement ₹500 · due next time");
 
   // Mark part of it paid: safe to spend stays as it was; the tile drops by the payment.
   await tile.getByRole("button", { name: "Mark bill paid" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "Card bill paid" })).toBeVisible();
-  await expect(sheet.getByRole("button", { name: /^Full balance/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radio", { name: /^This bill/ })).toHaveAttribute("aria-checked", "true");
+  await expect(
+    sheet.getByRole("status").filter({ hasText: "Clears this bill. ₹500 since the statement" }),
+  ).toBeVisible();
+  await sheet.getByRole("radio", { name: /^Full balance/ }).click();
+  await expect(sheet.getByRole("status").filter({ hasText: "Clears HDFC Regalia." })).toBeVisible();
   await sheet.getByLabel("Amount").fill("600");
-  await expect(sheet.getByRole("status").filter({ hasText: "still owed on HDFC Regalia" })).toBeVisible();
+  await expect(sheet.getByRole("radio", { name: "Other" })).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByRole("status").filter({ hasText: "₹400 of this bill is still to clear." })).toBeVisible();
   await sheet.getByLabel(/^Note/).fill("Paid from savings account");
   await sheet.getByRole("button", { name: /^Mark ₹600/ }).click();
   await expect(sheet).toHaveCount(0);

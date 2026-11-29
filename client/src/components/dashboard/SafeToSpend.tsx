@@ -9,7 +9,16 @@ import type { buildCycleModel } from "@/lib/cycleModel.mjs";
 type Model = ReturnType<typeof buildCycleModel>;
 
 /** Hero: safe to spend this cycle, the per-day line and the pay-yourself-first bar. */
-export default function SafeToSpend({ model, daysLeft }: { model: Model; daysLeft: number }) {
+export default function SafeToSpend({
+  model,
+  daysLeft,
+  carriedFrom,
+}: {
+  model: Model;
+  daysLeft: number;
+  /** Last cycle's month, when its leftover was carried in (handoff v4.1 C). */
+  carriedFrom?: string;
+}) {
   const bar: Array<[number, string]> = [
     [model.bar.savings, "var(--lime)"],
     [model.bar.bills, "var(--fixed)"],
@@ -42,6 +51,11 @@ export default function SafeToSpend({ model, daysLeft }: { model: Model; daysLef
         >
           <CountUp rupees={toMajor(model.safe)} />
         </span>
+        {carriedFrom && model.carryIn > 0 && (
+          <span className="tabular text-sm font-semibold text-ink-2">
+            Includes {inr(model.carryIn)} carried from {carriedFrom}
+          </span>
+        )}
         <p className="m-0 max-w-[540px] font-serif text-[clamp(20px,2.2vw,25px)] leading-[1.25] text-pretty text-ink-2">
           That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days, after{" "}
           {inr(model.savedTotal)} to savings and {inr(model.unpaidBills)} in bills still due.

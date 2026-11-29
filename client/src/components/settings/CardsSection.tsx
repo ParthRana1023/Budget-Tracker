@@ -112,10 +112,10 @@ export default function CardsSection({ cards, onChanged }: { cards: Card[]; onCh
           className={`${INPUT} w-full`}
         />
       </Field>
-      <Field id={`${pid}-s`} label="Statement closes" help="Day of the month">
+      <Field id={`${pid}-s`} label="Statement closes (day of the month)" help="The day your card statement is made.">
         {daySelect(`${pid}-s`, draft.statementDay, (statementDay) => edit({ statementDay }))}
       </Field>
-      <Field id={`${pid}-d`} label="Bill due" help="Day of the month">
+      <Field id={`${pid}-d`} label="Bill due (day of the month)">
         {daySelect(`${pid}-d`, draft.dueDay, (dueDay) => edit({ dueDay }))}
       </Field>
       <Field id={`${pid}-o`} label="Opening balance" help="Owed before you started logging">

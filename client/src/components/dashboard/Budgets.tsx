@@ -1,6 +1,7 @@
 "use client";
 
 import { formatExact, inr } from "@/lib/money.mjs";
+import { shortDate } from "@/lib/cycle.mjs";
 import Reveal from "../ui/Reveal";
 import { CARD_H2, LINK_BUTTON, PILL_LINE, type Category } from "./types";
 
@@ -11,7 +12,10 @@ export default function Budgets({
   flexSpent,
   flexBudget,
   onManage,
+  pending,
 }: {
+  /** Limits the review set for the next cycle, and the day they apply (handoff v4.1 C). */
+  pending?: { limits: Map<string, number>; from: string };
   flex: Category[];
   spentByCat: Map<string, number>;
   flexSpent: number;
@@ -64,6 +68,11 @@ export default function Budgets({
             {c.original_currency && (
               <span className="tabular -mt-0.5 text-xs text-muted">
                 {formatExact(Number(c.original_amount), c.original_currency)} a month · {inr(limit)} this cycle
+              </span>
+            )}
+            {pending?.limits.has(c.id) && (
+              <span className="tabular -mt-0.5 text-xs text-ink-2">
+                {inr(pending.limits.get(c.id)!)} from {shortDate(pending.from)}
               </span>
             )}
             <div className="h-1 overflow-hidden rounded-full bg-track">

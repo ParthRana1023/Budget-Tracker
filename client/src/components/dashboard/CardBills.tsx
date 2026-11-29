@@ -15,13 +15,17 @@ export type CardState = ReturnType<typeof cardStatus>;
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 /** "Due 18 Dec", or "Was due 5 Dec" once it's overdue. */
 export const dueLabel = (c: CardState) => `${c.status === "overdue" ? "Was due" : "Due"} ${shortDate(c.dueDate)}`;
-/** The status chip: "Overdue · 4 days", "Due in 2 days", "Due today", "Due 18 Dec", "In credit", "Paid". */
+/** The status chip: "Overdue · 4 days", "Due in 2 days", "Due today", "Due 18 Dec", "Nothing due yet", "In credit", "Paid". */
 export function cardChip(c: CardState) {
   if (c.status === "overdue") return `Overdue · ${days(-c.daysToDue)}`;
   if (c.status === "soon") return c.daysToDue === 0 ? "Due today" : `Due in ${days(c.daysToDue)}`;
   if (c.status === "due") return dueLabel(c);
+  if (c.status === "next") return "Nothing due yet";
   return c.status === "credit" ? "In credit" : "Paid";
 }
+/** "₹500 due 5 Dec" for the last statement, or "Nothing due yet" (handoff v4.1 A). */
+export const billDue = (c: CardState) =>
+  c.statement > 0 ? `${inr(c.statement)} due ${shortDate(c.dueDate)}` : "Nothing due yet";
 export const cardTone = (c: CardState) =>
   c.status === "overdue"
     ? "var(--danger)"
@@ -79,7 +83,7 @@ export default function CardBills({
     );
 
   const chip = top
-    ? multi
+    ? multi && top.status !== "next"
       ? top.status === "overdue"
         ? `${top.name} overdue`
         : `Next ${cardChip(top).toLowerCase()}`
@@ -88,7 +92,7 @@ export default function CardBills({
       ? "In credit"
       : "All paid";
   const chipColor = top
-    ? tone === "due"
+    ? tone === "due" || tone === "next"
       ? "var(--ink-2)"
       : cardTone(top)
     : credit > 0
@@ -124,10 +128,25 @@ export default function CardBills({
           <p className="m-0 text-sm text-pretty text-ink-2">
             {multi
               ? "Owed across your cards. Already counted in safe to spend."
-              : tone === "overdue"
-                ? "Owed on your card. Already counted in safe to spend."
-                : `Due ${shortDate(top.dueDate)}. Already counted in safe to spend.`}
+              : "Total owed on your card. Already counted in safe to spend."}
           </p>
+          {!multi &&
+            (top.statement > 0 ? (
+              <div className="tabular flex flex-col gap-0.5">
+                <span className="text-[15px] font-bold" style={{ color: accent ?? "var(--ink)" }}>
+                  This bill {inr(top.statement)} · due {shortDate(top.dueDate)}
+                </span>
+                {top.sinceStatement > 0 && (
+                  <span className="text-[13px] text-muted">
+                    Since the statement {inr(top.sinceStatement)} · due next time
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-[15px] font-bold text-ink-2">
+                Nothing due yet · next statement {shortDate(top.nextStatement)}
+              </span>
+            ))}
           <div className="flex flex-col text-sm">
             {multi
               ? list.map((c) => (
@@ -135,13 +154,15 @@ export default function CardBills({
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-semibold">{c.name}</span>
                       <span
-                        className="text-xs whitespace-nowrap"
-                        style={{ color: c.status === "overdue" || c.status === "soon" ? cardTone(c) : "var(--muted)" }}
+                        className="tabular text-xs font-semibold whitespace-nowrap"
+                        style={{ color: c.status === "overdue" || c.status === "soon" ? cardTone(c) : "var(--ink-2)" }}
                       >
-                        {c.status === "due" ? dueLabel(c) : cardChip(c)}
+                        {c.owed > 0 ? billDue(c) : cardChip(c)}
                       </span>
                     </div>
-                    <span className="tabular font-semibold">{owedText(c)}</span>
+                    <span className="tabular text-[13px] whitespace-nowrap text-muted">
+                      {c.owed < 0 ? owedText(c) : `${inr(c.owed)} owed`}
+                    </span>
                     {c.owed > 0 && (
                       <button
                         type="button"
@@ -172,7 +193,8 @@ export default function CardBills({
               role="status"
               className="m-0 rounded-[10px] bg-danger-soft px-3 py-2.5 text-[13px] font-semibold text-pretty text-danger"
             >
-              {top.name} was due {shortDate(top.dueDate)}. Late fees and interest may apply.
+              {top.name} bill of {inr(top.statement)} was due {shortDate(top.dueDate)}. Late fees and interest may
+              apply.
             </p>
           )}
           <button
@@ -180,7 +202,7 @@ export default function CardBills({
             onClick={() => onPay()}
             className="mt-auto h-[38px] cursor-pointer self-start rounded-full border px-4 text-[13px] font-bold whitespace-nowrap transition-transform active:scale-[.97]"
             style={{
-              borderColor: tone === "due" ? "var(--line-2)" : "transparent",
+              borderColor: tone === "due" || tone === "next" ? "var(--line-2)" : "transparent",
               background: tone === "overdue" ? "var(--danger)" : tone === "soon" ? "var(--lime)" : "transparent",
               color: tone === "overdue" ? "var(--danger-ink)" : tone === "soon" ? "var(--lime-ink)" : "var(--ink)",
             }}

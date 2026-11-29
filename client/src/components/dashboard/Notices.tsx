@@ -23,6 +23,8 @@ export type Note = {
   text: string;
   /** A lime button before Dismiss, e.g. "Review cycle". */
   action?: { label: string; onClick: () => void };
+  /** An outline button after it, e.g. "Undo setup". */
+  action2?: { label: string; onClick: () => void };
 };
 
 export default function Notices({
@@ -97,6 +99,11 @@ export default function Notices({
                 {n.action && (
                   <button type="button" onClick={n.action.onClick} className={PILL_LIME}>
                     {n.action.label}
+                  </button>
+                )}
+                {n.action2 && (
+                  <button type="button" onClick={n.action2.onClick} className={PILL_LINE}>
+                    {n.action2.label}
                   </button>
                 )}
                 <button type="button" onClick={() => onDismiss(n.key)} className={PILL_LINE}>

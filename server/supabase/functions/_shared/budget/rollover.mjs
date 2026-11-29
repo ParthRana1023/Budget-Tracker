@@ -2,7 +2,6 @@
 // leftover is placed in full, carry + savings + goals = leftover. The review saves the split as
 // basis points; at payday the cycle-rollover job applies it to the real leftover. Shared with that
 // job (client/scripts/sync-shared.mjs). Amounts are whole minor units.
-import { shareOut } from "./goalSplit.mjs";
 
 /** @typedef {{ carry?: number, savings?: number, goals?: Array<{ goal_id: string, share: number }> }} Rule */
 export const CARRY_ALL = /** @type {Rule} */ ({ carry: 10000, savings: 0, goals: [] });
@@ -48,11 +47,12 @@ export function liveGoals(goals, contributions) {
 export function rolloverParts(leftover, rule, live) {
   const goals = (rule.goals ?? []).filter((g) => live.has(g.goal_id) && g.share > 0);
   const dropped = (rule.goals ?? []).reduce((s, g) => s + (goals.includes(g) ? 0 : Number(g.share) || 0), 0);
-  const [carried, saved, ...parts] = shareOut(Math.max(0, leftover), [
-    Number(rule.carry) || 0,
-    (Number(rule.savings) || 0) + dropped,
-    ...goals.map((g) => g.share),
-  ]);
+  // Savings and goals round down; the carry takes the rest, so every paisa is placed (v4.1 C).
+  const total = Math.max(0, leftover);
+  const weights = [(Number(rule.savings) || 0) + dropped, ...goals.map((g) => Number(g.share))];
+  const all = (Number(rule.carry) || 0) + weights.reduce((s, w) => s + w, 0);
+  const [saved, ...parts] = weights.map((w) => (all ? Number((BigInt(total) * BigInt(w)) / BigInt(all)) : 0));
+  const carried = total - saved - parts.reduce((s, x) => s + x, 0);
   return {
     carried,
     saved,

@@ -41,10 +41,11 @@ const OFFLINE: Row[] = [
 ];
 const ANALYTICS: Row[] = [
   [
-    "Vercel Analytics, Speed Insights",
-    "Anonymous page views and load times. No cookies of their own, no ads, nothing sold.",
-    "Not stored on your device",
+    "Vercel Analytics",
+    "Counts anonymous page views. No cookies, no profile of you, nothing shared with advertisers",
+    "Not stored on device",
   ],
+  ["Speed Insights", "Measures how fast pages load, so slow screens can be fixed", "Not stored on device"],
 ];
 
 function Group({ title, status, on, rows }: { title: string; status: string; on: boolean; rows: Row[] }) {

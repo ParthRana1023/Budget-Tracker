@@ -1,14 +1,15 @@
 "use client";
 
-// "Review {Month}" (handoff v4 §8, as agreed in plans/v4-handoff-plan.md): how the cycle is going,
-// limit suggestions for the next one (unticked), and how this cycle's leftover is placed at payday:
-// carry + savings + goals = 100%. Nothing changes now; the payday job applies it to what's actually
-// left then (lib/rollover.mjs, functions/cycle-rollover).
+// "Review {Month}" (handoff v4 §8 and v4.1 C): how the cycle is going, limit suggestions for the
+// next one (unticked), and how this cycle's leftover is placed at payday: carry it all, save it all,
+// or split it (carry + savings + goals = 100%). Nothing changes now; the payday job applies it to
+// what's actually left then (lib/rollover.mjs, functions/cycle-rollover).
 
+import { ShieldCheck, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { inr, toMinor } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
-import { CARRY_ALL, projectedSpend, rolloverParts, suggestLimit, type Rule } from "@/lib/rollover.mjs";
+import { CARRY_ALL, projectedSpend, suggestLimit, type Rule } from "@/lib/rollover.mjs";
 import Dialog from "../../ui/Dialog";
 import type { PopupContext } from "./context";
 import { SAVE_FAILED, usePopupForm } from "./parts";
@@ -17,7 +18,14 @@ export type Review = { cycle_end: string; rule: Rule; limits: Array<{ category_i
 export const monthName = (date: string) => new Date(`${date}T12:00:00`).toLocaleString("en-GB", { month: "long" });
 
 const PCT_INPUT =
-  "tabular h-10 w-[72px] rounded-[10px] border border-line-2 bg-tile px-2.5 text-right text-[15px] font-semibold text-ink outline-none focus:border-lime focus-visible:outline-none";
+  "tabular h-10 w-[84px] rounded-[10px] border border-line-2 bg-tile px-2.5 text-right text-[15px] font-semibold text-ink outline-none focus:border-lime focus-visible:outline-none";
+const RADIO =
+  "flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-xl border px-3.5 py-3 text-left transition-[border-color,background] duration-200";
+const radioStyle = (on: boolean) => ({
+  borderColor: on ? "var(--lime)" : "var(--line)",
+  background: on ? "var(--lime-soft)" : "transparent",
+  boxShadow: on ? "inset 0 0 0 1px var(--lime)" : "none",
+});
 
 export default function ReviewDialog({
   ctx,
@@ -27,7 +35,7 @@ export default function ReviewDialog({
   onClose,
 }: {
   ctx: PopupContext;
-  /** This cycle's review, if one was saved; else the last one's split is the starting point. */
+  /** This cycle's review, if one was saved; else the last one's choice is the starting point. */
   own: Review | null;
   last: Review | null;
   /** Goals that can take money (no sub-goals, not reached). */
@@ -42,13 +50,18 @@ export default function ReviewDialog({
   // A goal that can't take money now starts in savings, so the split still adds up.
   const lost = (start.goals ?? []).filter((g) => !live.has(g.goal_id)).reduce((s, g) => s + g.share, 0);
   const pct = (bp: number) => String(Math.round(bp / 100));
+  const startCarry = start.carry ?? 0,
+    startSave = (start.savings ?? 0) + lost;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
-    carry: pct(start.carry ?? 0),
-    savings: pct((start.savings ?? 0) + lost),
+    mode: (startCarry === 10000 ? "carry" : startSave === 10000 ? "save" : "split") as "carry" | "save" | "split",
+    carry: pct(startCarry),
+    savings: pct(startSave),
     goals: Object.fromEntries(goals.map((g) => [g.id, startShares[g.id] ? pct(startShares[g.id]) : ""])) as Record<
       string,
       string
     >,
+    chosen: goals.filter((g) => startShares[g.id] > 0).map((g) => g.id),
+    adding: false,
     limits: Object.fromEntries((own?.limits ?? []).map((l) => [l.category_id, true])) as Record<string, boolean>,
   });
 
@@ -72,49 +85,40 @@ export default function ReviewDialog({
   const leftover = Math.max(0, Math.round(model.safe - pace * period.daysRemaining));
 
   const n = (v: string) => Math.min(100, Math.max(0, parseInt(v, 10) || 0));
-  const placed = n(form.carry) + n(form.savings) + goals.reduce((s, g) => s + n(form.goals[g.id] ?? ""), 0);
-  const rule: Rule = {
-    carry: n(form.carry) * 100,
-    savings: n(form.savings) * 100,
-    goals: goals
-      .filter((g) => n(form.goals[g.id] ?? "") > 0)
-      .map((g) => ({ goal_id: g.id, share: n(form.goals[g.id]) * 100 })),
-  };
-  const est = rolloverParts(leftover, placed === 100 ? rule : CARRY_ALL, live);
-  const estOf = (key: string) =>
-    placed !== 100
-      ? null
-      : key === "carry"
-        ? est.carried
-        : key === "savings"
-          ? est.saved
-          : (est.goals.find((g) => g.goal_id === key)?.amount ?? 0);
-  const allInto = (key: string) =>
-    set({
-      carry: key === "carry" ? "100" : "0",
-      savings: key === "savings" ? "100" : "0",
-      goals: Object.fromEntries(goals.map((g) => [g.id, g.id === key ? "100" : "0"])),
-    });
+  const chosen = goals.filter((g) => form.chosen.includes(g.id));
+  const spare = goals.filter((g) => !form.chosen.includes(g.id));
+  const placed = n(form.carry) + n(form.savings) + chosen.reduce((s, g) => s + n(form.goals[g.id] ?? ""), 0);
+  const rule: Rule =
+    form.mode === "carry"
+      ? CARRY_ALL
+      : form.mode === "save"
+        ? { carry: 0, savings: 10000, goals: [] }
+        : {
+            carry: n(form.carry) * 100,
+            savings: n(form.savings) * 100,
+            goals: chosen
+              .filter((g) => n(form.goals[g.id] ?? "") > 0)
+              .map((g) => ({ goal_id: g.id, share: n(form.goals[g.id]) * 100 })),
+          };
+  const share = (v: string) => Math.round((leftover * n(v)) / 100);
 
   const submit = () => {
-    if (placed < 100) return setError(`Place the last ${100 - placed}% before saving.`);
-    if (placed > 100) return setError(`That’s ${placed - 100}% too much. The parts add up to the whole leftover.`);
+    if (form.mode === "split" && placed < 100) return setError(`Place the last ${100 - placed}% before saving.`);
+    if (form.mode === "split" && placed > 100)
+      return setError(`That’s ${placed - 100}% too much. Bring it down to 100%.`);
     const limits = rows
       .filter((r) => r.sug !== null && form.limits[r.c.id])
       .map((r) => ({ category_id: r.c.id, monthly_limit: r.sug! }));
     const db = createClient();
     const row = { user_id: ctx.userId, cycle_end: period.endStr, rule, limits };
-    const said = [
-      rule.carry ? `${rule.carry / 100}% carries over` : "",
-      rule.savings ? `${rule.savings / 100}% to savings` : "",
-      rule.goals?.length ? `${rule.goals.reduce((s, g) => s + g.share, 0) / 100}% to goals` : "",
-      limits.length ? `${limits.length} limit${limits.length === 1 ? "" : "s"} updated` : "",
-    ].filter(Boolean);
+    const said = limits.length
+      ? `your leftover choice and ${limits.length} limit${limits.length === 1 ? "" : "s"} are saved`
+      : "your leftover choice is saved";
     save(
       () => db.from("cycle_reviews").upsert(row, { onConflict: "user_id,cycle_end" }),
       async () => {
         onClose();
-        await ctx.saved(`${next} is set up · ${said.join(" · ")}`, () =>
+        await ctx.saved(`${next} is set up · ${said}`, () =>
           own
             ? db
                 .from("cycle_reviews")
@@ -125,38 +129,46 @@ export default function ReviewDialog({
     );
   };
 
-  const placeRow = (key: string, label: string, sub: string, value: string, onChange: (v: string) => void) => {
-    const e = estOf(key);
-    return (
-      <div key={key} className="-mt-px flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3.5 py-3">
-        <div className="flex min-w-0 flex-[1_1_160px] flex-col">
-          <span className="truncate font-semibold">{label}</span>
-          <span className="tabular text-xs text-muted">
-            {e !== null && leftover > 0 ? `About ${inr(e)} · ${sub}` : sub}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => allInto(key)}
-          aria-label={`Put all of the leftover: ${label}`}
-          className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-2.5 text-xs font-semibold whitespace-nowrap hover:border-ink-2"
-        >
-          All here
-        </button>
-        <span className="flex items-center gap-1">
-          <input
-            inputMode="numeric"
-            aria-label={`${label}, percent of the leftover`}
-            value={value}
-            placeholder="0"
-            onChange={(ev) => onChange(ev.target.value.replace(/\D/g, "").slice(0, 3))}
-            className={PCT_INPUT}
-          />
-          <span className="text-muted">%</span>
-        </span>
-      </div>
-    );
-  };
+  const splitRow = (
+    key: string,
+    label: string,
+    value: string,
+    onChange: (v: string) => void,
+    onRemove?: () => void,
+  ) => (
+    <div key={key} className="-mt-px flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3.5 py-3">
+      <span className="flex min-w-0 flex-[1_1_150px] items-center gap-1.5 font-semibold">
+        <span className="truncate">{label}</span>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${label}`}
+            className="flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted hover:text-ink"
+          >
+            <X size={14} aria-hidden />
+          </button>
+        )}
+      </span>
+      <span className="flex items-center gap-1">
+        <input
+          inputMode="numeric"
+          aria-label={`${label}, percent of the leftover`}
+          value={value}
+          placeholder="0"
+          onChange={(ev) => onChange(ev.target.value.replace(/\D/g, "").slice(0, 3))}
+          className={PCT_INPUT}
+        />
+        <span className="text-muted">%</span>
+      </span>
+      <span className="tabular min-w-[88px] text-right font-serif text-2xl leading-none">{inr(share(value))}</span>
+    </div>
+  );
+  const choices = [
+    ["carry", `Carry it all to ${next}`, `${inr(leftover)} into safe to spend`],
+    ["save", "Save it all", `${inr(leftover)} to savings`],
+    ["split", "Split it", "Share it by percentage"],
+  ] as const;
 
   return (
     <Dialog
@@ -238,36 +250,103 @@ export default function ReviewDialog({
 
       <div className="flex flex-col gap-2.5">
         <span className="eyebrow">Your leftover</span>
-        <span className="text-[13px] text-pretty text-ink-2">
-          Whatever is left at payday is placed like this, all of it. If nothing is left, nothing moves.
-        </span>
-        <div className="flex flex-col rounded-[14px] border border-line">
-          {placeRow("carry", "Carry to next cycle", "added to safe to spend", form.carry, (v) => set({ carry: v }))}
-          {placeRow("savings", "Move to savings", "counted as extra savings", form.savings, (v) => set({ savings: v }))}
-          {goals.map((g) =>
-            placeRow(g.id, `Add to ${g.name}`, "a transfer to this goal", form.goals[g.id] ?? "", (v) =>
-              set({ goals: { ...form.goals, [g.id]: v } }),
-            ),
-          )}
-          <div
-            role="status"
-            aria-live="polite"
-            className="tabular flex justify-between gap-3 border-t border-line-2 px-3.5 py-3 text-sm font-bold"
-          >
-            <span className="text-ink-2">Left to place</span>
-            <span
-              style={{
-                color: placed === 100 ? "var(--lime-text)" : placed < 100 ? "var(--ink-2)" : "var(--danger)",
-              }}
+        {leftover > 0 ? (
+          <>
+            <span className="tabular font-serif text-[28px] leading-[1.1]">About {inr(leftover)} left by payday</span>
+            <span className="text-[13px] text-pretty text-muted">A projection. The real amount is used at payday.</span>
+            <div
+              role="radiogroup"
+              aria-label="Your leftover"
+              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-2"
             >
-              {placed === 100 ? "All placed" : placed < 100 ? `${100 - placed}% left` : `${placed - 100}% too much`}
-            </span>
-          </div>
-        </div>
+              {choices.map(([k, label, sub]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.mode === k}
+                  onClick={() => set({ mode: k })}
+                  className={RADIO}
+                  style={radioStyle(form.mode === k)}
+                >
+                  <span className="text-sm font-semibold">{label}</span>
+                  <span className="tabular text-[13px] text-muted">{sub}</span>
+                </button>
+              ))}
+            </div>
+            {form.mode === "split" && (
+              <div className="flex flex-col rounded-[14px] border border-line">
+                {splitRow("carry", "Next cycle’s safe to spend", form.carry, (v) => set({ carry: v }))}
+                {splitRow("savings", "Savings", form.savings, (v) => set({ savings: v }))}
+                {chosen.map((g) =>
+                  splitRow(
+                    g.id,
+                    g.name,
+                    form.goals[g.id] ?? "",
+                    (v) => set({ goals: { ...form.goals, [g.id]: v } }),
+                    () => set({ chosen: form.chosen.filter((x) => x !== g.id), goals: { ...form.goals, [g.id]: "" } }),
+                  ),
+                )}
+                {spare.length > 0 && (
+                  <div className="-mt-px flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-3">
+                    {form.adding ? (
+                      spare.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => set({ chosen: [...form.chosen, g.id], adding: false })}
+                          className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold hover:border-ink-2"
+                        >
+                          {g.name}
+                        </button>
+                      ))
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => set({ adding: true })}
+                        className="h-8 cursor-pointer rounded-full border border-dashed border-line-2 bg-transparent px-3 text-[13px] font-semibold hover:border-ink-2"
+                      >
+                        + Add a goal
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="tabular flex justify-between gap-3 border-t border-line-2 px-3.5 py-3 text-sm font-bold"
+                >
+                  <span className="text-ink-2">Left to place</span>
+                  <span
+                    style={{
+                      color: placed === 100 ? "var(--lime-text)" : placed < 100 ? "var(--ink-2)" : "var(--danger)",
+                    }}
+                  >
+                    {placed === 100
+                      ? "All placed"
+                      : placed < 100
+                        ? `${100 - placed}% left`
+                        : `${placed - 100}% too much`}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="flex items-start gap-2.5 rounded-xl border border-line px-3.5 py-3 text-[13px] text-pretty text-ink-2">
+              <ShieldCheck size={16} aria-hidden className="mt-px flex-none text-lime-text" />
+              <span>
+                We use these shares on the real leftover at payday. Next time we’ll use the same choice unless you
+                change it.
+              </span>
+            </div>
+          </>
+        ) : (
+          <p className="m-0 text-sm text-pretty text-ink-2">
+            Nothing left over this cycle, so nothing carries. Your choice is kept for next time.
+          </p>
+        )}
       </div>
       <p className="m-0 text-[13px] text-pretty text-muted">
-        Nothing changes until you start the next cycle at payday. The split is applied to what’s actually left then, and
-        you can undo this straight after.
+        Nothing changes until payday, and you can undo it straight after.
       </p>
     </Dialog>
   );

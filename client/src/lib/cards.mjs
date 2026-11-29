@@ -63,7 +63,10 @@ export const isCardPayment = (t, cardId) => t.type === "card_payment" && t.card_
  * - statement: what the last closed statement still asks for (spend up to the close, plus the
  *   opening balance, less every payment so far), never below 0.
  * - dueDate: that statement's due date while it's unpaid, else the next statement's.
- * - status: "credit" | "clear" (nothing owed) | "overdue" | "soon" (within DUE_SOON_DAYS) | "due".
+ * - sinceStatement: spend after the close, due on the next statement (owed − statement).
+ * - nextStatement: the next close after the last one.
+ * - status: "credit" | "clear" (nothing owed) | "next" (owed, but nothing on the last statement)
+ *   | "overdue" | "soon" (within DUE_SOON_DAYS) | "due" (handoff v4.1 A).
  * @param {Card} card @param {Entry[]} entries @param {string} today
  */
 export function cardStatus(card, entries, today) {
@@ -94,17 +97,21 @@ export function cardStatus(card, entries, today) {
       ? "credit"
       : owed === 0
         ? "clear"
-        : statement > 0 && daysToDue < 0
-          ? "overdue"
-          : daysToDue <= DUE_SOON_DAYS
-            ? "soon"
-            : "due";
+        : statement === 0
+          ? "next"
+          : daysToDue < 0
+            ? "overdue"
+            : daysToDue <= DUE_SOON_DAYS
+              ? "soon"
+              : "due";
   return {
     id: card.id,
     name: card.name,
     owed,
     statement,
+    sinceStatement: Math.max(0, owed - statement),
     statementDate: closed,
+    nextStatement: nextOn(closed, card.statement_day),
     dueDate,
     daysToDue,
     status,
@@ -151,7 +158,7 @@ export function cardHistory(card, entries, today, count = 6) {
   return bills.reverse();
 }
 
-const RANK = { overdue: 0, soon: 1, due: 2, credit: 3, clear: 4 };
+const RANK = { overdue: 0, soon: 1, due: 2, next: 3, credit: 4, clear: 5 };
 
 /**
  * Every card in use on `today`, most urgent first (overdue longest, then due soonest), and the

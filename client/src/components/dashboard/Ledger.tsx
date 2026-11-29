@@ -4,6 +4,7 @@
 // Payment-method filter (design handoff v3, Payment): multi-select chips with this cycle's counts,
 // kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 
+import { monthName } from "./popups/ReviewDialog";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight,
@@ -202,13 +203,13 @@ export default function Ledger({
         color: "var(--ink-2)",
       };
     }
-    // Last cycle's leftover (handoff v4 §8), counted from this cycle's first day.
+    // Last cycle's leftover (handoff v4.1 C), dated its last day, counted from this cycle's first.
     if (t.type === "carry_over")
       return {
-        title: "Carried from last cycle",
-        cat: "Carry over",
-        amt: `+ ${inr(t.amount)}`,
-        color: "var(--lime-text)",
+        title: `Carried from ${monthName(t.date)}`,
+        cat: "Leftover · Transfer",
+        amt: `⇄ ${inr(t.amount)}`,
+        color: "var(--ink-2)",
       };
     return { cat: "Reserved", amt: `→ ${inr(t.amount)}`, color: "var(--muted)" };
   };

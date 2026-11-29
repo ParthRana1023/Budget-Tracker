@@ -9,7 +9,8 @@ import { createClient } from "@/utils/supabase/client";
 import { inr } from "@/lib/money.mjs";
 import { cardsSummary } from "@/lib/cards.mjs";
 import Dialog from "../../ui/Dialog";
-import { cardChip, cardTone, dueLabel, owedText } from "../CardBills";
+import { cardTone, owedText, type CardState } from "../CardBills";
+import { shortDate } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./context";
 import { AmountField, FIELD, Labeled, Preview, SAVE_FAILED, paise, toField, usePopupForm } from "./parts";
 
@@ -26,16 +27,39 @@ export default function CardBillDialog({
   const { today, period, model } = ctx;
   const { cards, urgent } = cardsSummary(ctx.cards, ctx.transactions, today);
   const first = cards.find((c) => c.id === cardId) ?? urgent ?? cards[0];
+  // Quick picks (handoff v4.1 A): this bill when there is one, else the full balance.
+  const pickFor = (c?: CardState) =>
+    !c || c.owed <= 0
+      ? { pick: "other", amount: "" }
+      : c.statement > 0
+        ? { pick: "bill", amount: toField(c.statement) }
+        : { pick: "full", amount: toField(c.owed) };
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     cardId: first?.id ?? "",
-    amount: first && first.owed > 0 ? toField(first.owed) : "",
+    ...pickFor(first),
     date: today,
     note: "",
   });
   const card = cards.find((c) => c.id === form.cardId);
   const amount = paise(form.amount);
   if (!card) return null;
-  const full = card.owed > 0 && amount === card.owed;
+  const picks = [
+    ["bill", "This bill", card.statement, card.statement <= 0],
+    ["full", "Full balance", card.owed, card.owed <= 0],
+    ["other", "Other", null, false],
+  ] as const;
+  const note =
+    amount <= 0
+      ? null
+      : card.owed > 0 && amount === card.owed
+        ? { text: `Clears ${card.name}.` }
+        : amount > card.owed
+          ? { text: `${inr(amount - Math.max(0, card.owed))} becomes credit on ${card.name}.` }
+          : card.statement > 0 && amount === card.statement
+            ? { text: `Clears this bill. ${inr(card.sinceStatement)} since the statement goes on the next one.` }
+            : card.statement > 0 && amount < card.statement
+              ? { text: `${inr(card.statement - amount)} of this bill is still to clear.`, warn: true }
+              : { text: `${inr(card.owed - amount)} still owed on ${card.name} after this.` };
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
@@ -72,7 +96,7 @@ export default function CardBillDialog({
     <Dialog
       open
       onClose={onClose}
-      eyebrow={`${card.name} · ${card.owed > 0 ? `${inr(card.owed)} owed` : card.owed < 0 ? `${inr(-card.owed)} in credit` : "nothing owed"}`}
+      eyebrow={`${card.name} · ${card.owed > 0 ? `this bill ${inr(card.statement)} · ${inr(card.owed)} owed` : card.owed < 0 ? `${inr(-card.owed)} in credit` : "nothing owed"}`}
       title="Card bill paid"
       dirty={dirty}
       error={error}
@@ -106,7 +130,7 @@ export default function CardBillDialog({
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  onClick={() => set({ cardId: c.id, amount: c.owed > 0 ? toField(c.owed) : "" })}
+                  onClick={() => set({ cardId: c.id, ...pickFor(c) })}
                   className="flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-xl border px-3.5 py-3 text-left transition-[border-color,background] duration-200"
                   style={{
                     borderColor: on ? "var(--lime)" : "var(--line)",
@@ -120,7 +144,9 @@ export default function CardBillDialog({
                     style={{ color: c.status === "overdue" || c.status === "soon" ? cardTone(c) : "var(--muted)" }}
                   >
                     {c.owed > 0
-                      ? `${inr(c.owed)} · ${(c.status === "overdue" ? cardChip(c) : dueLabel(c)).toLowerCase()}`
+                      ? c.statement > 0
+                        ? `${inr(c.statement)} · due ${shortDate(c.dueDate).toLowerCase()}`
+                        : "Nothing due yet"
                       : c.owed < 0
                         ? owedText(c)
                         : "Nothing owed"}
@@ -132,28 +158,44 @@ export default function CardBillDialog({
         </div>
       )}
 
-      <AmountField id="pc-amt" value={form.amount} onChange={(v) => set({ amount: v })}>
+      <AmountField id="pc-amt" value={form.amount} onChange={(v) => set({ amount: v, pick: "other" })}>
         {card.owed > 0 && (
-          <button
-            type="button"
-            onClick={() => set({ amount: toField(card.owed) })}
-            aria-pressed={full}
-            className="tabular h-[38px] cursor-pointer self-start rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap"
-            style={{
-              borderColor: full ? "var(--lime)" : "var(--line-2)",
-              background: full ? "var(--lime-soft)" : "transparent",
-            }}
-          >
-            Full balance · {inr(card.owed)}
-          </button>
+          <div role="radiogroup" aria-label="How much" className="grid grid-cols-3 gap-2">
+            {picks.map(([k, label, value, off]) => {
+              const on = form.pick === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={off}
+                  onClick={() => {
+                    set({ pick: k, amount: value === null ? "" : toField(value) });
+                    if (value === null) document.getElementById("pc-amt")?.focus();
+                  }}
+                  className="flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-xl border px-3 py-2.5 text-left transition-[border-color,background] duration-200 disabled:cursor-not-allowed disabled:opacity-45"
+                  style={{
+                    borderColor: on ? "var(--lime)" : "var(--line)",
+                    background: on ? "var(--lime-soft)" : "transparent",
+                    boxShadow: on ? "inset 0 0 0 1px var(--lime)" : "none",
+                  }}
+                >
+                  <span className="truncate text-[13px] font-semibold">{label}</span>
+                  {value !== null && <span className="tabular truncate text-xs text-muted">{inr(value)}</span>}
+                </button>
+              );
+            })}
+          </div>
         )}
-        {amount > 0 && (
-          <p role="status" aria-live="polite" className="tabular m-0 text-sm font-semibold text-pretty text-ink-2">
-            {full
-              ? `Clears ${card.name}.`
-              : amount > card.owed
-                ? `Leaves ${inr(amount - Math.max(0, card.owed))} credit on ${card.name}.`
-                : `${inr(card.owed - amount)} still owed on ${card.name} after this.`}
+        {note && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="tabular m-0 text-sm font-semibold text-pretty"
+            style={{ color: note.warn ? "var(--warn)" : "var(--ink-2)" }}
+          >
+            {note.text}
           </p>
         )}
       </AmountField>

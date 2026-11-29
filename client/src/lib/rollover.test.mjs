@@ -34,6 +34,11 @@ test("the parts always add up to the leftover", () => {
   }
 });
 
+test("the rounding remainder goes into the carry", () => {
+  const p = rolloverParts(100, { carry: 0, savings: 3333, goals: [{ goal_id: "g1", share: 6667 }] }, live);
+  assert.deepEqual([p.carried, p.saved, p.goals[0].amount], [1, 33, 66]);
+});
+
 test("a goal that can't take money any more gives its share to savings", () => {
   const rule = {
     carry: 5000,
