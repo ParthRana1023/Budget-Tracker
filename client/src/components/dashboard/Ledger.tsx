@@ -1,11 +1,13 @@
 "use client";
 
-// Ledger (design handoff): this cycle's entries grouped by day; collapsible, state remembered.
-// Payment-method filter (design handoff v3, Payment): multi-select chips with this cycle's counts,
-// kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
+// Ledger (design handoff): every entry ever logged, in pay-day cycles (newest first, this and last
+// cycle open, older ones closed; v5 0d), each cycle's entries grouped by day; collapsible, state
+// remembered. Entries before last cycle are read-only (guard_locked_entries).
+// Payment-method filter (design handoff v3, Payment): multi-select chips with counts across all
+// entries, kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 
 import { monthName } from "./popups/ReviewDialog";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight,
   Banknote,
@@ -23,6 +25,8 @@ import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
+import type { PayDayEntry } from "@/lib/periods.mjs";
 import {
   CARD_PAYMENTS,
   methodLabel,
@@ -61,7 +65,13 @@ export default function Ledger({
   onExpense,
   alwaysOpen = false,
   act,
+  schedule,
+  lockedThrough = null,
 }: {
+  /** Pay-day schedule, to split the history into cycles. */
+  schedule: PayDayEntry[];
+  /** Entries counting on or before this day can't be changed (locked_through). */
+  lockedThrough?: string | null;
   /** One-tap write with a toast and optional Undo (DashboardClient's act): the bulk changes. */
   act?: (
     write: () => PromiseLike<{ error: unknown; data?: unknown }>,
@@ -69,6 +79,7 @@ export default function Ledger({
     failMessage: string,
     undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
   ) => Promise<void>;
+  /** Every entry ever logged (in today's base). */
   entries: Tx[];
   byId: Map<string, Category>;
   /** Credit cards (archived too): names on card payments and, with two or more, on card spend. */
@@ -123,9 +134,26 @@ export default function Ledger({
       ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)),
   );
   const spent = shown.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
-  const n = shown.length,
-    word = n === 1 ? "entry" : "entries";
-  const days = [...new Set(shown.map((t) => t.date))].sort().reverse();
+  const n = shown.length;
+  const cycles = useMemo(
+    () => ledgerCycles({ transactions: entries, schedule, today, lockedThrough }),
+    [entries, schedule, today, lockedThrough],
+  );
+  const thisCycle = cycles.find((c) => c.when === "current");
+  const thisCount = thisCycle?.count ?? 0;
+  // This and last cycle start open; older ones closed. Searching or filtering opens them all.
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
+  const cycleOpen = (c: (typeof cycles)[number]) =>
+    !!query || filtering || (c.when === "older" ? toggled.has(c.key) : !toggled.has(c.key));
+  const flip = (key: string) =>
+    setToggled((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  const shownIds = new Set(shown.map((t) => t.id));
+  const locked = (t: Tx) => isLocked(t, lockedThrough);
   const onSearchKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && q) {
       e.preventDefault();
@@ -140,7 +168,8 @@ export default function Ledger({
   const [asking, setAsking] = useState(false);
   const sel = picked.filter((id) => entries.some((t) => t.id === id));
   const selExpenses = entries.filter((t) => sel.includes(t.id) && t.type === "expense");
-  const allOn = n > 0 && shown.every((t) => sel.includes(t.id));
+  const selectable = shown.filter((t) => !locked(t));
+  const allOn = selectable.length > 0 && selectable.every((t) => sel.includes(t.id));
   const entriesWord = (k: number) => `${k} ${k === 1 ? "entry" : "entries"}`;
   const stopSelecting = () => {
     setSelecting(false);
@@ -244,8 +273,8 @@ export default function Ledger({
         </h2>
         <span className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted">
           {open
-            ? `${entries.length} ${entries.length === 1 ? "entry" : "entries"} this cycle`
-            : `${n} ${word} · ${inr(spent)} spent this cycle`}{" "}
+            ? `${thisCount} ${thisCount === 1 ? "entry" : "entries"} this cycle`
+            : `${thisCount} ${thisCount === 1 ? "entry" : "entries"} · ${inr(thisCycle?.spent ?? 0)} spent this cycle`}{" "}
           ·{" "}
           <button type="button" onClick={onExport} className={LINK_BUTTON}>
             Export CSV
@@ -370,99 +399,144 @@ export default function Ledger({
                 </button>
               </div>
             )}
-            {days.map((date) => (
-              <div key={date} className="flex flex-wrap gap-x-4 border-b border-line py-1.5">
-                <span className="flex-[0_0_96px] pt-2.5 font-serif text-lg text-ink-2 italic">
-                  {dayLabel(date, today)}
-                </span>
-                <div className="flex min-w-0 flex-[1_1_260px] flex-col">
-                  {shown
-                    .filter((t) => t.date === date)
-                    .map((t) => {
-                      const r = row(t);
-                      const note = ("title" in r && r.title) || t.note || r.cat;
-                      const on = selecting && sel.includes(t.id);
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          {...(selecting
-                            ? {
-                                role: "checkbox",
-                                "aria-checked": on,
-                                "aria-label": `${note}, ${r.amt}`,
-                                onClick: () => setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
-                              }
-                            : t.type === "carry_over"
-                              ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
-                              : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
-                          className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
-                          style={on ? { background: "var(--lime-soft)" } : undefined}
-                        >
-                          {selecting && (
-                            <span
-                              aria-hidden
-                              className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
-                              style={{
-                                borderColor: on ? "var(--lime)" : "var(--line-2)",
-                                background: on ? "var(--lime)" : "transparent",
-                                color: "var(--lime-ink)",
-                              }}
-                            >
-                              {on && <Check size={13} />}
-                            </span>
-                          )}
-                          <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
-                            {t.type === "card_payment" && (
-                              <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
-                            )}
-                            {note}
-                          </span>
-                          <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
-                            {r.cat}
-                          </span>
-                          {!!t.split?.length && (
-                            <span
-                              title={t.split
-                                .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
-                                .join(" · ")}
-                              className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
-                            >
-                              <Split size={11} aria-hidden />
-                              Split · {t.split.length}
-                            </span>
-                          )}
-                          {t.payment_method && (
-                            <MethodChip
-                              method={t.payment_method}
-                              card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
-                            />
-                          )}
-                          {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
-                          <span className="ml-auto flex min-w-20 flex-col items-end">
-                            <span className="tabular font-semibold whitespace-nowrap" style={{ color: r.color }}>
-                              {r.amt}
-                            </span>
-                            {t.original_currency && (
-                              <span
-                                title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
-                                className="tabular text-xs whitespace-nowrap text-muted"
-                              >
-                                {formatExact(Number(t.original_amount), t.original_currency)}
-                              </span>
-                            )}
-                            {!t.original_currency && t.recorded_currency && (
-                              <span className="tabular text-xs whitespace-nowrap text-muted">
-                                {formatExact(Number(t.recorded_amount), t.recorded_currency)}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            ))}
+            {cycles.map((c) => {
+              const cShown = c.entries.filter((t) => shownIds.has(t.id));
+              if (!cShown.length) return null;
+              const isOpen = cycleOpen(c);
+              const days = [...new Set(cShown.map((t) => t.date))].sort().reverse();
+              const tag = c.when === "current" ? "This cycle" : c.when === "last" ? "Last cycle" : null;
+              const spentHere = cShown.filter((t) => t.type === "expense").reduce((a, t) => a + Number(t.amount), 0);
+              return (
+                <section key={c.key} aria-label={`Cycle ${c.label}`} className="flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => flip(c.key)}
+                    aria-expanded={isOpen}
+                    className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 border-0 border-b border-line bg-transparent pt-4 pb-2 text-left [font:inherit] text-ink hover:text-lime-text"
+                  >
+                    <span className="font-semibold">{c.label}</span>
+                    {tag && (
+                      <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+                        {tag}
+                      </span>
+                    )}
+                    {c.locked && <span className="text-[12px] text-muted">Read-only</span>}
+                    <span className="tabular ml-auto text-[13px] text-muted">
+                      {cShown.length} {cShown.length === 1 ? "entry" : "entries"}
+                      {spentHere ? ` · ${inr(spentHere)} spent` : ""}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      aria-hidden
+                      className="flex-none text-ink-2 transition-transform duration-200"
+                      style={{ transform: `rotate(${isOpen ? 180 : 0}deg)` }}
+                    />
+                  </button>
+                  {isOpen &&
+                    days.map((date) => (
+                      <div key={date} className="flex flex-wrap gap-x-4 border-b border-line py-1.5">
+                        <span className="flex-[0_0_96px] pt-2.5 font-serif text-lg text-ink-2 italic">
+                          {dayLabel(date, today)}
+                        </span>
+                        <div className="flex min-w-0 flex-[1_1_260px] flex-col">
+                          {c.entries
+                            .filter((t) => t.date === date && shownIds.has(t.id))
+                            .map((t) => {
+                              const r = row(t);
+                              const note = ("title" in r && r.title) || t.note || r.cat;
+                              const on = selecting && sel.includes(t.id);
+                              return (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  {...(locked(t)
+                                    ? {
+                                        "aria-label": `${note}, ${r.amt} (before last cycle, can’t be changed)`,
+                                        onClick: () => {},
+                                      }
+                                    : selecting
+                                      ? {
+                                          role: "checkbox",
+                                          "aria-checked": on,
+                                          "aria-label": `${note}, ${r.amt}`,
+                                          onClick: () => setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                        }
+                                      : t.type === "carry_over"
+                                        ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
+                                        : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
+                                  className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
+                                  style={on ? { background: "var(--lime-soft)" } : undefined}
+                                >
+                                  {selecting && !locked(t) && (
+                                    <span
+                                      aria-hidden
+                                      className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
+                                      style={{
+                                        borderColor: on ? "var(--lime)" : "var(--line-2)",
+                                        background: on ? "var(--lime)" : "transparent",
+                                        color: "var(--lime-ink)",
+                                      }}
+                                    >
+                                      {on && <Check size={13} />}
+                                    </span>
+                                  )}
+                                  <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
+                                    {t.type === "card_payment" && (
+                                      <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
+                                    )}
+                                    {note}
+                                  </span>
+                                  <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
+                                    {r.cat}
+                                  </span>
+                                  {!!t.split?.length && (
+                                    <span
+                                      title={t.split
+                                        .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
+                                        .join(" · ")}
+                                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                    >
+                                      <Split size={11} aria-hidden />
+                                      Split · {t.split.length}
+                                    </span>
+                                  )}
+                                  {t.payment_method && (
+                                    <MethodChip
+                                      method={t.payment_method}
+                                      card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
+                                    />
+                                  )}
+                                  {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
+                                  <span className="ml-auto flex min-w-20 flex-col items-end">
+                                    <span
+                                      className="tabular font-semibold whitespace-nowrap"
+                                      style={{ color: r.color }}
+                                    >
+                                      {r.amt}
+                                    </span>
+                                    {t.original_currency && (
+                                      <span
+                                        title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
+                                        className="tabular text-xs whitespace-nowrap text-muted"
+                                      >
+                                        {formatExact(Number(t.original_amount), t.original_currency)}
+                                      </span>
+                                    )}
+                                    {!t.original_currency && t.recorded_currency && (
+                                      <span className="tabular text-xs whitespace-nowrap text-muted">
+                                        {formatExact(Number(t.recorded_amount), t.recorded_currency)}
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    ))}
+                </section>
+              );
+            })}
             {n === 0 && query && (
               <div className="flex flex-col items-start gap-2.5 pt-3.5 pb-1.5">
                 <p className="m-0 font-serif text-xl text-pretty text-ink-2 italic">
@@ -478,7 +552,7 @@ export default function Ledger({
                 Nothing paid with {filter.map(nameOf).join(" or ")} this cycle.
               </p>
             )}
-            {n === 0 && !filtering && !query && (
+            {!thisCycle && !filtering && !query && (
               <div className="flex flex-col items-start gap-3 pt-[22px] pb-1.5">
                 <p className="m-0 font-serif text-[22px] text-pretty text-ink-2 italic">
                   No entries this cycle. Record your salary first, then log spending as it happens.
@@ -504,19 +578,19 @@ export default function Ledger({
                 <span className="font-semibold" aria-live="polite">
                   {sel.length ? `${entriesWord(sel.length)} selected` : "Tap entries to select"}
                 </span>
-                {n > 0 && (
+                {selectable.length > 0 && (
                   <button
                     type="button"
                     onClick={() =>
                       setPicked(
                         allOn
-                          ? sel.filter((id) => !shown.some((t) => t.id === id))
-                          : [...new Set([...sel, ...shown.map((t) => t.id)])],
+                          ? sel.filter((id) => !selectable.some((t) => t.id === id))
+                          : [...new Set([...sel, ...selectable.map((t) => t.id)])],
                       )
                     }
                     className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-bg underline underline-offset-2"
                   >
-                    {allOn ? "Clear selection" : `Select all ${n}`}
+                    {allOn ? "Clear selection" : `Select all ${selectable.length}`}
                   </button>
                 )}
               </div>

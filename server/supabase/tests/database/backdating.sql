@@ -16,9 +16,9 @@ values ('abababab-abab-abab-abab-abababababab', 'income', 5000000, '2026-10-01',
 
 -- ================================================================ one rollover: nothing locked
 select public.apply_cycle_rollover('abababab-abab-abab-abab-abababababab', '2026-10-31', 1000, 1000, 0, '[]', 'default');
-select is((select jsonb_array_length(entries) from public.cycle_rollovers where cycle_end = '2026-10-31'), 3,
+select is((select jsonb_array_length(entries) from public.cycle_rollovers where user_id = 'abababab-abab-abab-abab-abababababab' and cycle_end = '2026-10-31'), 3,
   'the payday snapshot holds the cycle''s entries and payday''s own carry');
-select is((select count(*)::int from jsonb_array_elements((select entries from public.cycle_rollovers where cycle_end = '2026-10-31')) e
+select is((select count(*)::int from jsonb_array_elements((select entries from public.cycle_rollovers where user_id = 'abababab-abab-abab-abab-abababababab' and cycle_end = '2026-10-31')) e
             where e->>'note' = 'Nov pay'), 0, 'entries after the cycle are not in its snapshot');
 
 set local role authenticated;

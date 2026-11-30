@@ -26,11 +26,11 @@ select is(public.apply_cycle_rollover('88888888-8888-8888-8888-888888888888', '2
   '[{"goal_id":"99999999-9999-9999-9999-999999999999","amount":300000}]', 'review'), true, 'the rollover applies');
 select is(public.apply_cycle_rollover('88888888-8888-8888-8888-888888888888', '2026-11-30', 1000000, 500000, 200000,
   '[{"goal_id":"99999999-9999-9999-9999-999999999999","amount":300000}]', 'review'), false, 'a second run does nothing');
-select is((select (amount, date, counts_from)::text from public.transactions where type = 'carry_over'),
+select is((select (amount, date, counts_from)::text from public.transactions where user_id = '88888888-8888-8888-8888-888888888888' and type = 'carry_over'),
   '(500000,2026-11-30,2026-12-01)', 'the carry leaves on the last day and counts from the next');
-select is((select sum(amount)::bigint from public.transactions where type = 'savings_transfer' and source = 'rollover'),
+select is((select sum(amount)::bigint from public.transactions where user_id = '88888888-8888-8888-8888-888888888888' and type = 'savings_transfer' and source = 'rollover'),
   500000::bigint, 'savings and goal parts are rollover savings transfers');
-select is((select sum(amount)::bigint from public.goal_contributions), 300000::bigint, 'the goal part reaches the goal');
+select is((select sum(amount)::bigint from public.goal_contributions where user_id = '88888888-8888-8888-8888-888888888888'), 300000::bigint, 'the goal part reaches the goal');
 select throws_ok($$select public.apply_cycle_rollover('88888888-8888-8888-8888-888888888888', '2026-12-31', 1000, 500, 0, '[]', 'default')$$,
   'P0001', 'The leftover doesn''t add up', 'every part of the leftover is placed');
 

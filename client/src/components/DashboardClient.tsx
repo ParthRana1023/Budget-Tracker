@@ -177,6 +177,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   // null until loaded: the review sheet starts from them.
   const [reviews, setReviews] = useState<{ own: Review | null; last: Review | null } | null>(null);
   const [rollover, setRollover] = useState<Rollover | null>(null);
+  /** Entries counting on or before this day can't be changed (locked_through; v5 0b). */
+  const [lockedThrough, setLockedThrough] = useState<string | null>(null);
   const openExpense = (prefill: ExpensePrefill = {}) => setExpense(prefill);
   const openIncome = (expected = false) => setIncome({ expected });
 
@@ -342,13 +344,18 @@ export default function DashboardClient(props: DashboardClientProps) {
       transactions: list,
       atPayday: lastPayday,
     });
-  const changeToLast = useMemo(
-    () => changeFor(txs),
-    [settings, categories, recurringItems, period, txs, lastPayday],
-  );
+  const changeToLast = useMemo(() => changeFor(txs), [settings, categories, recurringItems, period, txs, lastPayday]);
   const model = useMemo(
     () =>
-      buildCycleModel({ settings, categories, transactions: txs, recurringItems, period, today, lastCycleChange: changeToLast }),
+      buildCycleModel({
+        settings,
+        categories,
+        transactions: txs,
+        recurringItems,
+        period,
+        today,
+        lastCycleChange: changeToLast,
+      }),
     [settings, categories, txs, recurringItems, period, today, changeToLast],
   );
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
@@ -405,7 +412,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       : []),
   ];
   const loadReviews = async () => {
-    const [r, ro] = await Promise.all([
+    const [r, ro, lock] = await Promise.all([
       db()
         .from("cycle_reviews")
         .select("cycle_end, rule, limits")
@@ -419,7 +426,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         .eq("user_id", userId)
         .eq("cycle_end", addDaysStr(period.startStr, -1))
         .maybeSingle(),
+      db().rpc("locked_through", { p_user: userId }),
     ]);
+    setLockedThrough((lock.data as string | null) ?? null);
     const list = (r.data ?? []) as Review[];
     setReviews({
       own: list.find((x) => x.cycle_end === period.endStr) ?? null,
@@ -1003,7 +1012,9 @@ export default function DashboardClient(props: DashboardClientProps) {
             {(view === "dashboard" || view === "ledger") && (
               <div id="ledger" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
                 <Ledger
-                  entries={model.cycleTransactions as Tx[]}
+                  entries={txs}
+                  schedule={schedule}
+                  lockedThrough={lockedThrough}
                   byId={model.byId}
                   cards={cards}
                   today={today}

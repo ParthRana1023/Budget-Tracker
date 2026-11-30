@@ -56,8 +56,12 @@ server/supabase/.branches/
 
 # Local tool and agent settings
 .claude/settings.local.json
+.claude/
+.vscode/
 
 # Local-only folders
 /plans
 /.playwright-mcp
 /design_handoff_savefirst
+/graphify-out
+CLAUDE.md
