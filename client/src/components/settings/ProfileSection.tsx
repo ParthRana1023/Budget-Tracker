@@ -233,7 +233,11 @@ export default function ProfileSection({
         </div>
         <div className="flex flex-col">
           <span className="text-xs text-muted">Saved first</span>
-          <span className="text-xl font-semibold text-lime-text">{settings.savings_pct ?? 0}%</span>
+          <span className="text-xl font-semibold text-lime-text">
+            {settings.savings_amount != null
+              ? formatMoney(Number(settings.savings_amount), settings.number_format)
+              : `${settings.savings_pct ?? 0}%`}
+          </span>
         </div>
         <Link href="/settings?s=plan" className={`${BTN_LINK} ml-auto`}>
           Edit in Settings

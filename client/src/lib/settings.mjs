@@ -8,7 +8,7 @@ import { baseCurrency } from "./money.mjs";
 
 /** @typedef {import("./periods.mjs").PayDayEntry} PayDayEntry */
 /** @typedef {import("./periods.mjs").PlanChange} PlanChange */
-/** @typedef {"salary" | "payday" | "save_pct" | "currency"} PlanField */
+/** @typedef {"salary" | "payday" | "save_pct" | "currency" | "save_amt"} PlanField */
 
 /** 1 -> "1st", 22 -> "22nd". @param {number} d */
 export const ordinal = (d) =>
@@ -100,10 +100,11 @@ export const archiveCard = (supabase, id) =>
   supabase.from("credit_cards").update({ archived_at: new Date().toISOString() }).eq("id", id);
 
 /**
- * "Apply from when?": save salary, payday and save-first % together, from this cycle or the
+ * "Apply from when?": save salary, payday and save first together, from this cycle or the
  * next one. Leave a field out to keep it. The database records each change in the plan history.
  * @param {any} supabase
- * @param {{ salary?: number, payday?: number, savePct?: number }} changes salary in paise; payday 1-28 or 31
+ * @param {{ salary?: number, payday?: number, savePct?: number, saveMode?: "pct" | "amt", saveAmt?: number }} changes
+ *   salary and saveAmt in minor units; payday 1-28 or 31; saveMode "amt" saves saveAmt first, "pct" savePct of salary
  * @param {"now" | "next"} applies
  * @param {PayDayEntry[]} schedule @param {string} today
  * @returns {Promise<{ error: any }>}
@@ -113,6 +114,8 @@ export function applyPlan(supabase, changes, applies, schedule, today) {
     p_salary: changes.salary ?? null,
     p_payday: changes.payday ?? null,
     p_save_pct: changes.savePct ?? null,
+    p_save_mode: changes.saveMode ?? null,
+    p_save_amt: changes.saveMode === "amt" ? (changes.saveAmt ?? null) : null,
     p_applies: applies,
     p_effective_from: applies === "now" ? thisCycleStart(schedule, today) : nextCycleStart(schedule, today),
   });

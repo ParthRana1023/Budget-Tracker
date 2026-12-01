@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
   const { data: people, error } = await db
     .from("user_settings")
     .select(
-      "user_id, currency, timezone, take_home_pay, savings_pct, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+      "user_id, currency, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
     )
     .not("onboarded_at", "is", null);
   if (error) return Response.json({ error: error.message }, { status: 500 });

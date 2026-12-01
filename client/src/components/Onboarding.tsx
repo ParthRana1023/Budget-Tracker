@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import Logo from "./Logo";
+import SaveModeSwitch, { type SaveMode } from "./ui/SaveModeSwitch";
 import { createClient } from "@/utils/supabase/client";
 import {
   DEFAULT_BILLS,
@@ -91,6 +92,8 @@ export default function Onboarding() {
   const [salary, setSalary] = useState("");
   const [payDay, setPayDay] = useState("1");
   const [pct, setPct] = useState(30);
+  const [mode, setMode] = useState<SaveMode>("pct");
+  const [fixed, setFixed] = useState("");
   const [bills, setBills] = useState<Bill[]>(DEFAULT_BILLS);
   const [cats, setCats] = useState<Cat[]>(ONBOARDING_CATEGORIES.map((name, i) => ({ name, limit: "", on: i < 5 })));
   const [goal, setGoal] = useState(NO_GOAL);
@@ -99,7 +102,7 @@ export default function Onboarding() {
   const minMonth = `${tm === 12 ? ty + 1 : ty}-${String((tm % 12) + 1).padStart(2, "0")}`;
 
   const sal = +salary || 0;
-  const save = Math.round((sal * pct) / 100);
+  const save = mode === "amt" ? +fixed || 0 : Math.round((sal * pct) / 100);
   const billTotal = bills.reduce((a, b) => a + (+b.amt || 0), 0);
   const safe = sal - save - billTotal;
   const flexPlan = cats.filter((c) => c.on).reduce((a, c) => a + (+c.limit || 0), 0);
@@ -146,6 +149,8 @@ export default function Onboarding() {
         salary,
         payDay,
         pct,
+        mode,
+        fixed,
         bills,
         cats,
         ...(goalOk && { goal: { name: goal.name, target: goal.amt, by: gBy } }),
@@ -178,7 +183,11 @@ export default function Onboarding() {
 
   const summary: Array<[string, string, string]> = [
     ["Take-home pay", sal ? inr(sal) : "Add later", sal ? "var(--ink)" : "var(--muted)"],
-    [`Savings · ${pct}%`, sal ? `−${inr(save)}` : "—", sal ? "var(--ink)" : "var(--muted)"],
+    [
+      mode === "amt" ? "Savings · fixed" : `Savings · ${pct}%`,
+      sal ? `−${inr(save)}` : "—",
+      sal ? "var(--ink)" : "var(--muted)",
+    ],
     [
       goalOk ? `Goal · ${goal.name.trim()}` : "Goal",
       goalOk ? `${inr(gAmt)}${gBy ? ` by ${monthLabel(`${gBy}-01`)}` : ""}` : "Add later",
@@ -270,50 +279,90 @@ export default function Onboarding() {
 
           {step === 1 && (
             <>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-                <button
-                  type="button"
-                  onClick={() => setPct((p) => Math.max(5, p - 1))}
-                  aria-label="Lower savings target"
-                  className="h-12 w-12 cursor-pointer rounded-full border border-line-2 bg-transparent text-[22px] hover:border-ink-2"
-                >
-                  −
-                </button>
-                <span
-                  className="tabular font-serif text-[clamp(72px,14vw,112px)] leading-[.9] tracking-[-0.02em]"
-                  aria-live="polite"
-                >
-                  {pct}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPct((p) => Math.min(60, p + 1))}
-                  aria-label="Raise savings target"
-                  className="h-12 w-12 cursor-pointer rounded-full border border-line-2 bg-transparent text-[22px] hover:border-ink-2"
-                >
-                  +
-                </button>
-                <span className="font-serif text-[22px] text-ink-2">
-                  = <em className="text-ink">{inr(save)}</em> a month
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {[10, 20, 30, 40].map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={pct === p}
-                    onClick={() => setPct(p)}
-                    className="h-[38px] cursor-pointer rounded-full border px-4 text-[13px] font-semibold"
-                    style={{
-                      borderColor: pct === p ? "var(--lime)" : "var(--line)",
-                      background: pct === p ? "var(--lime-soft)" : "transparent",
-                    }}
-                  >
-                    {p}%
-                  </button>
-                ))}
-              </div>
+              <SaveModeSwitch
+                large
+                mode={mode}
+                onChange={(k) => {
+                  // Fixed amount starts at what the % would save.
+                  if (k === "amt" && !fixed) setFixed(save ? String(save) : "");
+                  setMode(k);
+                }}
+              />
+              {mode === "amt" ? (
+                <div className="flex flex-col gap-2.5">
+                  <label htmlFor="ob-fixed" className="eyebrow">
+                    Save this much every month
+                  </label>
+                  <div className="flex items-baseline gap-1.5 border-b-[1.5px] border-line-2 pb-1.5">
+                    <span className="font-serif text-[44px] leading-none text-muted">{currencySymbol()}</span>
+                    <input
+                      id="ob-fixed"
+                      type="text"
+                      inputMode="numeric"
+                      value={showTyped(fixed)}
+                      onChange={(e) => {
+                        setFixed(digits(e.target.value, 8));
+                        setErr("");
+                      }}
+                      placeholder="0"
+                      aria-describedby="ob-fixed-sub"
+                      className="tabular min-w-0 flex-1 border-0 bg-transparent p-0 font-serif text-[clamp(56px,10vw,84px)] leading-none text-ink outline-none focus-visible:outline-none"
+                    />
+                  </div>
+                  <span id="ob-fixed-sub" className="text-sm text-ink-2">
+                    {sal && save
+                      ? `About ${Math.round((save / sal) * 100)}% of your take-home. Stays the same if your pay changes.`
+                      : "Stays the same if your pay changes."}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setPct((p) => Math.max(5, p - 1))}
+                      aria-label="Lower savings target"
+                      className="h-12 w-12 cursor-pointer rounded-full border border-line-2 bg-transparent text-[22px] hover:border-ink-2"
+                    >
+                      −
+                    </button>
+                    <span
+                      className="tabular font-serif text-[clamp(72px,14vw,112px)] leading-[.9] tracking-[-0.02em]"
+                      aria-live="polite"
+                    >
+                      {pct}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPct((p) => Math.min(60, p + 1))}
+                      aria-label="Raise savings target"
+                      className="h-12 w-12 cursor-pointer rounded-full border border-line-2 bg-transparent text-[22px] hover:border-ink-2"
+                    >
+                      +
+                    </button>
+                    <span className="font-serif text-[22px] text-ink-2">
+                      = <em className="text-ink">{inr(save)}</em> a month
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[10, 20, 30, 40].map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        aria-pressed={pct === p}
+                        onClick={() => setPct(p)}
+                        className="h-[38px] cursor-pointer rounded-full border px-4 text-[13px] font-semibold"
+                        style={{
+                          borderColor: pct === p ? "var(--lime)" : "var(--line)",
+                          background: pct === p ? "var(--lime-soft)" : "transparent",
+                        }}
+                      >
+                        {p}%
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
 

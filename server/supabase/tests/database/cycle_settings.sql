@@ -65,7 +65,8 @@ select lives_ok($$insert into public.plan_changes (user_id, field, to_value, app
   values ('88888888-8888-8888-8888-888888888888', 'payday', 25, 'next', '2026-12-31')$$, 'a user can record their own plan change');
 select throws_ok($$insert into public.plan_changes (user_id, field, to_value, applies, effective_from)
   values ('88888888-8888-8888-8888-888888888888', 'payday', 29, 'next', '2027-01-25')$$, '23514', null, 'pay day 29 is not a valid change');
-select is((select count(*)::int from public.plan_changes), 2, 'another user''s plan history is invisible');
+-- 3: payday start, the save_amt start row (% of salary, 20261205000000) and the payday change.
+select is((select count(*)::int from public.plan_changes), 3, 'another user''s plan history is invisible');
 select lives_ok($$update public.recurring_items set skip_month = '2026-11-25' where name = 'Rent'$$,
   'skip_month takes a cycle start date');
 

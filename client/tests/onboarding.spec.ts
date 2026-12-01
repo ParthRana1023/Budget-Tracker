@@ -48,6 +48,12 @@ test.describe("Onboarding", () => {
     await page.getByRole("button", { name: "Raise savings target" }).click();
     await expect(page.getByText("21%")).toBeVisible();
     await page.getByRole("button", { name: "Lower savings target" }).click();
+    // A fixed amount starts at what the % saves; back to % keeps the %.
+    await page.getByRole("radio", { name: "Fixed amount" }).click();
+    await expect(page.getByLabel("Save this much every month")).toHaveValue("20,000");
+    await expect(page.getByText("About 20% of your take-home.")).toBeVisible();
+    await page.getByRole("radio", { name: "% of salary" }).click();
+    await expect(page.getByRole("button", { name: "20%" })).toHaveAttribute("aria-pressed", "true");
     await onboardingNext(page).click();
 
     // Step 3: goal. A preset fills the name and amount; a half-filled goal blocks Continue.

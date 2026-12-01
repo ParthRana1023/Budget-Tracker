@@ -4,7 +4,7 @@
 
 import { recurringStatus } from "./recurringStatus.mjs";
 import { effectiveDate } from "./cycle.mjs";
-import { planFor } from "./plan.mjs";
+import { planFor, saveFirstAmount } from "./plan.mjs";
 import { categoryParts } from "./split.mjs";
 
 /**
@@ -16,7 +16,7 @@ import { categoryParts } from "./split.mjs";
 
 /**
  * @param {{
- *   settings: { take_home_pay?: number | null, savings_pct?: number | null, plan_changes?: import("./periods.mjs").PlanChange[] | null } | null,
+ *   settings: { take_home_pay?: number | null, savings_pct?: number | null, savings_amount?: number | null, plan_changes?: import("./periods.mjs").PlanChange[] | null } | null,
  *   categories: Category[], transactions: Tx[],
  *   recurringItems: Array<{ id: string, type: string, amount: number, category_id: string | null, day_of_month: number | null, active: boolean, skip_month?: string | null }>,
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
@@ -25,7 +25,15 @@ import { categoryParts } from "./split.mjs";
  * }} input lastCycleChange: what changed in the previous cycle after its payday (rollover.mjs
  *   lastCycleChange); it comes off (or onto) this cycle's safe to spend (v5 Phase 0b, approach A).
  */
-export function buildCycleModel({ settings, categories, transactions, recurringItems, period, today, lastCycleChange = 0 }) {
+export function buildCycleModel({
+  settings,
+  categories,
+  transactions,
+  recurringItems,
+  period,
+  today,
+  lastCycleChange = 0,
+}) {
   const amt = (/** @type {Tx} */ t) => Number(t.amount);
   const active = categories.filter((c) => c.is_active !== false);
   const byId = new Map(active.map((c) => [c.id, c]));
@@ -96,9 +104,7 @@ export function buildCycleModel({ settings, categories, transactions, recurringI
 
   // The plan in force at this cycle's start (a change can apply from this cycle or the next).
   const plan = planFor(settings, period.startStr);
-  const takeHome = Number(plan.take_home_pay ?? 0),
-    pct = Number(plan.savings_pct ?? 0);
-  const savingsTarget = Math.round((takeHome * pct) / 100);
+  const savingsTarget = saveFirstAmount(plan);
   const savingsSetAside = Math.max(savingsTarget, regularSaved);
   // What this cycle's entries leave, before the no-income rule below.
   const net =

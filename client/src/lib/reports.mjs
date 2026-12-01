@@ -5,6 +5,7 @@ import { cycleFor } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, effectiveDate } from "./cycle.mjs";
 import { toMinor } from "./money.mjs";
 import { categoryParts } from "./split.mjs";
+import { saveFirstAmount } from "./plan.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_L = [
@@ -183,7 +184,7 @@ export function suggestLimits(flexCategories, fullCycles) {
  */
 export function forecastNext({ settings, fixed, recurringItems, flex, fullCycles, lastIncome }) {
   const income = Number(settings?.take_home_pay ?? 0) || lastIncome;
-  const savings = Math.round((income * Number(settings?.savings_pct ?? 0)) / 100);
+  const savings = saveFirstAmount({ ...settings, take_home_pay: income });
   const fixedTotal = fixed.reduce((s, c) => s + Number(c.monthly_limit), 0);
   const fixedIds = new Set(fixed.map((c) => c.id));
   const subs = recurringItems.filter((r) => r.active && r.type === "expense" && !fixedIds.has(r.category_id));

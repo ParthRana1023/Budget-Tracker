@@ -158,7 +158,13 @@ export default function ReportsView({
   const fixedTotal = fixed.reduce((s, c) => s + Number(c.monthly_limit), 0);
   // The plan in force for the current period (salary and save-first % can change per cycle).
   const curPlan = planFor(settings, cur.period.startStr);
-  const target = Number(curPlan.savings_pct ?? 0);
+  // A fixed amount saved first counts as its share of the salary.
+  const target =
+    curPlan.savings_amount != null
+      ? curPlan.take_home_pay
+        ? Math.round((curPlan.savings_amount / curPlan.take_home_pay) * 100)
+        : 0
+      : Number(curPlan.savings_pct ?? 0);
   const prevName = prev?.labelLong ?? "Last month";
 
   const catName = (t: Tx) => byId.get(t.category_id ?? "")?.name;

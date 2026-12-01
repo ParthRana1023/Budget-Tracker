@@ -74,7 +74,7 @@ const MIN_TRANSITION_DAYS = 15;
  */
 
 /**
- * @typedef {{ field: "salary" | "payday" | "save_pct" | "currency", from_value?: number | null, to_value: number,
+ * @typedef {{ field: "salary" | "payday" | "save_pct" | "currency" | "save_amt", from_value?: number | null, to_value: number | null,
  *   from_text?: string | null, to_text?: string | null, applies: "start" | "now" | "next", effective_from: string, superseded_at?: string | null, created_at?: string }} PlanChange
  */
 

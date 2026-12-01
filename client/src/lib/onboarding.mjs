@@ -36,12 +36,12 @@ export const keptBills = (/** @type {Array<{ name: string, amt: string, due: str
 
 /**
  * @param {{
- *   salary: string, payDay: string, pct: number,
+ *   salary: string, payDay: string, pct: number, mode?: "pct" | "amt", fixed?: string,
  *   bills: Array<{ name: string, amt: string, due: string }>,
  *   cats: Array<{ name: string, limit: string, on: boolean }>,
  *   goal?: { name: string, target: string, by: string }
  * }} s
- * @returns {{ p_take_home_pay: number | null, p_pay_day: number, p_savings_pct: number,
+ * @returns {{ p_take_home_pay: number | null, p_pay_day: number, p_savings_pct: number, p_savings_amount: number | null,
  *   p_bills: Array<{ name: string, amount: number, due_day: number | null }>,
  *   p_categories: Array<{ name: string, limit: number | null }>,
  *   p_goal?: { name: string, target: number, target_date: string | null } }}
@@ -77,6 +77,8 @@ export function onboardingPayload(s) {
     // 31 = the last day of the month; otherwise 1-28.
     p_pay_day: s.payDay === "31" ? 31 : +clampDay(s.payDay) || 1,
     p_savings_pct: s.pct,
+    // Fixed amount: saved first every month whatever the pay; left blank, it's the % instead.
+    p_savings_amount: s.mode === "amt" && +(s.fixed ?? 0) > 0 ? toMinor(+(s.fixed ?? 0)) : null,
     p_bills: bills,
     p_categories: categories,
     ...(goal && { p_goal: goal }),

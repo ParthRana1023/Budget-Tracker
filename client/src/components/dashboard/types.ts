@@ -103,6 +103,8 @@ export interface Settings {
   theme?: "dark" | "light" | "system" | null;
   take_home_pay?: number | null;
   savings_pct?: number | null;
+  /** Fixed amount saved first each cycle (minor units); null = savings_pct of salary. */
+  savings_amount?: number | null;
   onboarded_at?: string | null;
   /** Settings › Notifications (Notices on the Dashboard; email is backend-only for now). */
   notify_due?: boolean;

@@ -51,6 +51,42 @@ test.describe("Settings", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("Budget plan: save first as a fixed amount, and back to % of salary", async ({ page }) => {
+    await setUpAccount(page);
+    await page.goto("/settings?s=plan");
+    const panel = page.getByRole("region", { name: "Apply plan changes" });
+    const amount = page.getByLabel("Save first", { exact: true });
+
+    // Switching starts from what the % saves now.
+    await page.getByRole("radio", { name: "Fixed amount" }).click();
+    await expect(amount).toHaveValue("20,000");
+    await expect(page.getByText("About 20% of salary")).toBeVisible();
+    await expect(panel).toContainText("Savings set as: % of salary → Fixed amount");
+
+    await amount.fill("150000");
+    await expect(page.getByRole("status").filter({ hasText: "That’s more than your salary." })).toBeVisible();
+    await amount.fill("25000");
+    await expect(panel).toContainText("Save first: ₹20,000 → ₹25,000");
+    await expect(panel).toContainText("Saved first each month");
+    await panel.getByRole("button", { name: "This cycle · recalculate now" }).click();
+    await expect(toast(page, "Plan updated for this cycle")).toBeVisible();
+    await expect(history(page)).toContainText("Savings set as % of salary → ₹25,000 a month");
+
+    // The Dashboard saves the fixed amount first.
+    await page.goto("/dashboard");
+    await expect(page.getByText("₹25,000").first()).toBeVisible();
+
+    // Back to %: the amount becomes its share of the salary.
+    await page.goto("/settings?s=plan");
+    await expect(amount).toHaveValue("25,000");
+    await page.getByRole("radio", { name: "% of salary" }).click();
+    await expect(amount).toHaveValue("25");
+    await expect(panel).toContainText("Savings set as: Fixed amount → % of salary");
+    await panel.getByRole("button", { name: /^Next cycle · from / }).click();
+    await expect(toast(page, /Plan updated · from /)).toBeVisible();
+    await expect(history(page)).toContainText("Savings set as ₹25,000 a month → % of salary");
+  });
+
   test("Preferences save on their own and stay after a reload", async ({ page }) => {
     await setUpAccount(page);
     await page.goto("/settings?s=prefs");

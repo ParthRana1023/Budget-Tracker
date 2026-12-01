@@ -10,6 +10,7 @@ test("every step skipped still gives a valid payload", () => {
     p_take_home_pay: null,
     p_pay_day: 1,
     p_savings_pct: 30,
+    p_savings_amount: null,
     p_bills: [],
     p_categories: [],
   });
@@ -115,4 +116,10 @@ test("goal step pace line: dated, undated, faster than savings", () => {
   });
   assert.equal(goalPace(100000, 0, "", today)?.text, "No deadline. Add money whenever you like.");
   assert.equal(goalPace(60000, 0, "2027-05", today)?.text, `That’s ${$(10000)} a month for 6 months.`);
+});
+
+test("savings as a fixed amount: paise; blank falls back to the %", () => {
+  assert.equal(onboardingPayload({ ...base, mode: "amt", fixed: "12000" }).p_savings_amount, 1200000);
+  assert.equal(onboardingPayload({ ...base, mode: "amt", fixed: "" }).p_savings_amount, null);
+  assert.equal(onboardingPayload({ ...base, mode: "pct", fixed: "12000" }).p_savings_amount, null);
 });

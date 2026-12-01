@@ -1,7 +1,8 @@
 "use client";
 
-// Settings › Budget plan (design handoff v2): salary, payday and save first wait for
-// "Apply from when?" (this cycle or the next), then land in the plan history.
+// Settings › Budget plan (design handoff v2; v5 adds save first as a fixed amount): salary,
+// payday and save first wait for "Apply from when?" (this cycle or the next), then land in the
+// plan history.
 
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
@@ -21,16 +22,33 @@ import {
 import type { PayDayEntry } from "@/lib/periods.mjs";
 import type { Settings } from "../dashboard/types";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
+import SaveModeSwitch, { type SaveMode } from "../ui/SaveModeSwitch";
 import { BTN_LINK, Card, INPUT, Row, SAVE_ERROR, SELECT, SectionHead } from "./parts";
 
-type Field = "salary" | "payday" | "save_pct";
+type Field = "salary" | "payday" | "mode" | "save_pct" | "fixed";
 type Format = NonNullable<Settings["number_format"]>;
 
 const cycleRuns = (d: number) =>
   d === 1 ? "1st – last day" : d === 31 ? "last day – day before" : `${ordinal(d)} – ${ordinal(d - 1)}`;
 const longDate = (s: string) =>
   new Date(`${s}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const LABEL = { salary: "Salary", payday: "Payday", save_pct: "Save first", currency: "Base currency" } as const;
+const LABEL = {
+  salary: "Salary",
+  payday: "Payday",
+  mode: "Savings set as",
+  save_pct: "Save first",
+  fixed: "Save first",
+  save_amt: "Save first",
+  currency: "Base currency",
+} as const;
+// The plan history field each form field is saved as.
+const DB_FIELD = {
+  salary: "salary",
+  payday: "payday",
+  mode: "save_amt",
+  save_pct: "save_pct",
+  fixed: "save_amt",
+} as const;
 const MIN_PCT = 5,
   MAX_PCT = 60;
 
@@ -56,6 +74,15 @@ export default function PlanSection({
     salary: String(Math.round(toMajor(Number(settings.take_home_pay ?? 0)))),
     payday: String(settings.month_start_day ?? 1),
     save_pct: String(settings.savings_pct ?? 20),
+    mode: (settings.savings_amount != null ? "amt" : "pct") as SaveMode,
+    // In % mode: what the % saves now, so a switch to Fixed amount starts there.
+    fixed: String(
+      Math.round(
+        settings.savings_amount != null
+          ? toMajor(Number(settings.savings_amount))
+          : (toMajor(Number(settings.take_home_pay ?? 0)) * Number(settings.savings_pct ?? 20)) / 100,
+      ),
+    ),
   };
   const [form, setForm] = useState(base);
   const [busy, setBusy] = useState(false);
@@ -64,14 +91,17 @@ export default function PlanSection({
   const [allHistory, setAllHistory] = useState(false);
 
   // A fresh base (after a save or Undo) resets the form.
-  const baseKey = `${base.salary}|${base.payday}|${base.save_pct}`;
+  const baseKey = `${base.salary}|${base.payday}|${base.save_pct}|${base.mode}|${base.fixed}`;
   const [seenKey, setSeenKey] = useState(baseKey);
   if (seenKey !== baseKey) {
     setSeenKey(baseKey);
     setForm(base);
   }
 
-  const edited = (Object.keys(base) as Field[]).filter((k) => form[k] !== base[k]);
+  const amtMode = form.mode === "amt";
+  // Only the amount the chosen mode uses counts (prototype pending()).
+  const fields: Field[] = ["salary", "payday", "mode", amtMode ? "fixed" : "save_pct"];
+  const edited = fields.filter((k) => form[k] !== base[k]);
   const set = (k: Field, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
     setError(null);
@@ -84,19 +114,34 @@ export default function PlanSection({
     if (edited.includes(k)) return ["Not saved", "var(--warn)"];
     if (justSaved?.fields.includes(k))
       return [justSaved.from ? `✓ Saved · from ${shortDate(justSaved.from)}` : "✓ Saved", "var(--lime-text)"];
-    if (pending[k]) return [`Starts ${shortDate(pending[k]!)}`, "var(--muted)"];
+    const at = pending[DB_FIELD[k]];
+    if (at) return [`Starts ${shortDate(at)}`, "var(--muted)"];
     return ["", "var(--muted)"];
   };
 
   const sal = +form.salary || 0,
     pct = Math.min(100, +form.save_pct || 0),
+    fixed = +form.fixed || 0,
     payday = +form.payday;
-  const save0 = toMinor(Math.round((+base.salary * +base.save_pct) / 100)),
-    save1 = toMinor(Math.round((sal * pct) / 100));
+  const save0 = toMinor(base.mode === "amt" ? +base.fixed : Math.round((+base.salary * +base.save_pct) / 100)),
+    save1 = toMinor(amtMode ? fixed : Math.round((sal * pct) / 100));
+  const amtWarn = amtMode && sal > 0 && fixed > sal;
+  const pickMode = (k: SaveMode) => {
+    // Switching keeps the same money: the % becomes its amount, the amount its %.
+    if (k === "amt") setForm((f) => ({ ...f, mode: k, fixed: String(Math.round((sal * pct) / 100)) }));
+    else
+      setForm((f) => ({
+        ...f,
+        mode: k,
+        save_pct: sal ? String(Math.max(1, Math.min(99, Math.round((fixed / sal) * 100)))) : f.save_pct,
+      }));
+    setError(null);
+    setJustSaved(null);
+  };
   const left0 = toMinor(+base.salary) - save0 - fixedBills,
     left1 = toMinor(sal) - save1 - fixedBills;
   const effects: { label: string; from: string; to: string; color: string }[] = [];
-  if (edited.includes("salary") || edited.includes("save_pct")) {
+  if (edited.some((k) => k !== "payday")) {
     if (save0 !== save1)
       effects.push({
         label: "Saved first each month",
@@ -128,8 +173,9 @@ export default function PlanSection({
 
   const apply = async (applies: "now" | "next") => {
     if (edited.includes("salary") && sal <= 0) return setError("Enter your monthly salary.");
-    if (edited.includes("save_pct") && (pct < MIN_PCT || pct > MAX_PCT))
+    if (!amtMode && edited.includes("save_pct") && (pct < MIN_PCT || pct > MAX_PCT))
       return setError(`Save first must be between ${MIN_PCT}% and ${MAX_PCT}%.`);
+    if (amtMode && fixed <= 0) return setError("Enter how much to save first each month.");
     if (!navigator.onLine) return setError(SAVE_ERROR);
     setBusy(true);
     const { error: err } = await applyPlan(
@@ -137,7 +183,15 @@ export default function PlanSection({
       {
         salary: edited.includes("salary") ? toMinor(sal) : undefined,
         payday: edited.includes("payday") ? payday : undefined,
-        savePct: edited.includes("save_pct") ? pct : undefined,
+        savePct: !amtMode && edited.includes("save_pct") ? pct : undefined,
+        saveMode: amtMode
+          ? edited.includes("mode") || edited.includes("fixed")
+            ? "amt"
+            : undefined
+          : edited.includes("mode")
+            ? "pct"
+            : undefined,
+        saveAmt: amtMode ? toMinor(fixed) : undefined,
       },
       applies,
       schedule,
@@ -166,18 +220,28 @@ export default function PlanSection({
   const history = planHistory(settings);
   const shown = allHistory ? history : history.slice(0, 4);
   // A salary row from a base switch shows each side in its own currency (₹1,00,000 → $1,200).
-  const value = (field: Field | "currency", v: number | null, code: string | null) =>
+  type Shown = "salary" | "payday" | "save_pct" | "save_amt" | "currency";
+  const value = (field: Shown, v: number | null, code: string | null) =>
     field === "currency"
       ? (code ?? "—")
-      : v === null
-        ? "—"
-        : field === "salary"
-          ? code
-            ? formatMoney(v, format, code)
-            : money(v)
-          : field === "payday"
-            ? payDayLabel(v)
-            : `${v}%`;
+      : field === "save_amt" && v === null
+        ? "% of salary"
+        : v === null
+          ? "—"
+          : field === "salary" || field === "save_amt"
+            ? `${code ? formatMoney(v, format, code) : money(v)}${field === "save_amt" ? " a month" : ""}`
+            : field === "payday"
+              ? payDayLabel(v)
+              : `${v}%`;
+  // "Apply from when?" lines, in form units.
+  const formValue = (k: Field, f: typeof base) =>
+    k === "mode"
+      ? f.mode === "amt"
+        ? "Fixed amount"
+        : "% of salary"
+      : k === "fixed" || k === "salary"
+        ? money(toMinor(+f[k] || 0))
+        : value(k, +f[k], null);
   const statusCell = (k: Field) => {
     const [text, color] = status(k);
     return (
@@ -222,37 +286,67 @@ export default function PlanSection({
           {statusCell("payday")}
         </Row>
         <div>
-          <Row narrow label="Save first" htmlFor="f-pct" help={<span className="tabular">{money(save1)} a month</span>}>
-            <span className={`${INPUT} flex flex-[1_1_220px] items-center gap-1.5 pr-1.5 focus-within:border-lime`}>
-              <input
-                id="f-pct"
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.save_pct}
-                onChange={(e) => set("save_pct", e.target.value.replace(/\D/g, "").slice(0, 2))}
-                className="tabular w-10 min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none focus-visible:outline-none"
-              />
-              <span className="text-muted">% of salary</span>
-              {(
-                [
-                  [-1, "Lower save first", Minus],
-                  [1, "Raise save first", Plus],
-                ] as const
-              ).map(([step, label, Icon]) => (
-                <button
-                  key={step}
-                  type="button"
-                  aria-label={label}
-                  onClick={() =>
-                    set("save_pct", String(Math.min(MAX_PCT, Math.max(MIN_PCT, (+form.save_pct || 0) + step))))
+          <Row
+            narrow
+            label="Save first"
+            htmlFor="f-pct"
+            help={
+              <span className="tabular">
+                {amtMode
+                  ? sal
+                    ? `About ${Math.round((fixed / sal) * 100)}% of salary`
+                    : "Same every month"
+                  : `${money(save1)} a month`}
+              </span>
+            }
+          >
+            <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-2">
+              <SaveModeSwitch mode={form.mode} onChange={pickMode} className="bg-bg" />
+              <span className={`${INPUT} flex items-center gap-1.5 pr-1.5 focus-within:border-lime`}>
+                {amtMode && <span className="text-muted">{currencySymbol()}</span>}
+                <input
+                  id="f-pct"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-describedby="f-pct-u"
+                  value={amtMode ? (form.fixed ? Number(form.fixed).toLocaleString(loc) : "") : form.save_pct}
+                  onChange={(e) =>
+                    amtMode
+                      ? set("fixed", e.target.value.replace(/\D/g, "").slice(0, 8))
+                      : set("save_pct", e.target.value.replace(/\D/g, "").slice(0, 2))
                   }
-                  className="flex h-8 w-8 flex-none cursor-pointer items-center justify-center rounded-full border border-line-2 bg-transparent text-ink-2 hover:border-ink-2 hover:text-ink"
-                >
-                  <Icon size={14} />
-                </button>
-              ))}
-            </span>
-            {statusCell("save_pct")}
+                  className="tabular w-10 min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none focus-visible:outline-none"
+                />
+                <span id="f-pct-u" className="text-muted">
+                  {amtMode ? "a month" : "% of salary"}
+                </span>
+                {!amtMode &&
+                  (
+                    [
+                      [-1, "Lower save first", Minus],
+                      [1, "Raise save first", Plus],
+                    ] as const
+                  ).map(([step, label, Icon]) => (
+                    <button
+                      key={step}
+                      type="button"
+                      aria-label={label}
+                      onClick={() =>
+                        set("save_pct", String(Math.min(MAX_PCT, Math.max(MIN_PCT, (+form.save_pct || 0) + step))))
+                      }
+                      className="flex h-8 w-8 flex-none cursor-pointer items-center justify-center rounded-full border border-line-2 bg-transparent text-ink-2 hover:border-ink-2 hover:text-ink"
+                    >
+                      <Icon size={14} />
+                    </button>
+                  ))}
+              </span>
+              {amtWarn && (
+                <span role="status" className="text-[13px] font-semibold text-warn">
+                  That’s more than your salary. Safe to spend would go below zero.
+                </span>
+              )}
+            </div>
+            {statusCell(amtMode ? "fixed" : "save_pct")}
           </Row>
           {edited.length > 0 && (
             <div className="px-6 pb-5">
@@ -265,8 +359,7 @@ export default function PlanSection({
                   <span className="text-sm font-semibold">Apply from when?</span>
                   {edited.map((k) => (
                     <span key={k} className="tabular text-[13px] text-ink-2">
-                      {LABEL[k]}: {value(k, k === "salary" ? toMinor(+base.salary) : +base[k], null)} →{" "}
-                      <strong className="text-ink">{value(k, k === "salary" ? toMinor(sal) : +form[k], null)}</strong>
+                      {LABEL[k]}: {formValue(k, base)} → <strong className="text-ink">{formValue(k, form)}</strong>
                     </span>
                   ))}
                 </div>
@@ -343,7 +436,8 @@ export default function PlanSection({
                   "Plan created during onboarding"
                 ) : (
                   <>
-                    {LABEL[h.field]} <span className="text-muted">{value(h.field, h.from, h.fromText)} →</span>{" "}
+                    {h.field === "save_amt" && (h.from === null || h.to === null) ? "Savings set as" : LABEL[h.field]}{" "}
+                    <span className="text-muted">{value(h.field, h.from, h.fromText)} →</span>{" "}
                     <strong>{value(h.field, h.to, h.toText)}</strong>
                   </>
                 )}

@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
     .from("user_settings")
     .select(
       // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
-      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, month_start_day, push_cards, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
     )
     .or(filters.join(","));
   if (error) return Response.json({ error: error.message }, { status: 500 });

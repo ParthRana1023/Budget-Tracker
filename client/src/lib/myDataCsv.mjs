@@ -5,7 +5,15 @@
 import { escapeCsv } from "./csvExport.mjs";
 import { minorDigits, toMajor } from "./money.mjs";
 
-const MONEY = ["amount", "monthly_limit", "target_amount", "saved_before", "salary", "take_home_pay"];
+const MONEY = [
+  "amount",
+  "monthly_limit",
+  "target_amount",
+  "saved_before",
+  "salary",
+  "take_home_pay",
+  "saveFirstAmount",
+];
 
 /** @param {unknown} v @param {string} code */
 const major = (v, code) => (v == null || v === "" ? "" : toMajor(Number(v), code).toFixed(minorDigits(code)));
@@ -18,9 +26,11 @@ function cell(key, v, row, base) {
   if (v == null) return "";
   if (key === "original_amount") return major(v, row.original_currency ?? base);
   if (MONEY.includes(key)) return major(v, row.base_currency ?? base);
-  // Plan history: a salary change, each side in its own currency (a base switch writes both).
-  if (row.field === "salary" && key === "from_value") return major(v, row.from_text ?? base);
-  if (row.field === "salary" && key === "to_value") return major(v, row.to_text ?? base);
+  // Plan history: a salary or fixed-savings change, each side in its own currency (a base switch
+  // writes both).
+  const money = row.field === "salary" || row.field === "save_amt";
+  if (money && key === "from_value") return major(v, row.from_text ?? base);
+  if (money && key === "to_value") return major(v, row.to_text ?? base);
   return typeof v === "object" ? JSON.stringify(v) : v;
 }
 

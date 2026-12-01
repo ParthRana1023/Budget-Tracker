@@ -57,15 +57,44 @@ test("applyPlan starts at this cycle or the next one; savePreferences sends only
   const sb = fakeSupabase();
   await applyPlan(sb, { savePct: 25 }, "now", [{ payDay: 25 }], "2026-11-28");
   await applyPlan(sb, { payday: 31, salary: 8500000 }, "next", [{ payDay: 25 }], "2026-11-28");
+  await applyPlan(sb, { saveMode: "amt", saveAmt: 1500000 }, "next", [{ payDay: 25 }], "2026-11-28");
   await savePreferences(sb, { theme: "system" });
   assert.deepEqual(sb.calls, [
     [
       "update_plan",
-      { p_salary: null, p_payday: null, p_save_pct: 25, p_applies: "now", p_effective_from: "2026-11-25" },
+      {
+        p_salary: null,
+        p_payday: null,
+        p_save_pct: 25,
+        p_save_mode: null,
+        p_save_amt: null,
+        p_applies: "now",
+        p_effective_from: "2026-11-25",
+      },
     ],
     [
       "update_plan",
-      { p_salary: 8500000, p_payday: 31, p_save_pct: null, p_applies: "next", p_effective_from: "2026-12-25" },
+      {
+        p_salary: 8500000,
+        p_payday: 31,
+        p_save_pct: null,
+        p_save_mode: null,
+        p_save_amt: null,
+        p_applies: "next",
+        p_effective_from: "2026-12-25",
+      },
+    ],
+    [
+      "update_plan",
+      {
+        p_salary: null,
+        p_payday: null,
+        p_save_pct: null,
+        p_save_mode: "amt",
+        p_save_amt: 1500000,
+        p_applies: "next",
+        p_effective_from: "2026-12-25",
+      },
     ],
     ["update_preferences", { p_changes: { theme: "system" } }],
   ]);
