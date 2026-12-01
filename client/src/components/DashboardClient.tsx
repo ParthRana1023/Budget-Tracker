@@ -1028,6 +1028,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     today={today}
                     cycleStart={period.startStr}
                     onChanged={async () => void (await refreshData())}
+                    onUse={(g) => openExpense({ fromGoal: g, amount: g.held, note: g.name })}
                   />
                 )}
               </div>

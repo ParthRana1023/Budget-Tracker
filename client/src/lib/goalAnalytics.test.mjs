@@ -201,3 +201,20 @@ test("canTakeMoney: not a main goal with sub-goals", () => {
     ["flights", "car"],
   );
 });
+
+test("money used from a reached goal: it holds less but stays reached", () => {
+  const a = analyzeGoal({
+    targetAmount: 6000000,
+    targetDate: null,
+    contributions: [
+      { amount: 6000000, date: "2026-10-01" },
+      { amount: -4500000, date: "2026-11-12" },
+    ],
+    referenceDate: ref,
+  });
+  assert.equal(a.current, 1500000, "what's left in it");
+  assert.equal(a.used, 4500000);
+  assert.equal(a.usedOn, "2026-11-12");
+  assert.equal(a.status, "completed");
+  assert.ok(a.monthlyPace >= 0, "using money isn't negative pace");
+});

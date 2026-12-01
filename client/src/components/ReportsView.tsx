@@ -181,7 +181,7 @@ export default function ReportsView({
   // A split expense shows as one row per part, each in its own category.
   const flexEntries = (cy: Cycle, filter: (t: Tx) => boolean = () => true) =>
     (cy.entries as Tx[])
-      .filter((t) => t.type === "expense" && !t.from_reserve)
+      .filter((t) => t.type === "expense" && !t.from_reserve && !t.from_goal)
       .flatMap((t) =>
         categoryParts(t).map((p) => ({ ...t, category_id: p.category_id, amount: p.amount, split: null })),
       )

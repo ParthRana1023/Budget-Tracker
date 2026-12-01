@@ -33,7 +33,9 @@ export const resolveRule = (review, last) =>
  */
 export function liveGoals(goals, contributions) {
   const held = new Map();
-  for (const c of contributions) held.set(c.goal_id, (held.get(c.goal_id) ?? 0) + Number(c.amount));
+  // Money put in: a reached goal whose money was then used (negative rows) stays reached.
+  for (const c of contributions)
+    if (Number(c.amount) > 0) held.set(c.goal_id, (held.get(c.goal_id) ?? 0) + Number(c.amount));
   return new Set(
     goals
       .filter((g) => !goals.some((x) => x.parent_id === g.id))
@@ -115,7 +117,7 @@ export function cycleBefore(period, settings) {
 }
 
 /** Fields whose change can move a cycle's money. */
-const MONEY_FIELDS = ["type", "amount", "date", "counts_from", "category_id", "split", "from_reserve"];
+const MONEY_FIELDS = ["type", "amount", "date", "counts_from", "category_id", "split", "from_reserve", "from_goal"];
 
 /**
  * Each change to a cycle after its payday (handoff v5 §3: "Added / Edited / Deleted"), oldest

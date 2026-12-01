@@ -10,7 +10,7 @@ import { categoryParts } from "./split.mjs";
 /**
  * @typedef {{ id: string, name: string, type: "fixed" | "flexible", monthly_limit: number, due_day?: number | null, is_active?: boolean }} Category
  * @typedef {{ id: string, type: string, amount: number, date: string, category_id?: string | null,
- *   from_reserve?: boolean, source?: string | null, external_id?: string | null,
+ *   from_reserve?: boolean, from_goal?: string | null, source?: string | null, external_id?: string | null,
  *   split?: Array<{ category_id: string, amount: number }> | null }} Tx
  */
 
@@ -51,7 +51,8 @@ export function buildCycleModel({
     flexSpent = 0,
     carryIn = 0;
   for (const t of cycleTransactions) {
-    if (t.type === "expense" && !t.from_reserve) {
+    // Paid from the reserve or a goal: outside safe to spend.
+    if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
       // A split expense counts each part in its own category.
       for (const p of categoryParts(t)) {
         const c = p.category_id ? byId.get(p.category_id) : undefined;
@@ -65,7 +66,8 @@ export function buildCycleModel({
     else if (t.type === "savings_transfer") {
       // Leftover moved to savings at payday counts outside the target, like windfall savings.
       if (t.source === "windfall" || t.source === "rollover") windfallSaved += amt(t);
-      else regularSaved += amt(t);
+      // Savings from earlier cycles moved into a goal: already saved, not this cycle's money.
+      else if (t.source !== "held_savings") regularSaved += amt(t);
     } else if (t.type === "reserve_transfer") reservedThisCycle += amt(t);
   }
 

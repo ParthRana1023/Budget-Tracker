@@ -28,6 +28,8 @@ export interface Tx {
   external_id: string | null;
   source?: string | null;
   from_reserve?: boolean;
+  /** Paid from this goal's money (v5 "Use this money"): outside safe to spend. */
+  from_goal?: string | null;
   payee?: string | null;
   /** How an expense was paid (lib/paymentMethods.mjs); null = not recorded. Tracking only. */
   payment_method?: PaymentMethod | null;

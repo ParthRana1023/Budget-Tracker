@@ -42,7 +42,7 @@ export function projectUntilPayday({
     categoryParts(t)
       .filter((p) => model.byId.get(p.category_id)?.type !== "fixed")
       .reduce((s, p) => s + p.amount, 0);
-  const everyday = (t) => t.type === "expense" && !t.from_reserve && !isRecurringEntry(t);
+  const everyday = (t) => t.type === "expense" && !t.from_reserve && !t.from_goal && !isRecurringEntry(t);
 
   // Pace: everyday spending so far this cycle. Recurring items are left out of the
   // average because they show up as their own drop on their due day.
@@ -84,7 +84,7 @@ export function projectUntilPayday({
     if (t.date > today) continue;
     const day = cycleDayOf(t.date, period);
     let dv = 0;
-    if (t.type === "expense" && !t.from_reserve) dv = -amt(t);
+    if (t.type === "expense" && !t.from_reserve && !t.from_goal) dv = -amt(t);
     else if (t.type === "income" && day > 1)
       dv = amt(t); // pay on day 1 is part of the opening amount
     else if ((t.type === "savings_transfer" && t.source === "windfall") || t.type === "reserve_transfer") dv = -amt(t);

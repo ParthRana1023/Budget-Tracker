@@ -23,9 +23,16 @@ test("every entry, in the cycle it counts in, newest cycle first", () => {
       ["2025-12-01", "f"],
     ],
   );
-  assert.deepEqual(cycles.map((c) => c.when), ["current", "last", "older"]);
+  assert.deepEqual(
+    cycles.map((c) => c.when),
+    ["current", "last", "older"],
+  );
   assert.deepEqual([cycles[0].count, cycles[0].spent, cycles[0].income], [3, 2000, 100000]);
-  assert.equal(cycles.reduce((s, c) => s + c.count, 0), transactions.length, "nothing is left out");
+  assert.equal(
+    cycles.reduce((s, c) => s + c.count, 0),
+    transactions.length,
+    "nothing is left out",
+  );
 });
 
 test("labels carry the year only when it isn't this year", () => {
@@ -36,7 +43,10 @@ test("labels carry the year only when it isn't this year", () => {
 
 test("cycles before last are locked; entries lock by the day they count from", () => {
   const cycles = ledgerCycles({ transactions, schedule, today: "2026-11-25", lockedThrough: "2026-09-30" });
-  assert.deepEqual(cycles.map((c) => c.locked), [false, false, true]);
+  assert.deepEqual(
+    cycles.map((c) => c.locked),
+    [false, false, true],
+  );
   assert.equal(isLocked(transactions[3], "2026-09-30"), false, "early pay for October stays open");
   assert.equal(isLocked(transactions[5], "2026-09-30"), true);
   assert.equal(isLocked(transactions[5], null), false, "nothing locked without a lock date");
@@ -44,7 +54,11 @@ test("cycles before last are locked; entries lock by the day they count from", (
 
 test("a pay-day change splits cycles where it starts", () => {
   const moved = [{ payDay: 1 }, { payDay: 15, from: "2026-10-15" }];
-  const cycles = ledgerCycles({ transactions: [tx("x", "expense", 1, "2026-10-10"), tx("y", "expense", 1, "2026-10-20")], schedule: moved, today: "2026-10-25" });
+  const cycles = ledgerCycles({
+    transactions: [tx("x", "expense", 1, "2026-10-10"), tx("y", "expense", 1, "2026-10-20")],
+    schedule: moved,
+    today: "2026-10-25",
+  });
   assert.equal(cycles.length, 2);
   assert.equal(cycles[0].startStr, "2026-10-15");
 });

@@ -83,8 +83,8 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
       if (t.type === "income") cy.income += amt(t);
       else if (t.type === "savings_transfer") {
         if (t.source === "windfall" || t.source === "rollover") cy.extraSaved += amt(t);
-        else cy.saved += amt(t);
-      } else if (t.type === "expense" && !t.from_reserve) {
+        else if (t.source !== "held_savings") cy.saved += amt(t); // earlier savings moved to a goal
+      } else if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
         for (const p of categoryParts(t)) {
           const c = byId.get(p.category_id);
           if (c?.type === "fixed") cy.fixed += p.amount;
@@ -111,7 +111,7 @@ export function topPayees(current, previous, limit = 5) {
   const group = (cy) => {
     const g = new Map();
     for (const t of cy?.entries ?? []) {
-      if (t.type !== "expense" || t.from_reserve) continue;
+      if (t.type !== "expense" || t.from_reserve || t.from_goal) continue;
       const name = (t.payee || (t.note ?? "").split(/[,·]| - | at | from /i)[0] || "Other").trim().replace(/\s+/g, " ");
       const key = name.toLowerCase();
       const row = g.get(key) ?? { name, amount: 0, count: 0, entries: [] };

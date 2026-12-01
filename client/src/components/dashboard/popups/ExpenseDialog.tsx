@@ -5,7 +5,7 @@ import { useState } from "react";
 // Log expense (design handoff, Popups).
 
 import { createClient } from "@/utils/supabase/client";
-import { Split, X } from "lucide-react";
+import { Split, Target, X } from "lucide-react";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import { splitProblem } from "@/lib/split.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
@@ -51,6 +51,8 @@ export type ExpensePrefill = {
   itemId?: string;
   /** "Add a monthly bill" (Bills & recurring, empty): Repeat every month starts on. */
   repeat?: boolean;
+  /** "Use this money" on a reached goal: paid from it, outside safe to spend (handoff v5 §4). */
+  fromGoal?: { id: string; name: string; held: number };
 };
 const QUICK = [100, 250, 500, 1000, 2000];
 const LAST_METHOD_KEY = "sf-last-method";
@@ -108,6 +110,7 @@ export default function ExpenseDialog({
     payee: "",
     method: (item ? (item.payment_method ?? null) : lastMethod(ctx.transactions)) as PaymentMethod | null,
     fromReserve: !!prefill.fromReserve,
+    goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
     itemId: (item?.id ?? null) as string | null,
@@ -122,6 +125,7 @@ export default function ExpenseDialog({
   const cat = form.categoryId ? model.byId.get(form.categoryId) : undefined;
   // Not for reserve payments or repeating entries: those keep one category.
   const canSplit = !form.fromReserve && !form.itemId && !form.repeat;
+  const goal = form.goal;
   const splitOn = canSplit && !!form.split;
   const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
   const splitLeft = amount - parts.reduce((t, x) => t + x.amount, 0);
@@ -168,7 +172,16 @@ export default function ExpenseDialog({
 
   // Preview of the result.
   let preview: PreviewProps;
-  if (amount > 0) {
+  if (goal) {
+    preview = {
+      label: "Safe to spend stays",
+      value: inr(model.safe),
+      line:
+        amount > 0 && amount < goal.held
+          ? `${inr(goal.held - amount)} stays in ${goal.name}.`
+          : `Paid from ${goal.name}.`,
+    };
+  } else if (amount > 0) {
     const after = ctx.previewSafe([
       {
         type: "expense",
@@ -222,6 +235,8 @@ export default function ExpenseDialog({
       return setError("Pick a day from 1 to 28, or leave it blank.");
     if (form.date < ctx.earliest || form.date > today)
       return setError("Pick a date from last cycle’s first day up to today.");
+    if (goal && amount > goal.held)
+      return setError(`That’s more than the ${inr(goal.held)} in ${goal.name}. Lower the amount or remove the goal.`);
     if (form.fromReserve && amount > model.reserveLeft)
       return setError(`The annual bills reserve only has ${inr(model.reserveLeft)} left.`);
     const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
@@ -235,6 +250,23 @@ export default function ExpenseDialog({
 
     save(
       async () => {
+        if (goal) {
+          // One commit: the expense and the goal giving up the money.
+          return supabase.rpc("use_goal", {
+            p_goal_id: goal.id,
+            p_expense: {
+              amount,
+              date: form.date,
+              category_id: splitOn ? parts[0].category_id : form.categoryId,
+              split: splitOn ? parts : null,
+              note,
+              payee,
+              payment_method: form.method,
+              card_id,
+              ...typed.original,
+            },
+          });
+        }
         if (!viaRecurring) {
           return supabase
             .from("transactions")
@@ -304,6 +336,10 @@ export default function ExpenseDialog({
           } catch {}
         onClose();
         const madeRule = form.repeat && !form.itemId;
+        if (goal)
+          return ctx.saved(`Paid ${inr(amount)} from ${goal.name} · safe to spend unchanged`, () =>
+            supabase.from("transactions").delete().eq("id", txId),
+          );
         await ctx.saved(
           `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${form.fromReserve ? " · paid from reserve" : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
           async () => {
@@ -384,8 +420,28 @@ export default function ExpenseDialog({
       }
       sheetHeader={onSwitch && <AddTabs current="expense" onSwitch={() => onSwitch(form.amount)} />}
     >
+      {goal && (
+        <div className="flex items-start gap-3 rounded-[14px] border border-lime bg-lime-soft px-3.5 py-3">
+          <Target size={18} aria-hidden className="mt-0.5 flex-none text-lime-text" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="tabular text-sm font-semibold">
+              Paid from {goal.name} · {inr(goal.held)} in it
+            </span>
+            <span className="text-[13px] text-ink-2">Comes out of the goal, not your safe to spend.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => set({ goal: null })}
+            className="flex-none cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-ink-2 underline underline-offset-2"
+          >
+            Don’t use goal
+          </button>
+        </div>
+      )}
       {/* With the keyboard up, the amount, categories and Save matter; suggestions wait. */}
-      {!keyboardOpen && <Suggestions items={suggestions} selected={form.itemId} onPick={pick} onStop={stop} icon />}
+      {!keyboardOpen && !goal && (
+        <Suggestions items={suggestions} selected={form.itemId} onPick={pick} onStop={stop} icon />
+      )}
       <AmountField
         id="ex-amt"
         value={form.amount}
@@ -627,7 +683,7 @@ export default function ExpenseDialog({
         </Labeled>
       </div>
 
-      {model.reserveLeft > 0 && (
+      {model.reserveLeft > 0 && !goal && (
         <SwitchRow
           title="Pay from annual bills reserve"
           sub={`${inr(model.reserveLeft)} available · doesn’t touch safe to spend`}
@@ -635,7 +691,7 @@ export default function ExpenseDialog({
           onToggle={() => set({ fromReserve: !form.fromReserve })}
         />
       )}
-      {!form.itemId && (
+      {!form.itemId && !goal && (
         <SwitchRow
           title="Repeat every month"
           sub="Rent, subscriptions, EMIs"

@@ -44,14 +44,23 @@ export function analyzeGoal({
   referenceDate = new Date(),
 }) {
   const today = toLocalDateString(referenceDate);
-  const current = Number(startingAmount) + contributions.reduce((s, c) => s + Number(c.amount), 0);
+  // Negative rows are money used from the goal ("Use this money"): it holds less, but stays
+  // reached once what was put in met the target.
+  const raised = Number(startingAmount) + contributions.reduce((s, c) => s + Math.max(0, Number(c.amount)), 0);
+  const usedRows = contributions.filter((c) => Number(c.amount) < 0);
+  const used = usedRows.reduce((s, c) => s - Number(c.amount), 0);
+  const usedOn = usedRows.reduce(
+    (/** @type {string | null} */ d, c) => (c.date && (!d || c.date > d) ? c.date : d),
+    null,
+  );
+  const current = raised - used;
   const remaining = Math.max(0, targetAmount - current);
   const percent = targetAmount > 0 ? Math.min(100, (current / targetAmount) * 100) : 0;
   const needed = calculateNeededPerMonth(targetAmount, current, targetDate, referenceDate);
 
   // Current pace: contributions over the last 90 days (or since the first contribution
   // if more recent, but at least a month), scaled to a month.
-  const dated = contributions.filter((c) => c.date && c.date <= today);
+  const dated = contributions.filter((c) => c.date && c.date <= today && Number(c.amount) > 0);
   const firstDate = dated.reduce((/** @type {string | null} */ min, c) => (!min || c.date < min ? c.date : min), null);
   let monthlyPace = 0;
   if (firstDate) {
@@ -67,7 +76,7 @@ export function analyzeGoal({
 
   /** @type {"completed" | "on_track" | "behind"} */
   let status;
-  if (needed.isCompleted) status = "completed";
+  if (needed.isCompleted || (used > 0 && targetAmount > 0 && raised >= targetAmount)) status = "completed";
   else if (needed.isPastDeadline) status = "behind";
   else status = monthlyPace >= needed.neededPerMonth ? "on_track" : "behind";
 
@@ -84,6 +93,9 @@ export function analyzeGoal({
     monthlyPace,
     estimatedCompletion: simulateGoalCompletion(remaining, monthlyPace, referenceDate),
     status,
+    /** Money used from the goal, and the latest day it was used. */
+    used,
+    usedOn,
   };
 }
 

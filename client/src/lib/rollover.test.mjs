@@ -233,3 +233,17 @@ test("each change after payday is listed, and the deltas add up to the total", a
   const noteOnly = DEMO.transactions.map((t) => (t === spent ? { ...t, note: "renamed" } : t));
   assert.deepEqual(lastCycleChanges({ ...DEMO, transactions: noteOnly, atPayday: DEMO.transactions }), []);
 });
+
+test("a reached goal whose money was used doesn't take leftover again", () => {
+  const goals = [{ id: "g", target_amount: 100, saved_before: 0, parent_id: null }];
+  assert.deepEqual(
+    [
+      ...liveGoals(goals, [
+        { goal_id: "g", amount: 100 },
+        { goal_id: "g", amount: -100 },
+      ]),
+    ],
+    [],
+  );
+  assert.deepEqual([...liveGoals(goals, [{ goal_id: "g", amount: 40 }])], ["g"]);
+});

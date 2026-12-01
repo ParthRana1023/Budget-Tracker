@@ -5,10 +5,10 @@
 
 import DatePicker from "../ui/DatePicker";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Split, Trash2 } from "lucide-react";
+import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Split, Trash2, Wallet } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cleanTyped, currencySymbol, formatExact, inr, showTyped, toMajor, toMinor } from "@/lib/money.mjs";
-import { monthLabel } from "@/lib/cycle.mjs";
+import { monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { analyzeGoal, goalInputs, goalTrack } from "@/lib/goalAnalytics.mjs";
 import { deleteGoal, restoreRows } from "@/lib/goalSplit.mjs";
 import Dialog from "../ui/Dialog";
@@ -150,6 +150,7 @@ export default function Goals({
   today,
   cycleStart,
   onChanged,
+  onUse,
 }: {
   goals: Goal[];
   contributions: Contribution[];
@@ -157,6 +158,8 @@ export default function Goals({
   today: string;
   cycleStart: string;
   onChanged: () => Promise<void>;
+  /** "Use this money" on a reached goal: Log expense paid from it (handoff v5 §4). */
+  onUse?: (goal: { id: string; name: string; held: number }) => void;
 }) {
   const toast = useToast();
   const [mode, setMode] = useState<Mode>(null);
@@ -169,6 +172,8 @@ export default function Goals({
     by: "",
     saved: "",
     delName: "",
+    /** Add money: this cycle's savings, or savings already held from earlier cycles. */
+    from: "cycle" as "cycle" | "held",
   });
   /** Sub-goal lists the user folded away (open by default). */
   const [folded, setFolded] = useState<Record<string, boolean>>({});
@@ -210,6 +215,7 @@ export default function Goals({
       by: (g ?? par)?.target_date?.slice(0, 7) ?? "",
       saved: "",
       delName: "",
+      from: "cycle",
     });
     fx.load(
       fxFrom?.original_currency
@@ -276,9 +282,12 @@ export default function Goals({
             p_goal_id: mode.goal.id,
             p_amount: amount,
             p_date: form.date,
-            p_note: mode.goal.name,
+            p_note: form.from === "held" ? `${mode.goal.name} · from earlier savings` : mode.goal.name,
+            p_from: form.from,
           }),
-        `Moved ${inr(amount)} to ${mode.goal.name}`,
+        form.from === "held"
+          ? `Moved ${inr(amount)} of earlier savings to ${mode.goal.name} · safe to spend unchanged`
+          : `Moved ${inr(amount)} to ${mode.goal.name}`,
       );
     }
     if (mode.kind === "delete") {
@@ -427,7 +436,9 @@ export default function Goals({
     const pct = a.targetAmount > 0 ? Math.min(1, a.current / a.targetAmount) : 0;
     const reached = a.status === "completed";
     const foot = reached
-      ? "Goal reached"
+      ? a.used > 0
+        ? `Goal reached · ${inr(a.used)} used${a.usedOn ? ` on ${shortDate(a.usedOn)}` : ""}`
+        : "Goal reached"
       : isParent
         ? `Total of ${subs.length} sub-goal${subs.length === 1 ? "" : "s"}${g.target_date ? ` · by ${monthLabel(g.target_date)}` : ""}`
         : !g.target_date
@@ -464,7 +475,9 @@ export default function Goals({
             <Pencil size={12} className="flex-none text-muted" />
           </button>
           <span className="tabular text-[13px] text-muted">
-            {inr(a.current)} of {inr(a.targetAmount)}
+            {a.used > 0
+              ? `${inr(a.current)} left of ${inr(a.targetAmount)}`
+              : `${inr(a.current)} of ${inr(a.targetAmount)}`}
             {g.original_currency &&
               !isParent &&
               ` · ${formatExact(Number(g.original_amount), g.original_currency)} target, rate changes each cycle`}
@@ -526,6 +539,17 @@ export default function Goals({
               className={ADD_BUTTON}
             >
               Add
+            </button>
+          )}
+          {reached && !isParent && a.current > 0 && onUse && (
+            <button
+              type="button"
+              onClick={() => onUse({ id: g.id, name: g.name, held: a.current })}
+              aria-label={`Use the ${inr(a.current)} in ${g.name}`}
+              className="relative flex h-[34px] cursor-pointer items-center gap-1.5 self-center rounded-full border-0 bg-lime px-3.5 text-[13px] font-bold text-lime-ink after:absolute after:-inset-y-[5px] after:inset-x-0 after:content-['']"
+            >
+              <Wallet size={14} aria-hidden />
+              Use this money
             </button>
           )}
           <GoalMenu label={`${g.name} options`} items={menuFor(g, false)} />
@@ -720,6 +744,39 @@ export default function Goals({
                       </button>
                     ))}
                 </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <span id="g-from-l" className="eyebrow">
+                  Where from
+                </span>
+                <div role="radiogroup" aria-labelledby="g-from-l" className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["cycle", "This cycle’s savings"],
+                      ["held", "Savings I already have"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.from === k}
+                      onClick={() => set({ from: k })}
+                      className="h-10 cursor-pointer rounded-full border px-4 text-[13px] font-semibold transition-colors"
+                      style={{
+                        borderColor: form.from === k ? "var(--lime)" : "var(--line-2)",
+                        background: form.from === k ? "var(--lime-soft)" : "transparent",
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[13px] text-pretty text-muted">
+                  {form.from === "held"
+                    ? "Money you saved in earlier cycles. Safe to spend and this cycle’s savings stay as they are."
+                    : "Counts toward this cycle’s save-first amount. Anything above it comes off safe to spend."}
+                </span>
               </div>
               <div className="max-w-[320px]">
                 <DatePicker

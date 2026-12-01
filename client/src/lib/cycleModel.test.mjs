@@ -172,3 +172,22 @@ test("labels: rupees, dates and the cycle line", async () => {
   assert.equal(cycleLabel(DEMO.period), "Cycle 1–30 Nov · Day 16 of 30");
   assert.equal(cycleLabel(getPeriodRange(new Date(2026, 10, 28, 12), 25)), "Cycle 25 Nov–24 Dec · Day 4 of 30");
 });
+
+test("an expense paid from a goal stays out of safe to spend and category spending", () => {
+  const extra = [
+    { id: "g1", type: "expense", category_id: "health", amount: 9000 * R, date: "2026-11-16", from_goal: "goal-1" },
+  ];
+  const m = buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, ...extra] });
+  assert.equal(m.safe, 16800 * R, "safe to spend unchanged");
+  assert.equal(m.spentByCat.get("health") ?? 0, buildCycleModel(DEMO).spentByCat.get("health") ?? 0);
+});
+
+test("earlier savings moved into a goal leave this cycle's figures alone", () => {
+  const extra = [
+    { id: "h1", type: "savings_transfer", amount: 100000 * R, date: "2026-11-16", source: "held_savings" },
+  ];
+  const m = buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, ...extra] });
+  const base = buildCycleModel(DEMO);
+  assert.equal(m.safe, base.safe, "safe to spend unchanged");
+  assert.equal(m.regularSaved, base.regularSaved, "not this cycle's saving");
+});
