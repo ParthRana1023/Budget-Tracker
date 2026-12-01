@@ -4,9 +4,13 @@ import { openLogExpense, setUpAccount, show } from "./helpers";
 // Handoff v4 §1: credit card tracker. Card spend already counts in safe to spend; marking a bill
 // paid is a transfer that only lowers what's owed (lib/cards.mjs has the maths and its tests).
 
+// The statement closes on a day that isn't today, so today's spend always goes on the next bill.
+const STMT_DAY = new Date().getDate() === 1 ? 2 : 1;
+
 async function addCard(page: Page, name: string, opening = "") {
   await page.getByRole("button", { name: "Add card" }).click();
   await page.getByLabel("Card name").fill(name);
+  await page.getByLabel(/^Statement closes/).selectOption(String(STMT_DAY));
   if (opening) await page.getByLabel(/^Opening balance/).fill(opening);
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
@@ -22,12 +26,16 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(page.getByText("No cards yet")).toBeVisible();
   await addCard(page, "HDFC Regalia", "1000");
   await expect(
-    page.getByRole("button", { name: /HDFC Regalia.*Statement on the 1st · due on the 18th · reminders on/ }),
+    page.getByRole("button", {
+      name: new RegExp(
+        `HDFC Regalia.*Statement on the ${STMT_DAY === 1 ? "1st" : "2nd"} · due on the 18th · reminders on`,
+      ),
+    }),
   ).toBeVisible();
   await addCard(page, "hdfc regalia");
   await expect(page.getByText("You already have a card with this name.")).toHaveRole("alert");
 
-  // One card: Log expense has no "Which card"; the spend lands on the card.
+  // One card: "Which card" shows it, already picked; the spend lands on the card.
   await page.goto("/dashboard");
   await openLogExpense(page);
   const dialog = page.getByRole("dialog");
@@ -35,7 +43,12 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await dialog.getByRole("button", { name: /^Groceries/ }).click();
   await dialog.getByLabel("Note").fill("DMart");
   await dialog.getByRole("radio", { name: "Credit card" }).click();
-  await expect(dialog.getByText("Which card")).toHaveCount(0);
+  const which = dialog.getByRole("radiogroup", { name: "Which card" });
+  await expect(which.getByRole("radio", { name: /^HDFC Regalia, ₹1,000 spent so far/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(dialog.getByText("Your only card, so it’s picked for you.")).toBeVisible();
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -85,6 +98,8 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await openLogExpense(page);
   await page.getByRole("dialog").getByRole("radio", { name: "Credit card" }).click();
   await expect(page.getByRole("radiogroup", { name: "Which card" }).getByRole("radio")).toHaveCount(2);
+  // The chip shows spend since the last bill payment.
+  await expect(page.getByRole("radio", { name: /^HDFC Regalia, ₹0 since paid/ })).toBeVisible();
   await page.goto("/dashboard?view=reports");
 
   // Reports › Spending habits: the Credit cards panel.
@@ -93,4 +108,78 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(panel.getByRole("heading", { name: "Credit cards" })).toBeVisible();
   await expect(panel).toContainText("2 cards");
   await expect(panel).toContainText("Card payments aren’t counted as spending.");
+});
+
+test("credit cards: with no card, Log expense adds one on top and keeps what was typed", async ({ page }) => {
+  await setUpAccount(page);
+  await openLogExpense(page);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Amount").fill("750");
+  await dialog.getByRole("button", { name: /^Groceries/ }).click();
+  await dialog.getByLabel("Note").fill("Big Basket");
+  await dialog.getByRole("radio", { name: "Credit card" }).click();
+  await expect(dialog.getByText("Add the card you paid with", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: /^Log ₹/ }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "Add the card you paid with first." })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Add a new card" }).click();
+  const add = page.getByRole("dialog", { name: "Add a card" });
+  await expect(add.getByText("Credit card · for this expense")).toBeVisible();
+  await add.getByRole("button", { name: "Add card" }).click();
+  await expect(add.getByText("Give the card a name, like HDFC Millennia.")).toBeVisible();
+  // Escape closes only the card dialog.
+  await page.keyboard.press("Escape");
+  await expect(add).toHaveCount(0);
+  await expect(page.getByLabel("Amount")).toHaveValue(/750/);
+
+  await page.getByRole("button", { name: "Add a new card" }).click();
+  await add.getByLabel("Card name").fill("Amex Gold");
+  await add.getByLabel("Statement closes").selectOption("10");
+  await add.getByLabel("Bill due").selectOption("28");
+  await add.getByRole("button", { name: "Add card" }).click();
+  await expect(add).toHaveCount(0);
+  const form = page.getByRole("dialog");
+  await expect(form.getByRole("radio", { name: /^Amex Gold/ })).toHaveAttribute("aria-checked", "true");
+  await expect(form.getByLabel("Note")).toHaveValue("Big Basket");
+  await form.getByRole("button", { name: /^Log ₹/ }).click();
+  await expect(form).toHaveCount(0);
+});
+
+test("credit cards: CSV import asks which card each credit-card row goes on, and can add cards", async ({ page }) => {
+  test.setTimeout(90_000);
+  await setUpAccount(page);
+  await page.goto("/settings?s=data");
+  await page.getByRole("button", { name: "Import CSV" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import entries" });
+  await dialog.getByRole("button", { name: "Try it with a sample file" }).click();
+  await expect(dialog).toContainText("7 entries ready");
+  await expect(dialog).toContainText("5 on credit cards");
+  await expect(dialog).toContainText("1 row skipped (row 9)");
+  await dialog.getByRole("button", { name: "Next: cards" }).click();
+
+  // No cards yet: every group must get one.
+  const groups = dialog.getByRole("group");
+  await expect(groups).toHaveCount(3);
+  await dialog.getByRole("button", { name: "Import 7" }).click();
+  await expect(dialog).toContainText("Every credit card entry needs a card.");
+
+  for (const [name, i] of [
+    ["HDFC Regalia", 0],
+    ["Axis Ace", 1],
+    ["Amex", 2],
+  ] as const) {
+    const g = groups.nth(i);
+    await g.getByRole("radio", { name: "New card" }).click();
+    if (i === 2) await g.getByLabel("Card name").fill(name);
+    else await expect(g.getByLabel("Card name")).toHaveValue(name);
+    await g.getByLabel("Statement closes").selectOption("10");
+    await g.getByLabel("Bill due").selectOption("28");
+  }
+  await dialog.getByRole("button", { name: "Add 3 cards and import" }).click();
+  await expect(dialog).toContainText("Imported 7 entries");
+  await expect(dialog).toContainText("Added 3 new cards to Credit cards.");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.goto("/settings?s=card");
+  await expect(page.getByRole("button", { name: /^Axis Ace/ })).toBeVisible();
 });

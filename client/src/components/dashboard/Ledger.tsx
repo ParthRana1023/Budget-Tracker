@@ -1,18 +1,21 @@
 "use client";
 
-// Ledger (design handoff): every entry ever logged, in pay-day cycles (newest first, this and last
-// cycle open, older ones closed; v5 0d), each cycle's entries grouped by day; collapsible, state
-// remembered. Entries before last cycle are read-only (guard_locked_entries).
+// Ledger (design handoff): every entry ever logged, in pay-day cycles (handoff v5 §4b: newest first,
+// this cycle open and the others closed, each cycle's choice kept in sf-cyc-open), each cycle's
+// entries grouped by day; the whole card collapsible, state remembered. Entries before last cycle
+// are read-only (guard_locked_entries); changes to last cycle after its payday are tagged (§3).
 // Payment-method filter (design handoff v3, Payment): multi-select chips with counts across all
 // entries, kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 
 import { monthName } from "./popups/ReviewDialog";
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight,
   Banknote,
   Check,
   ChevronDown,
+  History,
+  Lock,
   CircleEllipsis,
   CreditCard,
   ListFilter,
@@ -42,6 +45,7 @@ import { CARD_H2, LINK_BUTTON, PILL_LIME, PILL_LINE, type Category, type CreditC
 import { setPref } from "@/lib/consent.mjs";
 
 const OPEN_KEY = "sf-ledger-open";
+const CYC_KEY = "sf-cyc-open";
 const METHOD_ICON = {
   upi: Smartphone,
   debit_card: CreditCard,
@@ -67,7 +71,10 @@ export default function Ledger({
   act,
   schedule,
   lockedThrough = null,
+  changeTags,
 }: {
+  /** Entries changed in last cycle after its payday (rollover.mjs lastCycleChanges). */
+  changeTags?: Map<string, "Added" | "Edited">;
   /** Pay-day schedule, to split the history into cycles. */
   schedule: PayDayEntry[];
   /** Entries counting on or before this day can't be changed (locked_through). */
@@ -141,17 +148,35 @@ export default function Ledger({
   );
   const thisCycle = cycles.find((c) => c.when === "current");
   const thisCount = thisCycle?.count ?? 0;
-  // This and last cycle start open; older ones closed. Searching or filtering opens them all.
-  const [toggled, setToggled] = useState<Set<string>>(new Set());
-  const cycleOpen = (c: (typeof cycles)[number]) =>
-    !!query || filtering || (c.when === "older" ? toggled.has(c.key) : !toggled.has(c.key));
-  const flip = (key: string) =>
-    setToggled((s) => {
-      const n = new Set(s);
-      if (n.has(key)) n.delete(key);
-      else n.add(key);
-      return n;
-    });
+  // This cycle starts open, the others closed; each cycle's choice is remembered. Searching or
+  // filtering opens every cycle with a match, and the headers can't be closed meanwhile.
+  const searching = !!query || filtering;
+  const [cycOpen, setCycOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      setCycOpen(JSON.parse(localStorage.getItem(CYC_KEY) ?? "{}"));
+    } catch {}
+  }, []);
+  const cycleOpen = (c: (typeof cycles)[number]) => searching || (cycOpen[c.key] ?? c.when === "current");
+  const flip = (c: (typeof cycles)[number]) => {
+    if (searching) return;
+    const next = { ...cycOpen, [c.key]: !cycleOpen(c) };
+    setCycOpen(next);
+    try {
+      setPref(CYC_KEY, JSON.stringify(next));
+    } catch {}
+  };
+  // Headers stick just under the page header, at its measured height.
+  const [stickTop, setStickTop] = useState(68);
+  useEffect(() => {
+    const h = document.querySelector("header");
+    const set = () => setStickTop(h ? Math.round(h.getBoundingClientRect().height) : 0);
+    set();
+    window.addEventListener("resize", set);
+    return () => window.removeEventListener("resize", set);
+  }, []);
+  // A tapped read-only row shows why it can't be changed.
+  const [roOpen, setRoOpen] = useState<string | null>(null);
   const shownIds = new Set(shown.map((t) => t.id));
   const locked = (t: Tx) => isLocked(t, lockedThrough);
   const onSearchKey = (e: KeyboardEvent) => {
@@ -405,33 +430,65 @@ export default function Ledger({
               const isOpen = cycleOpen(c);
               const days = [...new Set(cShown.map((t) => t.date))].sort().reverse();
               const tag = c.when === "current" ? "This cycle" : c.when === "last" ? "Last cycle" : null;
-              const spentHere = cShown.filter((t) => t.type === "expense").reduce((a, t) => a + Number(t.amount), 0);
+              const countL = searching
+                ? `${cShown.length} ${cShown.length === 1 ? "match" : "matches"}`
+                : `${c.count} ${c.count === 1 ? "entry" : "entries"}`;
+              const meta = `${countL} · ${inr(c.spent)} spent${c.income ? ` · ${inr(c.income)} in` : ""}`;
+              const headId = `cyc-${c.key}`;
               return (
-                <section key={c.key} aria-label={`Cycle ${c.label}`} className="flex flex-col">
-                  <button
-                    type="button"
-                    onClick={() => flip(c.key)}
-                    aria-expanded={isOpen}
-                    className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 border-0 border-b border-line bg-transparent pt-4 pb-2 text-left [font:inherit] text-ink hover:text-lime-text"
-                  >
-                    <span className="font-semibold">{c.label}</span>
-                    {tag && (
-                      <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
-                        {tag}
+                <section key={c.key} aria-labelledby={headId} className="flex flex-col">
+                  <h3 className="sticky z-[3] m-0 bg-tile" style={{ top: stickTop }}>
+                    <button
+                      id={headId}
+                      type="button"
+                      onClick={() => flip(c)}
+                      aria-expanded={isOpen}
+                      aria-label={`${c.label}${c.when === "current" ? ", this cycle" : c.when === "last" ? ", last cycle" : ", read-only"}. ${countL}, ${inr(c.spent)} spent. ${isOpen ? "Collapse" : "Expand"}`}
+                      className="-mx-2.5 flex min-h-14 w-[calc(100%+20px)] cursor-pointer items-center gap-x-3 gap-y-2.5 rounded-t-[10px] border-0 border-b border-line-2 bg-transparent px-2.5 py-2 text-left [font:inherit] text-ink transition-colors duration-150 hover:bg-tile-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime active:bg-line"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                          <span className="font-serif text-[22px] leading-[1.1] font-normal">{c.label}</span>
+                          {tag && (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[11px] font-bold tracking-[.06em] uppercase"
+                              style={
+                                c.when === "current"
+                                  ? { background: "var(--lime)", color: "var(--lime-ink)" }
+                                  : { background: "var(--warn-soft)", color: "var(--warn)" }
+                              }
+                            >
+                              {tag}
+                            </span>
+                          )}
+                          {c.locked && <Lock size={14} aria-hidden className="flex-none text-muted" />}
+                        </span>
+                        <span className="tabular text-[13px] font-medium text-muted">{meta}</span>
                       </span>
-                    )}
-                    {c.locked && <span className="text-[12px] text-muted">Read-only</span>}
-                    <span className="tabular ml-auto text-[13px] text-muted">
-                      {cShown.length} {cShown.length === 1 ? "entry" : "entries"}
-                      {spentHere ? ` · ${inr(spentHere)} spent` : ""}
-                    </span>
-                    <ChevronDown
-                      size={14}
-                      aria-hidden
-                      className="flex-none text-ink-2 transition-transform duration-200"
-                      style={{ transform: `rotate(${isOpen ? 180 : 0}deg)` }}
-                    />
-                  </button>
+                      <span
+                        aria-hidden
+                        className="flex h-9 w-9 flex-none items-center justify-center rounded-full border border-line"
+                      >
+                        <ChevronDown
+                          size={16}
+                          className="text-ink-2 transition-transform duration-200"
+                          style={{ transform: `rotate(${isOpen ? 180 : 0}deg)` }}
+                        />
+                      </span>
+                    </button>
+                  </h3>
+                  {isOpen && (c.locked || c.when === "last") && (
+                    <div className="flex items-center gap-2 pt-2.5 pb-1 text-[13px] text-ink-2">
+                      {c.locked ? (
+                        <Lock size={13} aria-hidden className="flex-none" />
+                      ) : (
+                        <History size={13} aria-hidden className="flex-none" />
+                      )}
+                      {c.locked
+                        ? "Entries before last cycle can’t be changed."
+                        : "Changes here come off this cycle’s safe to spend."}
+                    </div>
+                  )}
                   {isOpen &&
                     days.map((date) => (
                       <div key={date} className="flex flex-wrap gap-x-4 border-b border-line py-1.5">
@@ -446,89 +503,125 @@ export default function Ledger({
                               const note = ("title" in r && r.title) || t.note || r.cat;
                               const on = selecting && sel.includes(t.id);
                               return (
-                                <button
-                                  key={t.id}
-                                  type="button"
-                                  {...(locked(t)
-                                    ? {
-                                        "aria-label": `${note}, ${r.amt} (before last cycle, can’t be changed)`,
-                                        onClick: () => {},
-                                      }
-                                    : selecting
+                                <Fragment key={t.id}>
+                                  <button
+                                    key={t.id}
+                                    type="button"
+                                    {...(locked(t)
                                       ? {
-                                          role: "checkbox",
-                                          "aria-checked": on,
-                                          "aria-label": `${note}, ${r.amt}`,
-                                          onClick: () => setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                          "aria-label": `${note}, ${r.amt}. Read-only, from a closed cycle. Show why`,
+                                          "aria-expanded": roOpen === t.id,
+                                          onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
                                         }
-                                      : t.type === "carry_over"
-                                        ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
-                                        : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
-                                  className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
-                                  style={on ? { background: "var(--lime-soft)" } : undefined}
-                                >
-                                  {selecting && !locked(t) && (
-                                    <span
-                                      aria-hidden
-                                      className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
-                                      style={{
-                                        borderColor: on ? "var(--lime)" : "var(--line-2)",
-                                        background: on ? "var(--lime)" : "transparent",
-                                        color: "var(--lime-ink)",
-                                      }}
-                                    >
-                                      {on && <Check size={13} />}
-                                    </span>
-                                  )}
-                                  <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
-                                    {t.type === "card_payment" && (
-                                      <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
-                                    )}
-                                    {note}
-                                  </span>
-                                  <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
-                                    {r.cat}
-                                  </span>
-                                  {!!t.split?.length && (
-                                    <span
-                                      title={t.split
-                                        .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
-                                        .join(" · ")}
-                                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
-                                    >
-                                      <Split size={11} aria-hidden />
-                                      Split · {t.split.length}
-                                    </span>
-                                  )}
-                                  {t.payment_method && (
-                                    <MethodChip
-                                      method={t.payment_method}
-                                      card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
-                                    />
-                                  )}
-                                  {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
-                                  <span className="ml-auto flex min-w-20 flex-col items-end">
-                                    <span
-                                      className="tabular font-semibold whitespace-nowrap"
-                                      style={{ color: r.color }}
-                                    >
-                                      {r.amt}
-                                    </span>
-                                    {t.original_currency && (
+                                      : selecting
+                                        ? {
+                                            role: "checkbox",
+                                            "aria-checked": on,
+                                            "aria-label": `${note}, ${r.amt}`,
+                                            onClick: () =>
+                                              setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                          }
+                                        : t.type === "carry_over"
+                                          ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
+                                          : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
+                                    className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
+                                    style={on ? { background: "var(--lime-soft)" } : undefined}
+                                  >
+                                    {selecting && !locked(t) && (
                                       <span
-                                        title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
-                                        className="tabular text-xs whitespace-nowrap text-muted"
+                                        aria-hidden
+                                        className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
+                                        style={{
+                                          borderColor: on ? "var(--lime)" : "var(--line-2)",
+                                          background: on ? "var(--lime)" : "transparent",
+                                          color: "var(--lime-ink)",
+                                        }}
                                       >
-                                        {formatExact(Number(t.original_amount), t.original_currency)}
+                                        {on && <Check size={13} />}
                                       </span>
                                     )}
-                                    {!t.original_currency && t.recorded_currency && (
-                                      <span className="tabular text-xs whitespace-nowrap text-muted">
-                                        {formatExact(Number(t.recorded_amount), t.recorded_currency)}
+                                    <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
+                                      {t.type === "card_payment" && (
+                                        <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
+                                      )}
+                                      {note}
+                                    </span>
+                                    <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
+                                      {r.cat}
+                                    </span>
+                                    {!!t.split?.length && (
+                                      <span
+                                        title={t.split
+                                          .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
+                                          .join(" · ")}
+                                        className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                      >
+                                        <Split size={11} aria-hidden />
+                                        Split · {t.split.length}
                                       </span>
                                     )}
-                                  </span>
-                                </button>
+                                    {changeTags?.get(t.id) && (
+                                      <span
+                                        title="Changed after last cycle’s payday split. The difference came off this cycle’s safe to spend."
+                                        className="inline-flex items-center gap-1 rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                      >
+                                        <History size={11} aria-hidden className="flex-none" />
+                                        {changeTags.get(t.id) === "Added"
+                                          ? "Added after payday"
+                                          : "Edited after payday"}
+                                      </span>
+                                    )}
+                                    {locked(t) && (
+                                      <span
+                                        title="From a closed cycle. Read-only."
+                                        className="inline-flex items-center gap-1 rounded-full bg-tile-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                      >
+                                        <Lock size={11} aria-hidden className="flex-none" />
+                                        Closed cycle
+                                      </span>
+                                    )}
+                                    {t.payment_method && (
+                                      <MethodChip
+                                        method={t.payment_method}
+                                        card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
+                                      />
+                                    )}
+                                    {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
+                                    <span className="ml-auto flex min-w-20 flex-col items-end">
+                                      <span
+                                        className="tabular font-semibold whitespace-nowrap"
+                                        style={{ color: r.color }}
+                                      >
+                                        {r.amt}
+                                      </span>
+                                      {t.original_currency && (
+                                        <span
+                                          title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
+                                          className="tabular text-xs whitespace-nowrap text-muted"
+                                        >
+                                          {formatExact(Number(t.original_amount), t.original_currency)}
+                                        </span>
+                                      )}
+                                      {!t.original_currency && t.recorded_currency && (
+                                        <span className="tabular text-xs whitespace-nowrap text-muted">
+                                          {formatExact(Number(t.recorded_amount), t.recorded_currency)}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </button>
+                                  {roOpen === t.id && (
+                                    <div
+                                      role="status"
+                                      className="mx-0 mt-0.5 mb-2 flex items-start gap-2.5 rounded-xl bg-tile-2 px-3 py-2.5 text-[13px] text-pretty text-ink-2"
+                                    >
+                                      <Lock size={14} aria-hidden className="mt-[3px] flex-none" />
+                                      <span className="flex-1">
+                                        This entry is from a cycle that’s closed, so it can’t be edited, selected or
+                                        deleted. You can change entries from this cycle and last cycle.
+                                      </span>
+                                    </div>
+                                  )}
+                                </Fragment>
                               );
                             })}
                         </div>

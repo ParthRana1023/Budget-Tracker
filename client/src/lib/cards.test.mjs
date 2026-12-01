@@ -156,3 +156,27 @@ test("a card payment never touches safe to spend, category totals, the until-pay
   assert.deepEqual(hist(withPay.transactions), hist(demo.transactions));
   assert.deepEqual(spendByMethod(withPay.transactions), spendByMethod(demo.transactions));
 });
+
+test("spentSincePaid: spend after the latest bill payment, or everything with the opening balance", async () => {
+  const { spentSincePaid } = await import("./cards.mjs");
+  const card = { id: "c1", name: "HDFC", statement_day: 20, due_day: 5, opening_balance: 1000 };
+  const e = (id, type, amount, date, extra = {}) => ({
+    id,
+    type,
+    amount,
+    date,
+    card_id: "c1",
+    payment_method: type === "expense" ? "credit_card" : null,
+    ...extra,
+  });
+  const before = [e("a", "expense", 500, "2026-11-01"), e("b", "expense", 300, "2026-11-10")];
+  assert.deepEqual(spentSincePaid(card, before), { amount: 1800, paidOn: null }, "no payment: opening + all spend");
+  const after = [
+    ...before,
+    e("p", "card_payment", 1800, "2026-11-12"),
+    e("c", "expense", 4200, "2026-11-20"),
+    e("d", "expense", 99, "2026-11-21", { card_id: "c2" }),
+  ];
+  assert.deepEqual(spentSincePaid(card, after), { amount: 4200, paidOn: "2026-11-12" });
+  assert.equal(spentSincePaid(card, after, { exceptId: "c" }).amount, 0, "the edited entry is left out");
+});

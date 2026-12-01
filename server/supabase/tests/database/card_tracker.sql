@@ -1,7 +1,7 @@
 -- Credit cards (migration 20261127000000_card_tracker, rewritten for handoff v4).
 begin;
 
-select plan(25);
+select plan(28);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -83,13 +83,21 @@ select throws_ok($$insert into public.recurring_items (user_id, name, amount, ty
 select is(public.import_transactions(jsonb_build_array(
   jsonb_build_object('date', '2026-11-13', 'type', 'expense', 'amount', 40000, 'note', 'Imported fuel',
                      'payment_method', 'credit_card', 'card_id', (select id from ids where k = 'axis')))),
-  '{"added": 1, "duplicates": 0}'::jsonb, 'import takes a card for card spend');
+  '{"added": 1, "duplicates": 0, "cards": 0}'::jsonb, 'import takes a card for card spend');
 select is((select card_id from public.transactions where note = 'Imported fuel'), (select id from ids where k = 'axis'),
   'the imported entry is on that card');
 select throws_ok($$select public.import_transactions('[{"date": "2026-11-14", "type": "expense", "amount": 100, "payment_method": "credit_card"}]')$$,
   'P0001', 'Choose which card this was on', 'import of card spend without a card stops, with two cards');
 select throws_ok($$select public.import_transactions('[{"date": "2026-11-14", "type": "expense", "amount": 100, "payment_method": "credit_card", "card_id": "nope"}]')$$,
   'P0001', 'Unknown card', 'a malformed card id is refused');
+select is(public.import_transactions(
+  '[{"date": "2026-11-15", "type": "expense", "amount": 700, "note": "On a new card", "payment_method": "credit_card", "card_new": "n1"}]',
+  '[{"key": "n1", "name": "Amex Gold", "statement_day": 10, "due_day": 28}]'),
+  '{"added": 1, "duplicates": 0, "cards": 1}'::jsonb, 'import can add a card and put entries on it');
+select is((select c.name from public.transactions t join public.credit_cards c on c.id = t.card_id where t.note = 'On a new card'),
+  'Amex Gold', 'the entry is on the new card');
+select throws_ok($$select public.import_transactions('[{"date": "2026-11-15", "type": "expense", "amount": 1, "payment_method": "credit_card", "card_new": "nope"}]')$$,
+  'P0001', 'Unknown card', 'a new-card key that wasn''t sent is refused');
 
 -- A recurring bill on Axis: its posted entry takes the item's card.
 with r as (
@@ -122,7 +130,7 @@ select is((select count(*)::int from public.credit_cards where id = (select id f
 -- ================================================================ settings and download
 select public.update_preferences('{"push_cards": false}');
 select is((select push_cards from public.user_settings), false, 'Card bills push can be turned off');
-select is(jsonb_array_length(public.export_my_data()->'cards'), 3, 'the download includes the cards');
+select is(jsonb_array_length(public.export_my_data()->'cards'), 4, 'the download includes the cards (one added by the import)');
 
 select * from finish();
 rollback;

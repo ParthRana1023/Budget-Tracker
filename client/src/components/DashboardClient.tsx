@@ -3,14 +3,14 @@
 // Dashboard (design handoff, Dashboard). Numbers come from lib/cycleModel.mjs; this file
 // loads and refreshes the rows, runs the one-tap actions and lays out the cards.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
-import { cycleBefore, lastCycleChange } from "@/lib/rollover.mjs";
+import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
 import { baseCurrency, currencySymbol, formatExact, inr, setCurrency, setNumberFormat, toMinor } from "@/lib/money.mjs";
@@ -50,6 +50,7 @@ import ExpenseDialog, { type ExpensePrefill } from "./dashboard/popups/ExpenseDi
 import IncomeDialog from "./dashboard/popups/IncomeDialog";
 import WindfallDialog from "./dashboard/popups/WindfallDialog";
 import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
+import LastCycleDialog, { type LastCycleChange } from "./dashboard/popups/LastCycleDialog";
 import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
 import CardBillDialog from "./dashboard/popups/CardBillDialog";
@@ -345,6 +346,27 @@ export default function DashboardClient(props: DashboardClientProps) {
       atPayday: lastPayday,
     });
   const changeToLast = useMemo(() => changeFor(txs), [settings, categories, recurringItems, period, txs, lastPayday]);
+  // The same change, entry by entry, for the hero's dialog and the ledger's tags (handoff v5 §3).
+  const lastChanges = useMemo(
+    () =>
+      lastCycleChanges({
+        settings,
+        categories,
+        recurringItems,
+        period: cycleBefore(period, settings),
+        transactions: txs,
+        atPayday: lastPayday,
+      }) as LastCycleChange[],
+    [settings, categories, recurringItems, period, txs, lastPayday],
+  );
+  const changeTags = useMemo(
+    () => new Map(lastChanges.filter((c) => c.what !== "Deleted").map((c) => [c.id, c.what as "Added" | "Edited"])),
+    [lastChanges],
+  );
+  const [lastOpen, setLastOpen] = useState(false);
+  // Read after a save's refresh, to say what it did to this cycle (toasts, handoff v5 §3).
+  const changeRef = useRef(0);
+  changeRef.current = changeToLast;
   const model = useMemo(
     () =>
       buildCycleModel({
@@ -711,6 +733,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     period,
     schedule,
     earliest: cycleBefore(period, settings).startStr,
+    refreshCards: async () => void (await refreshData()),
     model,
     categories,
     transactions: txs,
@@ -731,9 +754,15 @@ export default function DashboardClient(props: DashboardClientProps) {
       }).safe;
     },
     saved: async (message, undo) => {
+      const before = changeRef.current;
       await refreshData();
+      // Let the refreshed rows render, then say what a change to last cycle did to this one.
+      await new Promise((r) => setTimeout(r, 0));
+      const moved = changeRef.current - before;
       toast(
-        message,
+        moved
+          ? `${message} · ${inr(Math.abs(moved))} ${moved < 0 ? "comes off" : "goes back into"} this cycle’s safe to spend`
+          : message,
         undo && {
           undo: async () => {
             const r = await undo();
@@ -872,7 +901,12 @@ export default function DashboardClient(props: DashboardClientProps) {
                 />
 
                 <div className="flex flex-wrap gap-3.5">
-                  <SafeToSpend model={model} daysLeft={period.daysRemaining} carriedFrom={lastMonth} />
+                  <SafeToSpend
+                    model={model}
+                    daysLeft={period.daysRemaining}
+                    carriedFrom={lastMonth}
+                    onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
+                  />
                   <UntilPayday
                     model={model}
                     period={period}
@@ -1015,6 +1049,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                   entries={txs}
                   schedule={schedule}
                   lockedThrough={lockedThrough}
+                  changeTags={changeTags}
                   byId={model.byId}
                   cards={cards}
                   today={today}
@@ -1071,6 +1106,13 @@ export default function DashboardClient(props: DashboardClientProps) {
       )}
       {windfallId && <WindfallDialog ctx={popupCtx} incomeId={windfallId} onClose={() => setWindfallId(null)} />}
       {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
+      <LastCycleDialog
+        open={lastOpen}
+        onClose={() => setLastOpen(false)}
+        cycleName={lastMonth}
+        changes={lastChanges}
+        byId={model.byId}
+      />
       {categoriesOpen && <CategoriesDialog ctx={popupCtx} onClose={() => setCategoriesOpen(false)} />}
       {editingItem && <RecurringDialog ctx={popupCtx} item={editingItem} onClose={() => setEditingItem(null)} />}
       {payCard && <CardBillDialog ctx={popupCtx} cardId={payCard.cardId} onClose={() => setPayCard(null)} />}

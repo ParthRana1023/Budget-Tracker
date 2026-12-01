@@ -31,21 +31,32 @@ test("ledger: earlier cycles in their own sections, older ones closed and read-o
   await show(page, "Ledger");
   const ledger = page.locator("#ledger-body");
 
-  // Last cycle is open and editable.
-  const lastHead = ledger.getByRole("button", { name: /Last cycle/ });
+  // Last cycle starts closed (only this cycle is open); opened, it's editable and says so.
+  const lastHead = ledger.getByRole("button", { name: /, last cycle\./ });
+  await expect(lastHead).toHaveAttribute("aria-expanded", "false");
+  await lastHead.click();
   await expect(lastHead).toHaveAttribute("aria-expanded", "true");
+  await expect(ledger.getByText("Changes here come off this cycle’s safe to spend.")).toBeVisible();
   await expect(ledger.getByRole("button", { name: /^Edit Last month fuel/ })).toBeVisible();
 
-  // The older cycle starts closed; opened, its entry is read-only.
-  const olderHead = ledger.getByRole("button", { name: /Read-only/ });
+  // The older cycle is read-only: its rows show why when tapped.
+  const olderHead = ledger.getByRole("button", { name: /, read-only\./ });
   await expect(olderHead).toHaveAttribute("aria-expanded", "false");
-  await expect(ledger.getByRole("button", { name: /Older lunch/ })).toHaveCount(0);
   await olderHead.click();
-  await expect(ledger.getByRole("button", { name: /^Older lunch.*can’t be changed/ })).toBeVisible();
+  await expect(ledger.getByText("Entries before last cycle can’t be changed.")).toBeVisible();
+  const oldRow = ledger.getByRole("button", { name: /^Older lunch.*Read-only, from a closed cycle/ });
+  await expect(oldRow).toContainText("Closed cycle");
+  await oldRow.click();
+  await expect(ledger.getByRole("status").filter({ hasText: "from a cycle that’s closed" })).toBeVisible();
   await expect(ledger.getByRole("button", { name: /^Edit Older lunch/ })).toHaveCount(0);
 
-  // Search reaches every cycle, closed ones included.
-  await olderHead.click();
+  // The choice is remembered across a reload.
+  await page.reload();
+  await show(page, "Ledger");
+  await expect(ledger.getByRole("button", { name: /, last cycle\./ })).toHaveAttribute("aria-expanded", "true");
+
+  // Search reaches every cycle, and shows matches per cycle.
   await page.getByLabel("Search the ledger").fill("lunch");
+  await expect(ledger.getByRole("button", { name: /, read-only\. 1 match/ })).toBeVisible();
   await expect(ledger.getByRole("button", { name: /^Older lunch/ })).toBeVisible();
 });

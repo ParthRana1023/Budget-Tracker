@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight, History } from "lucide-react";
 import { inr, toMajor } from "@/lib/money.mjs";
 import { Legend } from "../DemoSplit";
 import CountUp from "../ui/CountUp";
@@ -13,12 +14,17 @@ export default function SafeToSpend({
   model,
   daysLeft,
   carriedFrom,
+  onLastCycle,
 }: {
   model: Model;
   daysLeft: number;
   /** Last cycle's month, when its leftover was carried in (handoff v4.1 C). */
   carriedFrom?: string;
+  /** Opens the list of changes to last cycle after its payday (handoff v5 §3). */
+  onLastCycle?: () => void;
 }) {
+  const lc = model.lastCycleChange;
+  const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   const bar: Array<[number, string]> = [
     [model.bar.savings, "var(--lime)"],
     [model.bar.bills, "var(--fixed)"],
@@ -55,6 +61,19 @@ export default function SafeToSpend({
           <span className="tabular text-sm font-semibold text-ink-2">
             Includes {inr(model.carryIn)} carried from {carriedFrom}
           </span>
+        )}
+        {onLastCycle && lc !== 0 && (
+          <button
+            type="button"
+            onClick={onLastCycle}
+            aria-haspopup="dialog"
+            aria-label={`Changes to last cycle, ${lcAmt}. Show the entries`}
+            className="tabular -my-1.5 -ml-2.5 flex min-h-11 cursor-pointer items-center gap-2 self-start rounded-[10px] border-0 bg-transparent px-2.5 text-sm font-semibold text-ink-2 hover:bg-tile-2 hover:text-ink"
+          >
+            <History size={15} aria-hidden className="flex-none text-warn" />
+            Changes to last cycle <strong className="text-ink">{lcAmt}</strong>
+            <ChevronRight size={14} aria-hidden className="flex-none" />
+          </button>
         )}
         <p className="m-0 max-w-[540px] font-serif text-[clamp(20px,2.2vw,25px)] leading-[1.25] text-pretty text-ink-2">
           That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days, after{" "}

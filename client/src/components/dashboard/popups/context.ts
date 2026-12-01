@@ -21,6 +21,8 @@ export type PopupContext = {
   held: IncomeSource[];
   /** Safe to spend if `extra` were added and `removeId` (an entry being edited) taken out. */
   previewSafe: (extra: Partial<Tx>[], removeId?: string) => number;
+  /** Reload the cards (and the rest) without closing the open popup: Add a card (v5). */
+  refreshCards: () => Promise<void>;
   /** After a successful save: refresh, close-safe toast with optional Undo. */
   saved: (message: string, undo?: () => PromiseLike<{ error: unknown }>) => Promise<void>;
 };

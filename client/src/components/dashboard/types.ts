@@ -42,6 +42,8 @@ export interface Tx {
   fx_date?: string | null;
   /** Early income counted toward the cycle starting on this date ('YYYY-MM-DD'). */
   counts_from?: string | null;
+  created_at?: string;
+  updated_at?: string;
   /** The base currency the entry was made in (a base switch keeps older entries as made). */
   base_currency?: string;
   /** Set on a copy converted into today's base (lib/baseSwitch.mjs): the amount as stored. */

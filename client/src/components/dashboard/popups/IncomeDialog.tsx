@@ -13,20 +13,21 @@ import { useKeyboardInset } from "../../ui/useKeyboardInset";
 import {
   AddTabs,
   AmountField,
+  DateField,
   DueDayField,
   FIELD,
   Labeled,
+  paise,
   Preview,
+  safeAfterPreview,
   SAVE_FAILED,
   Suggestions,
   Switch,
   SwitchRow,
-  paise,
-  safeAfterPreview,
   toField,
+  type PreviewProps,
   useForeign,
   usePopupForm,
-  type PreviewProps,
 } from "./parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 
@@ -355,17 +356,16 @@ export default function IncomeDialog({
         </div>
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3.5">
-        <Labeled id="in-date" label={received ? "Received on" : "Expected on"}>
-          <input
-            id="in-date"
-            type="date"
-            min={received ? ctx.earliest : addDaysStr(today, 1)}
-            max={received ? today : undefined}
-            value={form.date}
-            onChange={(e) => set({ date: e.target.value })}
-            className={FIELD}
-          />
-        </Labeled>
+        <DateField
+          ctx={ctx}
+          id="in-date"
+          label={received ? "Received on" : "Expected on"}
+          value={form.date}
+          onChange={(date) => set({ date })}
+          {...(received
+            ? {}
+            : { min: addDaysStr(today, 1), max: "", kind: "future" as const, marks: false, hint: false })}
+        />
         {received && !form.itemId && (
           <div className="flex min-h-12 items-center gap-3 rounded-xl border border-line py-1.5 pr-2 pl-3.5">
             <span className="flex-1 text-sm font-semibold">Repeat every month</span>

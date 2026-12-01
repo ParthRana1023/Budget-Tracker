@@ -84,18 +84,24 @@ test.describe("Account and data", () => {
         "2026-11-02,expense,Gym,100,b",
       ].join("\r\n"),
     );
-    const input = page.getByLabel("CSV file to import");
+    // Import (handoff v5 §7): choose file, check rows, done.
+    await page.getByRole("button", { name: "Import CSV" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import entries" });
+    const input = dialog.getByLabel("CSV file to import");
     await input.setInputFiles({ name: "entries.csv", mimeType: "text/csv", buffer: csv });
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("Ready to import");
-    await expect(dialog).toContainText("1 can’t be imported");
-    await expect(dialog).toContainText("No category called “Gym”");
-    await dialog.getByRole("button", { name: "Import 1 entry" }).click();
-    await expect(toast(page, "Imported 1 entry")).toBeVisible();
+    await expect(dialog).toContainText("2 entries ready");
+    await expect(dialog).toContainText("1 entry uses a category you don’t have. It goes to Uncategorised");
+    await dialog.getByRole("button", { name: "Import 2" }).click();
+    await expect(dialog).toContainText("Imported 2 entries");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toHaveCount(0);
 
     // The same file again: already saved, so nothing new.
-    await input.setInputFiles({ name: "entries.csv", mimeType: "text/csv", buffer: csv });
-    await expect(dialog).toContainText("1 already saved, skipped");
+    await page.getByRole("button", { name: "Import CSV" }).click();
+    await dialog
+      .getByLabel("CSV file to import")
+      .setInputFiles({ name: "entries.csv", mimeType: "text/csv", buffer: csv });
+    await expect(dialog).toContainText("Everything in this file is already saved.");
     await page.keyboard.press("Escape");
     await page.goto("/ledger"); // phones: the Ledger page; wide screens: /dashboard#ledger
     await expect(page.getByText("Imported milk")).toBeVisible();

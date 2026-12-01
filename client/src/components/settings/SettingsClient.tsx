@@ -217,6 +217,7 @@ export default function SettingsClient({
     period,
     schedule,
     earliest: cycleBefore(period, settings).startStr,
+    refreshCards: refresh,
     model,
     categories,
     transactions: data.transactions,
@@ -423,7 +424,7 @@ export default function SettingsClient({
 
             {section === "a11y" && <A11ySection />}
             {section === "priv" && <PrivacySection />}
-            {section === "data" && <DataSection categories={categories} onImported={refresh} />}
+            {section === "data" && <DataSection categories={categories} cards={cards} onImported={refresh} />}
 
             {section === "sec" && <SecuritySection onChangePassword={() => goTo("pw")} />}
 

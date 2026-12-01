@@ -31,6 +31,8 @@ export type DialogProps = {
   showCancel?: boolean;
   /** A named second button (e.g. "Not now") that stays beside the primary on phones too. */
   cancelLabel?: string;
+  /** What the second button does, when it isn't closing (e.g. Back to the last step). */
+  onCancel?: () => void;
   /** Footer hint on wide screens. */
   hint?: string;
   /** Bottom sheet only: replaces the eyebrow and title (kept for screen readers), e.g. Expense | Income. */
@@ -57,6 +59,7 @@ export default function Dialog({
   busy = false,
   showCancel = true,
   cancelLabel,
+  onCancel,
   hint = "Enter to save · Esc to close",
   sheetHeader,
   children,
@@ -191,7 +194,7 @@ export default function Dialog({
                 "border-line-2 px-5 text-sm",
                 cancelLabel ? "max-[640px]:h-12 max-[640px]:flex-[1_1_0]" : "max-[640px]:hidden",
               )}
-              onClick={requestClose}
+              onClick={onCancel ?? requestClose}
             >
               {cancelLabel ?? "Cancel"}
             </Button>

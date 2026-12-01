@@ -12,16 +12,17 @@ import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Tx } from "../types";
 import type { PopupContext } from "./context";
+import CardBox from "./CardBox";
 import {
   AmountField,
+  DateField,
   FIELD,
   Labeled,
-  CardPicker,
   MethodPicker,
-  Preview,
-  SAVE_FAILED,
   paise,
+  Preview,
   safeAfterPreview,
+  SAVE_FAILED,
   toField,
   usePopupForm,
 } from "./parts";
@@ -46,6 +47,7 @@ export default function EditEntryDialog({
   const { model, today, period } = ctx;
   const isExpense = entry.type === "expense";
   const cur = entry.original_currency ?? null;
+  const [cardMissing, setCardMissing] = useState(false);
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     // A foreign entry is edited in what was typed; its rate stays the one it was saved with.
     amount: cur ? String(toMajor(Number(entry.original_amount), cur)) : toField(Number(entry.amount)),
@@ -56,7 +58,6 @@ export default function EditEntryDialog({
     method: entry.payment_method ?? null,
     cardId: entry.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
   });
-  const liveCards = ctx.cards.filter((c) => !c.archived_at || c.id === entry.card_id);
   const cardId = form.method === "credit_card" ? form.cardId : null;
   const originalMinor = cur ? toMinor(parseFloat(form.amount) || 0, cur) : null;
   // A foreign entry's base amount follows the saved rate, unless typed over (bank fees).
@@ -105,7 +106,9 @@ export default function EditEntryDialog({
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (form.date < ctx.earliest || form.date > today) return setError("Pick a date from last cycle’s first day up to today.");
+    if (form.date < ctx.earliest || form.date > today)
+      return setError("Pick a date from last cycle’s first day up to today.");
+    if (isExpense && form.method === "credit_card" && !cardId) return setCardMissing(true);
     const supabase = createClient();
     save(
       async () => {
@@ -215,17 +218,7 @@ export default function EditEntryDialog({
         </Labeled>
       )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
-        <Labeled id="ed-date" label="Date">
-          <input
-            id="ed-date"
-            type="date"
-            min={ctx.earliest}
-            max={today}
-            value={form.date}
-            onChange={(e) => set({ date: e.target.value })}
-            className={FIELD}
-          />
-        </Labeled>
+        <DateField ctx={ctx} id="ed-date" label="Date" value={form.date} onChange={(date) => set({ date })} />
         <Labeled id="ed-note" label="Note">
           <input
             id="ed-note"
@@ -257,7 +250,15 @@ export default function EditEntryDialog({
         />
       )}
       {isExpense && form.method === "credit_card" && (
-        <CardPicker id="ed-card" cards={liveCards} value={form.cardId} onChange={(cardId) => set({ cardId })} />
+        <CardBox
+          ctx={ctx}
+          id="ed-card"
+          where="entry"
+          value={form.cardId}
+          onChange={(cardId) => set({ cardId })}
+          missing={cardMissing}
+          exceptId={entry.id}
+        />
       )}
       <button
         type="button"

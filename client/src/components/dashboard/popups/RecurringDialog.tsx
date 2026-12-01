@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 // Edit recurring item (design handoff, Popups).
 
 import { createClient } from "@/utils/supabase/client";
@@ -7,17 +9,8 @@ import { cleanTyped, inr, showTyped, toMajor } from "@/lib/money.mjs";
 import Dialog from "../../ui/Dialog";
 import type { RecurringItem } from "../types";
 import type { PopupContext } from "./context";
-import {
-  CardPicker,
-  FIELD,
-  Labeled,
-  MethodPicker,
-  SAVE_FAILED,
-  cleanDay,
-  toField,
-  useForeign,
-  usePopupForm,
-} from "./parts";
+import CardBox from "./CardBox";
+import { FIELD, Labeled, MethodPicker, SAVE_FAILED, cleanDay, toField, useForeign, usePopupForm } from "./parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 
 export default function RecurringDialog({
@@ -29,6 +22,7 @@ export default function RecurringDialog({
   item: RecurringItem;
   onClose: () => void;
 }) {
+  const [cardMissing, setCardMissing] = useState(false);
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     name: item.name,
     // A foreign bill is edited in its own currency; its base amount follows each cycle's rate.
@@ -39,7 +33,6 @@ export default function RecurringDialog({
     method: item.payment_method ?? null,
     cardId: item.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
   });
-  const liveCards = ctx.cards.filter((c) => !c.archived_at || c.id === item.card_id);
   const isExpense = item.type === "expense";
   const fx = useForeign(
     ctx.period.startStr,
@@ -56,6 +49,7 @@ export default function RecurringDialog({
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
     if (day !== null && !(day >= 1 && day <= 28)) return setError("Pick a day from 1 to 28, or leave it blank.");
+    if (isExpense && form.method === "credit_card" && !form.cardId) return setCardMissing(true);
     const db = createClient();
     save(
       () =>
@@ -170,7 +164,14 @@ export default function RecurringDialog({
         />
       )}
       {isExpense && form.method === "credit_card" && (
-        <CardPicker id="ru-card" cards={liveCards} value={form.cardId} onChange={(cardId) => set({ cardId })} />
+        <CardBox
+          ctx={ctx}
+          id="ru-card"
+          where="recurring"
+          value={form.cardId}
+          onChange={(cardId) => set({ cardId })}
+          missing={cardMissing}
+        />
       )}
       <span className="text-[13px] text-pretty text-muted">
         Changes apply from the next time it’s recorded. Past entries stay as they are.

@@ -67,10 +67,10 @@ select is(public.import_transactions(jsonb_build_array(
     jsonb_build_object('date', '2026-11-02', 'type', 'expense', 'category', 'groceries', 'amount', 120000, 'note', 'DMart'),
     jsonb_build_object('date', '2026-11-02', 'type', 'expense', 'category', 'Groceries', 'amount', 120000, 'note', 'DMart'),
     jsonb_build_object('date', '2026-11-01', 'type', 'income', 'category', '', 'amount', 9000000, 'note', null))),
-  '{"added": 2, "duplicates": 1}'::jsonb, 'entries go in; an exact duplicate in the file is skipped');
+  '{"added": 2, "duplicates": 1, "cards": 0}'::jsonb, 'entries go in; an exact duplicate in the file is skipped');
 select is(public.import_transactions(jsonb_build_array(
     jsonb_build_object('date', '2026-11-02', 'type', 'expense', 'category', 'Groceries', 'amount', 120000, 'note', 'DMart'))),
-  '{"added": 0, "duplicates": 1}'::jsonb, 'an entry already saved is skipped');
+  '{"added": 0, "duplicates": 1, "cards": 0}'::jsonb, 'an entry already saved is skipped');
 select is((select string_agg(source, ',') from public.transactions), 'import,import', 'imported entries are marked');
 select throws_ok($$select public.import_transactions('[{"date":"2026-11-03","type":"expense","category":"Gym","amount":500}, {"date":"2026-11-03","type":"income","amount":500}]')$$,
   'P0001', 'No category called Gym', 'an unknown category stops the whole import');

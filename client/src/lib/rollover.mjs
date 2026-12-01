@@ -113,3 +113,56 @@ export function cycleBefore(period, settings) {
   const [y, m, d] = addDaysStr(period.startStr, -1).split("-").map(Number);
   return cycleFor(new Date(y, m - 1, d, 12), paySchedule(settings));
 }
+
+/** Fields whose change can move a cycle's money. */
+const MONEY_FIELDS = ["type", "amount", "date", "counts_from", "category_id", "split", "from_reserve"];
+
+/**
+ * Each change to a cycle after its payday (handoff v5 §3: "Added / Edited / Deleted"), oldest
+ * first, with what it did to that cycle's money. The deltas add up to lastCycleChange: each is the
+ * change in the cycle's net when that one change is applied on top of the ones before it. Payday's
+ * own rows (source 'rollover') can't change, so they never appear. Changes that move no money
+ * (a note or payment method) aren't listed.
+ * @param {Parameters<typeof lastCycleChange>[0]} input
+ * @returns {Array<{ id: string, what: "Added" | "Edited" | "Deleted", before: any | null, after: any | null, delta: number }>}
+ */
+export function lastCycleChanges({ settings, categories, recurringItems, period, transactions, atPayday }) {
+  if (!atPayday) return [];
+  const net = (/** @type {any[]} */ txs) =>
+    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr }).net;
+  const inCycle = (/** @type {any} */ t) => {
+    const d = t.counts_from ?? t.date;
+    return d >= period.startStr && d <= period.endStr;
+  };
+  const old = new Map(atPayday.map((t) => [t.id, t]));
+  const now = new Map(transactions.map((t) => [t.id, t]));
+  const same = (/** @type {any} */ a, /** @type {any} */ b) =>
+    MONEY_FIELDS.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null)) &&
+    Number(a.amount) === Number(b.amount);
+  /** @type {Array<{ id: string, what: "Added" | "Edited" | "Deleted", before: any, after: any, at: string }>} */
+  const steps = [];
+  for (const [id, b] of old) {
+    const a = now.get(id);
+    if (!a) {
+      if (inCycle(b)) steps.push({ id, what: "Deleted", before: b, after: null, at: "" });
+    } else if (!same(a, b) && (inCycle(a) || inCycle(b)))
+      steps.push({ id, what: "Edited", before: b, after: a, at: String(a.updated_at ?? a.created_at ?? "") });
+  }
+  for (const [id, a] of now)
+    if (!old.has(id) && inCycle(a))
+      steps.push({ id, what: "Added", before: null, after: a, at: String(a.created_at ?? "") });
+  steps.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+
+  const state = new Map(old);
+  let prev = net([...state.values()]);
+  return steps
+    .map((s) => {
+      if (s.after) state.set(s.id, s.after);
+      else state.delete(s.id);
+      const cur = net([...state.values()]);
+      const delta = cur - prev;
+      prev = cur;
+      return { id: s.id, what: s.what, before: s.before, after: s.after, delta };
+    })
+    .filter((c) => c.delta !== 0);
+}

@@ -3,6 +3,7 @@
 // Goals card and its popups (design handoff: Add to goal, New goal, Edit goal, Delete goal; v4 §2:
 // sub-goals, "No end date", the ⋯ menu, Split, and delete with Undo).
 
+import DatePicker from "../ui/DatePicker";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Split, Trash2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
@@ -720,17 +721,17 @@ export default function Goals({
                     ))}
                 </div>
               </div>
-              <Labeled id="g-date" label="Date">
-                <input
+              <div className="max-w-[320px]">
+                <DatePicker
                   id="g-date"
-                  type="date"
-                  min={cycleStart}
-                  max={today}
+                  label="Date"
                   value={form.date}
                   onChange={(e) => set({ date: e.target.value })}
-                  className={`${FIELD} max-w-[240px]`}
+                  today={today}
+                  min={cycleStart}
+                  max={today}
                 />
-              </Labeled>
+              </div>
             </>
           )}
           {(mode?.kind === "new" || mode?.kind === "edit") && (

@@ -12,7 +12,7 @@ import Dialog from "../../ui/Dialog";
 import { cardTone, owedText, type CardState } from "../CardBills";
 import { shortDate } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./context";
-import { AmountField, FIELD, Labeled, Preview, SAVE_FAILED, paise, toField, usePopupForm } from "./parts";
+import { AmountField, DateField, FIELD, Labeled, paise, Preview, SAVE_FAILED, toField, usePopupForm } from "./parts";
 
 export default function CardBillDialog({
   ctx,
@@ -201,16 +201,14 @@ export default function CardBillDialog({
       </AmountField>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3.5">
-        <Labeled id="pc-date" label="Date paid">
-          <input
-            id="pc-date"
-            type="date"
-            max={today}
-            value={form.date}
-            onChange={(e) => set({ date: e.target.value })}
-            className={FIELD}
-          />
-        </Labeled>
+        <DateField
+          ctx={ctx}
+          id="pc-date"
+          label="Date paid"
+          value={form.date}
+          onChange={(date) => set({ date })}
+          hint={false}
+        />
         <Labeled id="pc-note" label="Note" optional>
           <input
             id="pc-note"

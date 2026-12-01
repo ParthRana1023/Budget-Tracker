@@ -1,7 +1,7 @@
 -- Back-dating into the previous cycle, the payday snapshot and the lock (migration 20261204000000_backdating).
 begin;
 
-select plan(16);
+select plan(18);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('abababab-abab-abab-abab-abababababab', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -50,6 +50,10 @@ select throws_ok($$select public.bulk_delete(array[(select id from public.transa
   'P0001', 'Entries before last cycle can''t be changed', 'no delete');
 select lives_ok($$update public.transactions set amount = 250000 where note = 'Nov lunch'$$,
   'the previous cycle stays open');
+select is((public.import_transactions('[{"date": "2026-09-15", "type": "expense", "amount": 100, "note": "Old import"}]')->>'added')::int, 1,
+  'an import can bring in history from before last cycle');
+select throws_ok($$delete from public.transactions where note = 'Old import'$$,
+  'P0001', 'Entries before last cycle can''t be changed', 'imported history is read-only afterwards');
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 insert into public.transactions (user_id, type, amount, date, counts_from, note)

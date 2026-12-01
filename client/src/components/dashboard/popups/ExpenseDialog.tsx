@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 // Log expense (design handoff, Popups).
 
 import { createClient } from "@/utils/supabase/client";
@@ -10,6 +12,7 @@ import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Category } from "../types";
 import type { PopupContext } from "./context";
+import CardBox from "./CardBox";
 import { cycleKeyFor } from "@/lib/cycle.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
@@ -18,22 +21,22 @@ import { useDragScroll } from "../../ui/useDragScroll";
 import {
   AddTabs,
   AmountField,
-  CardPicker,
+  cleanAmount,
+  DateField,
   DueDayField,
   FIELD,
   Labeled,
   MethodPicker,
-  Preview,
-  SAVE_FAILED,
-  SwitchRow,
-  Suggestions,
-  safeAfterPreview,
-  toField,
-  cleanAmount,
   paise,
+  Preview,
+  safeAfterPreview,
+  SAVE_FAILED,
+  Suggestions,
+  SwitchRow,
+  toField,
+  type PreviewProps,
   useForeign,
   usePopupForm,
-  type PreviewProps,
 } from "./parts";
 import { setPref } from "@/lib/consent.mjs";
 
@@ -96,6 +99,7 @@ export default function ExpenseDialog({
   const item = prefill.itemId ? ctx.recurringItems.find((r) => r.id === prefill.itemId) : undefined;
   const liveCards = ctx.cards.filter((c) => !c.archived_at);
   const startCard = [item?.card_id, lastCard(ctx.userId)].find((id) => liveCards.some((c) => c.id === id));
+  const [cardMissing, setCardMissing] = useState(false);
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: item ? toField(Number(item.amount)) : (prefill.typed ?? (prefill.amount ? toField(prefill.amount) : "")),
     categoryId: item?.category_id ?? prefill.categoryId ?? "",
@@ -216,7 +220,8 @@ export default function ExpenseDialog({
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
-    if (form.date < ctx.earliest || form.date > today) return setError("Pick a date from last cycle’s first day up to today.");
+    if (form.date < ctx.earliest || form.date > today)
+      return setError("Pick a date from last cycle’s first day up to today.");
     if (form.fromReserve && amount > model.reserveLeft)
       return setError(`The annual bills reserve only has ${inr(model.reserveLeft)} left.`);
     const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
@@ -224,8 +229,9 @@ export default function ExpenseDialog({
     const payee = form.payee.trim() || null;
     const supabase = createClient();
     const viaRecurring = !!form.itemId || form.repeat;
-    // Card spend is tagged with its card; with one card the database picks it (set_entry_card).
+    // Card spend always names its card (handoff v5 §2; the database refuses it otherwise).
     const card_id = form.method === "credit_card" ? form.cardId : null;
+    if (form.method === "credit_card" && !card_id) return setCardMissing(true);
 
     save(
       async () => {
@@ -586,27 +592,18 @@ export default function ExpenseDialog({
         hint="Defaults to the last one you used. Tracking only: it doesn’t change any numbers."
       />
       {form.method === "credit_card" && (
-        <CardPicker
+        <CardBox
+          ctx={ctx}
           id="ex-card"
-          cards={liveCards}
+          where="expense"
           value={form.cardId}
           onChange={(cardId) => set({ cardId })}
-          hint="Counts toward this card’s bill. Defaults to the card you used last."
+          missing={cardMissing}
         />
       )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
-        <Labeled id="ex-date" label="Date">
-          <input
-            id="ex-date"
-            type="date"
-            min={ctx.earliest}
-            max={today}
-            value={form.date}
-            onChange={(e) => set({ date: e.target.value })}
-            className={FIELD}
-          />
-        </Labeled>
+        <DateField ctx={ctx} id="ex-date" label="Date" value={form.date} onChange={(date) => set({ date })} />
         <Labeled id="ex-note" label="Note" optional>
           <input
             id="ex-note"

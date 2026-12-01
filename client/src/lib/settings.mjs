@@ -322,13 +322,17 @@ export async function exportMyData(supabase) {
 }
 
 /**
- * Save checked CSV rows (lib/csvImport.mjs) in one go; all or nothing.
- * @param {any} supabase @param {import("./csvImport.mjs").ImportRow[]} rows
- * @returns {Promise<{ added: number, duplicates: number, error: any }>}
+ * Save checked CSV rows (lib/csvImport.mjs withCards) and any new cards from the Cards step in
+ * one go; all or nothing.
+ * @param {any} supabase @param {object[]} rows
+ * @param {Array<{ key: string, name: string, statement_day: number, due_day: number }>} [cards]
+ * @returns {Promise<{ added: number, duplicates: number, cards: number, error: any }>}
  */
-export async function importEntries(supabase, rows) {
-  const { data, error } = await supabase.rpc("import_transactions", { p_rows: rows });
-  return error ? { added: 0, duplicates: 0, error } : { added: data.added, duplicates: data.duplicates, error: null };
+export async function importEntries(supabase, rows, cards = []) {
+  const { data, error } = await supabase.rpc("import_transactions", { p_rows: rows, p_cards: cards });
+  return error
+    ? { added: 0, duplicates: 0, cards: 0, error }
+    : { added: data.added, duplicates: data.duplicates, cards: data.cards ?? 0, error: null };
 }
 
 // ---------------------------------------------------------------- devices and sign-ins

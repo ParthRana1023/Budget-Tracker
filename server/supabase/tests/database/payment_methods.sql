@@ -50,7 +50,7 @@ select is(public.import_transactions('[
   {"date": "2026-11-20", "type": "expense", "amount": 50000, "note": "Fuel", "payment_method": "credit_card"},
   {"date": "2026-11-21", "type": "expense", "amount": 30000, "note": "Lunch"},
   {"date": "2026-11-22", "type": "income", "amount": 10000, "note": "Refund", "payment_method": "upi"}
-]'::jsonb), '{"added": 3, "duplicates": 0}'::jsonb, 'import takes an optional method');
+]'::jsonb), '{"added": 3, "duplicates": 0, "cards": 0}'::jsonb, 'import takes an optional method');
 select is((select string_agg(note || ':' || coalesce(payment_method, '-'), ',' order by date)
              from public.transactions where source = 'import'),
   'Fuel:credit_card,Lunch:-,Refund:-', 'methods are kept for expenses only');

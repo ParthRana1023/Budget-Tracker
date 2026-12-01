@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkImport, needsCard, parseCsv, withCard } from "./csvImport.mjs";
+import { cardGroups, checkImport, importDate, needsCard, parseCsv, withCards } from "./csvImport.mjs";
 import { transactionsToCsv } from "./csvExport.mjs";
 import { setCurrency } from "./money.mjs";
 
@@ -29,7 +29,7 @@ test("an export imports back as it was", () => {
 test("bad rows are listed with a reason; duplicates are counted", () => {
   const csv = [
     "Date,Type,Category,Amount (INR),Note",
-    "02/11/2026,expense,Groceries,100,a",
+    "31/11/2026,expense,Groceries,100,a",
     "2026-11-02,expense,Gym,100,b",
     "2026-11-02,expense,groceries,0,c",
     "2026-11-02,savings_transfer,,500,d",
@@ -43,13 +43,16 @@ test("bad rows are listed with a reason; duplicates are counted", () => {
     existing: [{ date: "2026-11-04", type: "income", category: null, amount: 50000, note: "saved before" }],
   });
   assert.deepEqual(r.skipped, [
-    { line: 2, reason: "Date isn’t YYYY-MM-DD" },
-    { line: 3, reason: "No category called “Gym”" },
+    { line: 2, reason: "Date isn’t like 2026-11-14 or 14/11/2026" },
     { line: 4, reason: "Amount must be above ₹0" },
     { line: 5, reason: "Savings and reserve moves aren’t imported" },
     { line: 6, reason: "Unknown type “refund”" },
   ]);
-  assert.deepEqual(r.rows, [{ date: "2026-11-03", type: "expense", category: "Groceries", amount: 120050, note: "f" }]);
+  assert.deepEqual(r.rows, [
+    { date: "2026-11-02", type: "expense", category: "", amount: 10000, note: "b" },
+    { date: "2026-11-03", type: "expense", category: "Groceries", amount: 120050, note: "f" },
+  ]);
+  assert.equal(r.unknownCategories, 1, "a category the user doesn't have goes in as Uncategorised");
   assert.equal(r.duplicates, 2, "one repeated in the file, one already saved");
 });
 
@@ -131,26 +134,54 @@ test("Currency column: today's base goes in, an older base is listed with the re
   assert.deepEqual(r.skipped, [{ line: 3, reason: "In USD; only INR amounts can be imported" }]);
 });
 
-test("card spend and card payments get the chosen card; other rows don't", () => {
-  const rows = /** @type {any[]} */ ([
-    { date: "2026-11-01", type: "expense", category: "", amount: 100, note: "Fuel", payment_method: "credit_card" },
-    { date: "2026-11-02", type: "expense", category: "", amount: 200, note: "Chai", payment_method: "upi" },
-    { date: "2026-11-03", type: "card_payment", category: "", amount: 300, note: "Bill" },
-    { date: "2026-11-04", type: "income", category: "", amount: 400, note: "Pay" },
-  ]);
-  assert.equal(needsCard(rows), true);
-  assert.equal(needsCard(rows.filter((r) => r.type !== "card_payment" && r.payment_method !== "credit_card")), false);
-  assert.deepEqual(
-    withCard(rows, "card-1").map((r) => r.card_id ?? null),
-    ["card-1", null, "card-1", null],
-  );
-  assert.equal(rows[0].card_id, undefined, "the input rows are not changed");
+test("dates: yyyy-mm-dd or day-first d/m/yyyy; impossible dates are refused", () => {
+  assert.equal(importDate("2026-11-14"), "2026-11-14");
+  assert.equal(importDate("14/11/2026"), "2026-11-14");
+  assert.equal(importDate("4-1-2026"), "2026-01-04");
+  assert.equal(importDate("29/02/2027"), null);
+  assert.equal(importDate("2026-02-30"), null);
+  assert.equal(importDate("Nov 14"), null);
 });
 
-test("rows before last cycle are listed, not imported", () => {
-  const csv = "Date,Type,Category,Amount (INR),Note\n2026-10-31,expense,,100,Old\n2026-11-01,expense,,200,New";
-  const r = checkImport(csv, { categories, lockedThrough: "2026-10-31" });
-  assert.deepEqual(r.rows.map((x) => x.note), ["New"]);
-  assert.deepEqual(r.skipped, [{ line: 2, reason: "Before last cycle, so it can’t be added" }]);
-  assert.equal(checkImport(csv, { categories }).rows.length, 2, "nothing is locked without a lock date");
+test("Cards step: one group per Card value, matched by name; rows get the picked card", () => {
+  const csv = [
+    "Date,Amount,Category,Note,Payment method,Card",
+    "2026-11-11,4200,,Croma,Credit card,HDFC Regalia",
+    "2026-11-09,2300,,Toit,Credit card,hdfc regalia",
+    "2026-11-08,6400,,IndiGo,Credit card,Axis Ace",
+    "2026-11-06,999,,Netflix,Credit card,",
+    "2026-11-05,640,,Indian Oil,Cash,Axis Ace",
+  ].join(String.fromCharCode(10));
+  const { rows } = checkImport(csv, { categories });
+  assert.equal(rows[4].card, undefined, "a card is only kept on card rows");
+  assert.equal(needsCard(rows), true);
+  const cards = [
+    { id: "h", name: "HDFC Regalia" },
+    { id: "old", name: "Axis Ace", archived_at: "2026-01-01" },
+  ];
+  const groups = cardGroups(rows, cards);
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.count, g.total, g.cardId, g.matched]),
+    [
+      ["hdfc regalia", 2, 650000, "h", true],
+      ["axis ace", 1, 640000, null, false],
+      ["", 1, 99900, "h", true], // Axis is archived, so HDFC is the only live card
+    ],
+  );
+  assert.equal(
+    cardGroups(rows.slice(3, 4), [{ id: "only", name: "X" }])[0].cardId,
+    "only",
+    "the only card is picked for rows naming none",
+  );
+  const out = withCards(rows, { "hdfc regalia": { cardId: "h" }, "axis ace": { newKey: "n1" }, "": { cardId: "h" } });
+  assert.deepEqual(
+    out.map((r) => [r.card_id ?? null, r.card_new ?? null, "card" in r]),
+    [
+      ["h", null, false],
+      ["h", null, false],
+      [null, "n1", false],
+      ["h", null, false],
+      [null, null, false],
+    ],
+  );
 });

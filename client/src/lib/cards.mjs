@@ -172,3 +172,21 @@ export function cardsSummary(cards, entries, today) {
     .sort((a, b) => RANK[a.status] - RANK[b.status] || a.daysToDue - b.daysToDue || a.name.localeCompare(b.name));
   return { cards: list, total: list.reduce((s, c) => s + Math.max(0, c.owed), 0), urgent: list[0] ?? null };
 }
+
+/**
+ * The figure under a card in the "Which card" chips (handoff v5 §2): its spend since its latest
+ * bill payment ("₹4,200 since paid 18 Nov"), or, with no payment yet, everything spent on it so
+ * far including its opening balance. `exceptId`: the entry being edited, left out.
+ * @param {Card} card @param {Array<Entry & { id?: string }>} entries @param {{ exceptId?: string | null }} [opts]
+ * @returns {{ amount: number, paidOn: string | null }}
+ */
+export function spentSincePaid(card, entries, { exceptId = null } = {}) {
+  const own = entries.filter((t) => t.id !== exceptId);
+  const paidOn = own
+    .filter((t) => isCardPayment(t, card.id))
+    .reduce((m, t) => (m && m > t.date ? m : t.date), /** @type {string | null} */ (null));
+  const amount = own
+    .filter((t) => isCardSpend(t, card.id) && (!paidOn || t.date > paidOn))
+    .reduce((s, t) => s + Number(t.amount), paidOn ? 0 : Number(card.opening_balance ?? 0));
+  return { amount, paidOn };
+}
