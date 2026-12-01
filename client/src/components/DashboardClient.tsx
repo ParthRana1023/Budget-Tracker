@@ -26,6 +26,7 @@ import InstallCard from "./dashboard/InstallCard";
 import { OfflineBanner, OfflineShell } from "./dashboard/Offline";
 import { useOnline } from "./ui/useOnline";
 import { useToast } from "./ui/Toast";
+import AccountBalance from "./dashboard/AccountBalance";
 import SafeToSpend from "./dashboard/SafeToSpend";
 import UntilPayday from "./dashboard/UntilPayday";
 import Notices, { type Note } from "./dashboard/Notices";
@@ -143,7 +144,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     if (window.location.pathname + window.location.search !== urlFor(v)) window.history.pushState(null, "", urlFor(v));
     window.scrollTo(0, 0);
   };
-  const [settings] = useState<Settings | null>(props.initialSettings);
+  const [settings, setSettings] = useState<Settings | null>(props.initialSettings);
   // Every amount below is shown and typed in the user's number format.
   setNumberFormat(settings?.number_format);
   setCurrency(settings?.currency);
@@ -564,7 +565,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, inc, goal, contrib, rec, card] = await Promise.all([
+    const [cat, tx, inc, goal, contrib, rec, card, bal] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("income_sources").select("*").eq("user_id", userId),
@@ -572,8 +573,14 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("goal_contributions").select("id, goal_id, amount, date").eq("user_id", userId),
       supabase.from("recurring_items").select("*").eq("user_id", userId),
       supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
+      // The account balance card's figures (the rest of settings changes only in Settings).
+      supabase
+        .from("user_settings")
+        .select("balance_amount, balance_as_of, bank_amount, bank_date")
+        .eq("user_id", userId)
+        .maybeSingle(),
     ]);
-    const failedQuery = [cat, tx, inc, goal, contrib, rec, card].find((r) => r.error);
+    const failedQuery = [cat, tx, inc, goal, contrib, rec, card, bal].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -588,6 +595,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     setContributions(contrib.data as Contribution[]);
     setRecurringItems(rec.data as RecurringItem[]);
     setCards(card.data as CreditCard[]);
+    if (bal.data) setSettings((s) => s && { ...s, ...bal.data });
     return true;
   };
 
@@ -917,6 +925,16 @@ export default function DashboardClient(props: DashboardClientProps) {
                 </div>
 
                 <div className="flex flex-wrap gap-3.5">
+                  <AccountBalance
+                    settings={settings}
+                    entries={txs}
+                    byId={model.byId}
+                    today={today}
+                    earliest={cycleBefore(period, settings).startStr}
+                    cycleStart={period.startStr}
+                    act={act}
+                    refresh={refreshData}
+                  />
                   <section
                     className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
                     style={{ animationDelay: ".46s" }}

@@ -1,0 +1,95 @@
+// Account balance, checked against the bank (handoff v5 §4, §4a). Amounts are minor units, entries
+// in today's base (baseSwitch.mjs inTodaysBase). SaveFirst never adds a correction entry: a gap
+// with the bank is closed by fixing amounts already logged (fix_entries) or logging a missed one.
+import { dayLabel } from "./cycle.mjs";
+
+/**
+ * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null,
+ *   recorded_currency?: string }} Entry
+ * @typedef {{ balance_amount?: number | null, balance_as_of?: string | null, bank_amount?: number | null,
+ *   bank_date?: string | null }} BalanceSettings
+ */
+
+/**
+ * What an entry does to the bank balance: + income, − an expense not on a credit card, − a card
+ * bill payment. Card spends count when the bill is paid; savings and carries stay in the account.
+ * @param {Entry} t @returns {-1 | 0 | 1}
+ */
+export function bankSign(t) {
+  if (t.type === "income") return 1;
+  if (t.type === "card_payment") return -1;
+  if (t.type === "expense" && t.payment_method !== "credit_card") return -1;
+  return 0;
+}
+
+/**
+ * The balance from the "as of" figure and every entry dated on or after it. Null until set.
+ * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries
+ * @returns {number | null}
+ */
+export function trackedBalance(s, entries) {
+  if (s?.balance_amount == null || !s.balance_as_of) return null;
+  let b = Number(s.balance_amount);
+  for (const t of entries) if (t.date >= s.balance_as_of) b += bankSign(t) * Number(t.amount);
+  return Math.round(b);
+}
+
+/**
+ * Before a starting balance is added: what the logged entries alone did to the account, from the
+ * first one. Not the real balance (money held before logging isn't known). Null with no entries.
+ * @param {Entry[]} entries @returns {{ net: number, since: string } | null}
+ */
+export function netSinceLogging(entries) {
+  let net = 0,
+    since = "";
+  for (const t of entries) {
+    const sign = bankSign(t);
+    if (!sign) continue;
+    net += sign * Number(t.amount);
+    if (!since || t.date < since) since = t.date;
+  }
+  return since ? { net: Math.round(net), since } : null;
+}
+
+/**
+ * Bank figure − tracked balance; null without both. Negative: more left the account than logged.
+ * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries
+ */
+export function bankGap(s, entries) {
+  const tracked = trackedBalance(s, entries);
+  return tracked === null || s?.bank_amount == null ? null : Number(s.bank_amount) - tracked;
+}
+
+/**
+ * Entries "Fix old entries" can change: they move the bank balance, are dated in this or last
+ * cycle (from `earliest`) and on or after the balance date, up to today. Entries made in another
+ * base aren't listed (their amount here is a conversion). Newest first.
+ * @template {Entry} T
+ * @param {T[]} entries @param {{ asOf: string, earliest: string, today: string }} o
+ * @returns {T[]}
+ */
+export function fixCandidates(entries, { asOf, earliest, today }) {
+  const from = asOf > earliest ? asOf : earliest;
+  return entries
+    .filter((t) => bankSign(t) !== 0 && !t.recorded_currency && t.date >= from && t.date <= today)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** What changing an entry to `amount` does to the balance. @param {Entry} t @param {number} amount */
+export const fixEffect = (t, amount) => bankSign(t) * (amount - Number(t.amount));
+
+/**
+ * The amount that covers what's left of the gap on this entry (its own amount if that would go
+ * to zero or below).
+ * @param {Entry} t @param {number} left gap still to fix
+ */
+export function suggestFix(t, left) {
+  const v = Number(t.amount) + bankSign(t) * left;
+  return v > 0 ? v : Number(t.amount);
+}
+
+/** "today", "yesterday" or "on 12 Nov", for "Your bank showed ₹X …". @param {string} date @param {string} today */
+export function whenSaid(date, today) {
+  const l = dayLabel(date, today);
+  return l === "Today" || l === "Yesterday" ? l.toLowerCase() : `on ${l}`;
+}

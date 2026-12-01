@@ -13,6 +13,8 @@ const MONEY = [
   "salary",
   "take_home_pay",
   "saveFirstAmount",
+  "balance_amount",
+  "bank_amount",
 ];
 
 /** @param {unknown} v @param {string} code */

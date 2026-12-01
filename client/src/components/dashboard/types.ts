@@ -105,6 +105,11 @@ export interface Settings {
   savings_pct?: number | null;
   /** Fixed amount saved first each cycle (minor units); null = savings_pct of salary. */
   savings_amount?: number | null;
+  /** Account balance (v5): what the bank showed on balance_as_of; the last bank check. */
+  balance_amount?: number | null;
+  balance_as_of?: string | null;
+  bank_amount?: number | null;
+  bank_date?: string | null;
   onboarded_at?: string | null;
   /** Settings › Notifications (Notices on the Dashboard; email is backend-only for now). */
   notify_due?: boolean;
