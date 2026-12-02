@@ -32,7 +32,7 @@ test("bad rows are listed with a reason; duplicates are counted", () => {
     "31/11/2026,expense,Groceries,100,a",
     "2026-11-02,expense,Gym,100,b",
     "2026-11-02,expense,groceries,0,c",
-    "2026-11-02,savings_transfer,,500,d",
+    "2026-11-02,earlier_savings_to_goal,,500,d",
     "2026-11-02,refund,,500,e",
     '2026-11-03,expense,groceries,"1,200.5",f',
     "2026-11-03,expense,Groceries,1200.50,f",

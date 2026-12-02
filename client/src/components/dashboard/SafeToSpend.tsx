@@ -15,8 +15,11 @@ export default function SafeToSpend({
   daysLeft,
   carriedFrom,
   onLastCycle,
+  invested = 0,
 }: {
   model: Model;
+  /** This cycle's investment outflow (handoff v6 §1): shown apart from savings. */
+  invested?: number;
   daysLeft: number;
   /** Last cycle's month, when its leftover was carried in (handoff v4.1 C). */
   carriedFrom?: string;
@@ -25,8 +28,11 @@ export default function SafeToSpend({
 }) {
   const lc = model.lastCycleChange;
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
+  // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
+  const investedW = Math.min(Math.max(0, invested), Math.max(0, model.bar.savings));
   const bar: Array<[number, string]> = [
-    [model.bar.savings, "var(--lime)"],
+    [model.bar.savings - investedW, "var(--lime)"],
+    ...(investedW > 0 ? [[investedW, "var(--invested)"] as [number, string]] : []),
     [model.bar.bills, "var(--fixed)"],
     [model.bar.spent, "var(--flex)"],
     [model.bar.safe, "var(--ink)"],
@@ -86,14 +92,15 @@ export default function SafeToSpend({
             <div
               key={c}
               className="rv-bar rounded-md"
-              style={{ width: pct(v), background: c, transitionDelay: `${0.3 + i * 0.15}s` }}
+              style={{ width: pct(v), background: c, transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s` }}
             />
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <Legend
             items={[
-              ["var(--lime)", "Savings", inr(model.savedTotal)],
+              ["var(--lime)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
+              ...(invested > 0 ? [["var(--invested)", "Invested", inr(invested)] as [string, string, string]] : []),
               ["var(--fixed)", "Bills", inr(model.fixedCommitted)],
               ["var(--flex)", "Spent", inr(model.flexSpent)],
               ["var(--ink)", "Safe", inr(model.safe)],

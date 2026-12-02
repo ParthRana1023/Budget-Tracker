@@ -16,7 +16,8 @@ export function transactionsToCsv(transactions) {
     const currency = transaction.recorded_currency ?? transaction.base_currency ?? baseCurrency();
     return [
       transaction.date,
-      transaction.type,
+      // Earlier savings moved into a goal (handoff v6 §6) reads apart from this cycle's transfers.
+      transaction.source === "held_savings" ? "earlier_savings_to_goal" : transaction.type,
       transaction.category?.name,
       toMajor(Number(transaction.recorded_amount ?? transaction.amount), currency).toFixed(minorDigits(currency)),
       currency,

@@ -28,7 +28,7 @@ import { useOnline } from "./ui/useOnline";
 import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
-import { valueOf } from "@/lib/investments.mjs";
+import { bankMoves, valueOf } from "@/lib/investments.mjs";
 import { savingsPool } from "@/lib/savings.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
 import UntilPayday from "./dashboard/UntilPayday";
@@ -318,6 +318,8 @@ export default function DashboardClient(props: DashboardClientProps) {
       }),
     [settings, txs, contribs, investments, schedule, today, period],
   );
+  // Money that went into investments this cycle (handoff v6 §1, §2).
+  const investedNow = Math.max(0, -bankMoves(investments, period.startStr, today));
   /** "$1 = ₹83.70", or "₹100 = $1.20" for rates under 1. */
   const rateEquation = (c: string, r: number) =>
     r >= 1
@@ -954,6 +956,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     daysLeft={period.daysRemaining}
                     carriedFrom={lastMonth}
                     onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
+                    invested={investedNow}
                   />
                   <UntilPayday
                     model={model}
@@ -980,6 +983,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     investments={investments}
                     interest={interest}
                     today={today}
+                    investedNow={investedNow}
                     onOpen={() => go("investments")}
                   />
                   <CardBills

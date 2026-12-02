@@ -78,11 +78,14 @@ export function InvestmentsCard({
   investments,
   interest,
   today,
+  investedNow = 0,
   onOpen,
 }: {
   investments: Investment[];
   interest: InvestmentInterest[];
   today: string;
+  /** What went into investments this cycle. */
+  investedNow?: number;
   onOpen: () => void;
 }) {
   const open = investments.filter((v) => !v.closed_on);
@@ -101,7 +104,8 @@ export function InvestmentsCard({
         <>
           <span className="tabular font-serif text-[44px] leading-none">{inr(total)}</span>
           <p className="m-0 text-sm text-pretty text-ink-2">
-            {open.length} {open.length === 1 ? "investment" : "investments"}. Not counted in safe to spend.
+            {open.length} {open.length === 1 ? "investment" : "investments"}
+            {investedNow > 0 ? ` · ${inr(investedNow)} from this cycle’s savings` : ""}. Not counted in safe to spend.
           </p>
           {soon && (
             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-warn">

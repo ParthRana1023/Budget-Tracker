@@ -33,12 +33,12 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
   await expect(upiRow).toContainText("UPI");
   await expect(shopRow).not.toContainText("UPI");
 
-  const chips = page.getByRole("group", { name: "Filter by payment method" });
+  const chips = page.getByRole("group", { name: "Filter by payment method or income" });
   await chips.getByRole("button", { name: /^UPI/ }).click();
   await expect(page).toHaveURL(/[?&]method=upi\b/);
   await expect(upiRow).toBeVisible();
   await expect(shopRow).toHaveCount(0);
-  await expect(page.getByText("1 of 2 expenses · UPI · ₹640")).toBeVisible();
+  await expect(page.getByText("1 entry · UPI · − ₹640")).toBeVisible();
 
   // Kept across a reload; Not set added alongside.
   await page.reload();
@@ -49,7 +49,12 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
   await chips.getByRole("button", { name: /^UPI/ }).click();
   await chips.getByRole("button", { name: /^Not set/ }).click();
   await chips.getByRole("button", { name: /^Cash/ }).click();
-  await expect(page.getByText("Nothing paid with Cash this cycle.")).toBeVisible();
+  await expect(page.getByText("Nothing paid with Cash yet.")).toBeVisible();
+  // Income chips sit after the methods (handoff v6 §3).
+  await chips.getByRole("button", { name: /^Cash/ }).click();
+  await chips.getByRole("button", { name: /^Other income/ }).click();
+  await expect(page).toHaveURL(/method=in(%3A|:)other/);
+  await expect(page.getByText("No other income yet.")).toBeVisible();
   await chips.getByRole("button", { name: "All" }).click();
   await expect(page).not.toHaveURL(/method=/);
 

@@ -52,6 +52,8 @@ export interface Tx {
   recorded_amount?: number;
   recorded_currency?: string;
   category?: { name: string; type: string } | null;
+  /** Income only: its income_sources row (salary / other), for the ledger filter. */
+  income?: Array<{ type: string }> | null;
 }
 
 export interface Goal {

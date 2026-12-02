@@ -267,7 +267,7 @@ export async function removeAvatar(supabase, userId) {
 const PAGE = 1000;
 
 /**
- * Every transaction of the signed-in user (with category names), newest first, fetched
+ * Every transaction of the signed-in user (with category names and income types), newest first, fetched
  * page by page so large histories are not cut off at the API's row limit.
  * @param {any} supabase
  * @returns {Promise<{ data: any[], error: any }>}
@@ -277,7 +277,7 @@ export async function fetchAllTransactions(supabase) {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("transactions")
-      .select("*, category:categories(name, type)")
+      .select("*, category:categories(name, type), income:income_sources(type)")
       .order("date", { ascending: false })
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -305,7 +305,7 @@ export async function exportAllCsv(supabase) {
 export async function exportAllJson(supabase) {
   const { data, error } = await fetchAllTransactions(supabase);
   if (error) return { json: "", count: 0, error };
-  const entries = data.map(({ user_id, category, ...t }) => ({ ...t, category: category?.name ?? null }));
+  const entries = data.map(({ user_id, category, income, ...t }) => ({ ...t, category: category?.name ?? null }));
   return {
     json: JSON.stringify({ amountsIn: "minor units", currency: baseCurrency(), entries }, null, 2),
     count: data.length,

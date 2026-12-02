@@ -397,7 +397,7 @@ export default function Goals({
       ? {
           eyebrow: "Add to savings goal",
           title: mode.goal.name,
-          submit: amount > 0 ? `Add ${inr(amount)}` : "Add to goal",
+          submit: amount > 0 ? `${form.from === "held" ? "Move" : "Add"} ${inr(amount)}` : "Add to goal",
           size: "md" as const,
         }
       : mode?.kind === "new"
@@ -722,6 +722,39 @@ export default function Goals({
                   />
                 </div>
               </div>
+              <div className="flex flex-col gap-2">
+                <span id="g-from-l" className="eyebrow">
+                  Where from
+                </span>
+                <div role="radiogroup" aria-labelledby="g-from-l" className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["cycle", "This cycle’s savings"],
+                      ["held", "Savings I already have"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.from === k}
+                      onClick={() => set({ from: k })}
+                      className="h-10 cursor-pointer rounded-full border px-4 text-[13px] font-semibold transition-colors"
+                      style={{
+                        borderColor: form.from === k ? "var(--lime)" : "var(--line-2)",
+                        background: form.from === k ? "var(--lime-soft)" : "transparent",
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[13px] text-pretty text-muted">
+                  {form.from === "held"
+                    ? "Moves money you saved before this cycle into the goal. Safe to spend and this cycle’s savings don’t change; the ledger shows it as a transfer."
+                    : "Counts toward this cycle’s savings, like a regular transfer."}
+                </span>
+              </div>
               <div className="flex flex-col gap-3">
                 <label htmlFor="g-amt" className="eyebrow">
                   Amount
@@ -754,39 +787,6 @@ export default function Goals({
                       </button>
                     ))}
                 </div>
-              </div>
-              <div className="flex flex-col gap-2">
-                <span id="g-from-l" className="eyebrow">
-                  Where from
-                </span>
-                <div role="radiogroup" aria-labelledby="g-from-l" className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      ["cycle", "This cycle’s savings"],
-                      ["held", "Savings I already have"],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={form.from === k}
-                      onClick={() => set({ from: k })}
-                      className="h-10 cursor-pointer rounded-full border px-4 text-[13px] font-semibold transition-colors"
-                      style={{
-                        borderColor: form.from === k ? "var(--lime)" : "var(--line-2)",
-                        background: form.from === k ? "var(--lime-soft)" : "transparent",
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[13px] text-pretty text-muted">
-                  {form.from === "held"
-                    ? "Money you saved in earlier cycles. Safe to spend and this cycle’s savings stay as they are."
-                    : "Counts toward this cycle’s save-first amount. Anything above it comes off safe to spend."}
-                </span>
               </div>
               <div className="max-w-[320px]">
                 <DatePicker

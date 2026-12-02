@@ -64,6 +64,8 @@ export default function AccountBalance({
   // Money put into (or back from) investments moves the bank too (D1).
   const movesTo = (to: string) => (settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to) : 0);
   const tracked = trackedBalance(settings, entries, movesTo(today));
+  // Net money into investments since the "as of" day, named in the line under the figure (v6 §2).
+  const investedOut = Math.max(0, -movesTo(today));
   // The bank figure against the entries it had seen: later entries move the balance, not the gap.
   const gap = settings?.bank_date ? bankGap(settings, entries, movesTo(settings.bank_date)) : null;
   const seen = settings?.bank_date ? seenBy(entries, settings.bank_date, settings.bank_checked_at) : entries;
@@ -117,8 +119,9 @@ export default function AccountBalance({
         <>
           <span className="tabular font-serif text-[44px] leading-none">{inr(tracked)}</span>
           <p className="m-0 text-sm text-pretty text-ink-2">
-            From your entries since {dayLabel(settings!.balance_as_of!, today)}. Credit card spends count when you pay
-            the bill.
+            From your entries since {dayLabel(settings!.balance_as_of!, today)}
+            {investedOut > 0 ? `, less ${inr(investedOut)} invested` : ""}. Credit card spends count when you pay the
+            bill.
           </p>
           {gap !== null && gap !== 0 && (
             <div role="status" className="flex flex-col gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3">

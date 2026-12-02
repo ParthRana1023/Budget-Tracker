@@ -80,15 +80,13 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(tile).toContainText("₹900");
   await expect(page.getByTestId("safe-to-spend")).toHaveText(safe ?? "");
 
-  // Ledger: a transfer row and its own filter chip.
+  // Ledger: a transfer row (v6 §3 dropped its filter chip).
   await show(page, "Ledger");
   const row = page.getByRole("button", { name: /^Edit Card bill paid/ });
   await expect(row).toContainText("HDFC Regalia · Transfer · Paid from savings account");
   await expect(row).toContainText("⇄");
-  const chips = page.getByRole("group", { name: "Filter by payment method" });
-  await chips.getByRole("button", { name: /^Card payments/ }).click();
-  await expect(row).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Edit DMart/ })).toHaveCount(0);
+  const chips = page.getByRole("group", { name: "Filter by payment method or income" });
+  await expect(chips.getByRole("button", { name: /^Card payments/ })).toHaveCount(0);
 
   // A second card: Log expense asks which card.
   await page.goto("/settings?s=card");

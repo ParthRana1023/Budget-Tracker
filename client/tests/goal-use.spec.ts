@@ -69,8 +69,8 @@ test("add money to a goal from savings I already have: safe to spend unchanged",
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Amount").fill("100000");
   await dialog.getByRole("radio", { name: "Savings I already have" }).click();
-  await expect(dialog).toContainText("Safe to spend and this cycle’s savings stay as they are.");
-  await dialog.getByRole("button", { name: "Add ₹1,00,000" }).click();
+  await expect(dialog).toContainText("Safe to spend and this cycle’s savings don’t change");
+  await dialog.getByRole("button", { name: "Move ₹1,00,000" }).click();
 
   await expect(
     page.getByRole("status").filter({ hasText: "Moved ₹1,00,000 of earlier savings to Car · safe to spend unchanged" }),

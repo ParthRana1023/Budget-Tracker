@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
+import { Download, Landmark, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
 import { savePreferences } from "@/lib/settings.mjs";
@@ -123,7 +123,7 @@ export function SignOutDialog({ open, onClose }: { open: boolean; onClose: () =>
   );
 }
 
-/** Round avatar (photo or initials) opening Account profile, Settings and Sign out. */
+/** Round avatar (photo or initials) opening Account profile, Investments, Settings and Sign out. */
 function AccountMenu({
   account,
   inAccount,
@@ -212,6 +212,10 @@ function AccountMenu({
             <Link role="menuitem" href="/settings/account" onClick={() => close(false)} className={ITEM}>
               <User size={15} className="flex-none" />
               Account profile
+            </Link>
+            <Link role="menuitem" href="/investments" onClick={() => close(false)} className={ITEM}>
+              <Landmark size={15} className="flex-none" />
+              Investments
             </Link>
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>
               <SettingsIcon size={15} className="flex-none" />

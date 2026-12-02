@@ -64,3 +64,15 @@ test("each entry in the base it was recorded in: a base switch keeps older entri
     "2026-12-04,expense,,25.00,USD,Lunch,,|2026-11-10,expense,,2000.00,INR,Groceries,,|2026-11-11,expense,,2000.00,INR,Rice,,",
   );
 });
+
+test("earlier savings moved into a goal export as earlier_savings_to_goal", () => {
+  const csv = transactionsToCsv([
+    { id: "h", amount: 100000, type: "savings_transfer", source: "held_savings", date: "2026-11-05", note: "Goa" },
+    { id: "s", amount: 100000, type: "savings_transfer", date: "2026-11-05", note: "Goa" },
+  ]);
+  const types = csv
+    .split("\r\n")
+    .slice(1)
+    .map((l) => l.split(",")[1]);
+  assert.deepEqual(types, ["earlier_savings_to_goal", "savings_transfer"]);
+});

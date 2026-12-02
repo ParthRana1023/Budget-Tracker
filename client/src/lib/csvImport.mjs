@@ -102,7 +102,7 @@ export function checkImport(text, { categories, existing = [] }) {
     const date = importDate(get(at.date)),
       type = (get(at.type) || "expense").toLowerCase();
     if (!date) return skip("Date isn’t like 2026-11-14 or 14/11/2026");
-    if (type === "savings_transfer" || type === "reserve_transfer")
+    if (type === "savings_transfer" || type === "reserve_transfer" || type === "earlier_savings_to_goal")
       return skip("Savings and reserve moves aren’t imported");
     if (type !== "expense" && type !== "income" && type !== "card_payment")
       return skip(`Unknown type “${get(at.type)}”`);

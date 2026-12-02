@@ -31,7 +31,8 @@ import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
 import {
-  CARD_PAYMENTS,
+  filterKeyOf,
+  INCOME_FILTERS,
   methodLabel,
   methodShort,
   NOT_SET,
@@ -56,7 +57,15 @@ const METHOD_ICON = {
 /** Bulk toolbar selects, on the --ink bar. */
 const TOOL_SELECT =
   "h-10 min-w-0 flex-[1_1_140px] cursor-pointer rounded-full border border-line-2 bg-tile px-3.5 text-[13px] font-semibold text-ink outline-none disabled:cursor-default disabled:opacity-50";
-const nameOf = (k: string) => (k === "none" ? NOT_SET : k === CARD_PAYMENTS ? "Card payments" : methodLabel(k));
+const INCOME_NAMES = new Map<string, string>(INCOME_FILTERS);
+const nameOf = (k: string) => (k === "none" ? NOT_SET : (INCOME_NAMES.get(k) ?? methodLabel(k)));
+/** The empty filter's line (handoff v6 §3): methods only, one income kind, or a mix. */
+const emptyText = (f: string[]) => {
+  const names = f.map(nameOf).join(" or ");
+  if (f.every((k) => !k.startsWith("in:"))) return `Nothing paid with ${names} yet.`;
+  if (f.length === 1) return f[0] === "in:salary" ? "No salary entries yet." : "No other income yet.";
+  return `No entries match ${names}.`;
+};
 
 export default function Ledger({
   entries,
@@ -113,7 +122,8 @@ export default function Ledger({
     } catch {}
   };
 
-  // [] = everything; otherwise expenses paid any of these ways ("none" = Not set).
+  // [] = everything; otherwise expenses paid any of these ways ("none" = Not set) or income of
+  // these kinds (in:salary, in:other). Keys combine with OR.
   const [filter, setFilter] = useState<string[]>([]);
   useEffect(() => setFilter(parseMethodFilter(new URLSearchParams(window.location.search).get("method"))), []);
   const pick = (next: string[]) => {
@@ -125,11 +135,9 @@ export default function Ledger({
   };
   const dragScroll = useDragScroll<HTMLDivElement>();
   const expenses = entries.filter((t) => t.type === "expense");
-  const payments = entries.filter((t) => t.type === "card_payment");
+  const incomes = entries.filter((t) => t.type === "income");
   const cardName = new Map(cards.map((c) => [c.id, c.name]));
   const namedCards = cards.filter((c) => !c.archived_at).length > 1;
-  // Card payments filter as their own key (CARD_PAYMENTS), next to the expense methods.
-  const methodOf = (t: Tx) => (t.type === "card_payment" ? CARD_PAYMENTS : (t.payment_method ?? "none"));
   const filtering = filter.length > 0;
   // Search (handoff v4 §5) combines with the method filter.
   const [q, setQ] = useState("");
@@ -137,10 +145,11 @@ export default function Ledger({
   const catName = (id: string | null | undefined) => (id ? byId.get(id)?.name : undefined);
   const shown = entries.filter(
     (t) =>
-      (!filtering || ((t.type === "expense" || t.type === "card_payment") && filter.includes(methodOf(t)))) &&
+      (!filtering || filter.includes(filterKeyOf(t) ?? "")) &&
       ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)),
   );
   const spent = shown.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
+  const earned = shown.filter((t) => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
   const n = shown.length;
   const cycles = useMemo(
     () => ledgerCycles({ transactions: entries, schedule, today, lockedThrough }),
@@ -353,56 +362,51 @@ export default function Ledger({
               )}
             </div>
           )}
-          {(expenses.length > 0 || payments.length > 0) && (
+          {(expenses.length > 0 || incomes.length > 0) && (
             <div
               role="group"
-              aria-label="Filter by payment method"
+              aria-label="Filter by payment method or income"
               {...dragScroll}
               className="-mx-0.5 flex items-center gap-1.5 overflow-x-auto px-0.5 pt-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <ListFilter size={16} aria-hidden className="flex-none text-muted" />
-              {[
-                ["", "All"] as const,
-                ...PAYMENT_METHODS,
-                ["none", NOT_SET] as const,
-                ...(cards.length || payments.length ? [[CARD_PAYMENTS, "Card payments"] as const] : []),
-              ].map(([k, label]) => {
-                const on = k ? filter.includes(k) : !filtering;
-                const count = k
-                  ? (k === CARD_PAYMENTS ? payments : expenses).filter((t) => methodOf(t) === k).length
-                  : 0;
-                return (
-                  <button
-                    key={k || "all"}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() =>
-                      pick(!k ? [] : on ? filter.filter((x) => x !== k) : parseMethodFilter([...filter, k].join(",")))
-                    }
-                    className="flex h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[250ms] active:scale-95 max-[720px]:h-10"
-                    style={{
-                      borderColor: on ? "var(--lime)" : "var(--line)",
-                      background: on ? "var(--lime-soft)" : "transparent",
-                      color: on ? "var(--ink)" : "var(--ink-2)",
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      className="flex overflow-hidden transition-[width,opacity] duration-200"
-                      // Hidden, it also takes back the 6px gap, so the label stays centred.
-                      style={{ width: on && k ? 12 : 0, marginRight: on && k ? 0 : -6, opacity: on && k ? 1 : 0 }}
+              {[["", "All"] as const, ...PAYMENT_METHODS, ["none", NOT_SET] as const, ...INCOME_FILTERS].map(
+                ([k, label]) => {
+                  const on = k ? filter.includes(k) : !filtering;
+                  const count = k ? entries.filter((t) => filterKeyOf(t) === k).length : 0;
+                  return (
+                    <button
+                      key={k || "all"}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        pick(!k ? [] : on ? filter.filter((x) => x !== k) : parseMethodFilter([...filter, k].join(",")))
+                      }
+                      className="flex h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[250ms] active:scale-95 max-[720px]:h-10"
+                      style={{
+                        borderColor: on ? "var(--lime)" : "var(--line)",
+                        background: on ? "var(--lime-soft)" : "transparent",
+                        color: on ? "var(--ink)" : "var(--ink-2)",
+                      }}
                     >
-                      <Check size={12} className="flex-none" />
-                    </span>
-                    {label}
-                    {k && (
-                      <span className="tabular font-medium" style={{ color: on ? "var(--ink-2)" : "var(--muted)" }}>
-                        {count}
+                      <span
+                        aria-hidden
+                        className="flex overflow-hidden transition-[width,opacity] duration-200"
+                        // Hidden, it also takes back the 6px gap, so the label stays centred.
+                        style={{ width: on && k ? 12 : 0, marginRight: on && k ? 0 : -6, opacity: on && k ? 1 : 0 }}
+                      >
+                        <Check size={12} className="flex-none" />
                       </span>
-                    )}
-                  </button>
-                );
-              })}
+                      {label}
+                      {k && (
+                        <span className="tabular font-medium" style={{ color: on ? "var(--ink-2)" : "var(--muted)" }}>
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                },
+              )}
             </div>
           )}
           {/* Re-keyed on each filter change, so the rows fade in afresh. */}
@@ -417,7 +421,9 @@ export default function Ledger({
             {filtering && !query && n > 0 && (
               <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1.5 text-[13px] text-muted">
                 <span className="tabular">
-                  {n} of {expenses.length} expenses · {filter.map(nameOf).join(", ")} · {inr(spent)}
+                  {entriesWord(n)} · {filter.map(nameOf).join(", ")}
+                  {spent > 0 && ` · − ${inr(spent)}`}
+                  {earned > 0 && ` · + ${inr(earned)}`}
                 </span>
                 <button type="button" onClick={() => pick([])} className={LINK_BUTTON}>
                   Show all
@@ -641,9 +647,7 @@ export default function Ledger({
               </div>
             )}
             {n === 0 && filtering && !query && (
-              <p className="m-0 pt-3.5 pb-1.5 font-serif text-xl text-pretty text-ink-2 italic">
-                Nothing paid with {filter.map(nameOf).join(" or ")} this cycle.
-              </p>
+              <p className="m-0 pt-3.5 pb-1.5 font-serif text-xl text-pretty text-ink-2 italic">{emptyText(filter)}</p>
             )}
             {!thisCycle && !filtering && !query && (
               <div className="flex flex-col items-start gap-3 pt-[22px] pb-1.5">

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { methodLabel, methodShort, parseMethod, parseMethodFilter, spendByMethod } from "./paymentMethods.mjs";
+import {
+  filterKeyOf,
+  methodLabel,
+  methodShort,
+  parseMethod,
+  parseMethodFilter,
+  spendByMethod,
+} from "./paymentMethods.mjs";
 
 test("labels and CSV parsing", () => {
   assert.equal(methodLabel("credit_card"), "Credit card");
@@ -38,9 +45,15 @@ test("short names and the ledger filter in the URL", () => {
   assert.deepEqual(parseMethodFilter("none,cash"), ["cash", "none"], "picker order, Not set last");
   assert.deepEqual(parseMethodFilter("cash,cheque,,"), ["cash"], "unknown keys dropped");
   assert.deepEqual(parseMethodFilter(null), []);
-  assert.deepEqual(
-    parseMethodFilter("card_payment,credit_card"),
-    ["credit_card", "card_payment"],
-    "card payments last",
-  );
+  assert.deepEqual(parseMethodFilter("card_payment,credit_card"), ["credit_card"], "old card payments key dropped");
+  assert.deepEqual(parseMethodFilter("in:other,upi,in:salary"), ["upi", "in:salary", "in:other"], "income last");
+});
+
+test("the filter key an entry matches", () => {
+  assert.equal(filterKeyOf({ type: "expense", payment_method: "cash" }), "cash");
+  assert.equal(filterKeyOf({ type: "expense" }), "none");
+  assert.equal(filterKeyOf({ type: "income", income: [{ type: "salary" }] }), "in:salary");
+  assert.equal(filterKeyOf({ type: "income", income: [{ type: "variable" }] }), "in:other");
+  assert.equal(filterKeyOf({ type: "income", income: [] }), "in:other", "no income row = other");
+  assert.equal(filterKeyOf({ type: "card_payment" }), null);
 });

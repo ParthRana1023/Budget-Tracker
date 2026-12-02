@@ -26,17 +26,36 @@ export const NOT_SET = "Not set";
 /** "Debit" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
 export const methodShort = (key) => (key && SHORT.get(key)) || "";
 
-/** Ledger filter key for card bill payments (entries of type card_payment, not expenses). */
-export const CARD_PAYMENTS = "card_payment";
+/** Ledger filter keys for income (handoff v6 §3), after the payment methods. */
+export const INCOME_FILTERS = /** @type {const} */ ([
+  ["in:salary", "Salary"],
+  ["in:other", "Other income"],
+]);
 
 /**
- * A ledger filter from the URL (?method=cash,none): known keys, "none" and card payments, in picker order.
+ * A ledger filter from the URL (?method=cash,in:salary): known keys in chip order. Old keys
+ * (card_payment) are dropped.
  * @param {string | null | undefined} param @returns {string[]}
  */
 export const parseMethodFilter = (param) => {
   const want = new Set((param ?? "").split(",").map((s) => s.trim()));
-  return [...PAYMENT_METHODS.map(([k]) => k), "none", CARD_PAYMENTS].filter((k) => want.has(k));
+  return [...PAYMENT_METHODS.map(([k]) => k), "none", ...INCOME_FILTERS.map(([k]) => k)].filter((k) => want.has(k));
 };
+
+/**
+ * The ledger filter key an entry matches: its payment method ("none" when unset) for an expense,
+ * in:salary / in:other for income (from its income_sources row; none = other). Null otherwise.
+ * @param {{ type: string, payment_method?: string | null, income?: Array<{ type: string }> | null }} t
+ * @returns {string | null}
+ */
+export const filterKeyOf = (t) =>
+  t.type === "expense"
+    ? (t.payment_method ?? "none")
+    : t.type === "income"
+      ? t.income?.[0]?.type === "salary"
+        ? "in:salary"
+        : "in:other"
+      : null;
 
 /** "Debit card" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
 export const methodLabel = (key) => (key && LABELS.get(/** @type {PaymentMethod} */ (key))) || "";
