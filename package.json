@@ -1,6 +1,6 @@
 {
   "name": "personal-budget-tracker",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "description": "Savings-first personal budget tracker with live Safe-to-Spend calculations, variable pay isolation, and fast 3-tap expense logging.",
   "private": true,
   "author": "Parth Rana",
@@ -36,6 +36,6 @@
   },
   "devDependencies": {
     "prettier": "^3.10.1",
-    "supabase": "^3.4.0"
+    "supabase": "^3.5.0"
   }
 }

@@ -1,6 +1,6 @@
 # SaveFirst
 
-> A privacy-conscious, savings-first personal budget tracker that calculates your daily safe-to-spend, protects your savings target on payday, and isolates variable income.
+> A privacy-conscious, savings-first personal budget tracker that calculates your daily safe-to-spend, protects your savings target on payday, and keeps goals and investments apart from everyday money.
 
 [![CI](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -11,24 +11,26 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ## Features
 
-- **Save-First Allocation**: Sets aside your target savings percentage immediately on payday before budgeting flexible spending.
+- **Save-First Allocation**: Sets aside your savings first on payday, as a percentage of salary or a fixed amount, before budgeting flexible spending.
 - **Dynamic Safe to Spend**: Real-time daily spending allowance calculated across your actual pay cycle with instant visual feedback.
 - **Pay Cycle Intelligence**:
   - Flexible paydays (1st–28th, or 31st for the last day of the month).
-  - Effective-dated plan changes: schedule salary, payday, or savings % adjustments for _This cycle_ or _Next cycle_.
+  - Effective-dated plan changes: schedule salary, payday, or savings (% or amount) adjustments for _This cycle_ or _Next cycle_.
   - Full audit history of plan changes with instant 15-minute undo capability.
-- **Variable Pay & Windfalls**: Bonuses and incentives are held safely aside until received in your bank, then split across savings goals, an annual bills reserve, and everyday spending.
+- **Income**: Salary or other income, counted once it reaches your bank. Bonuses are other income; what's left at payday is split by your leftover rule.
+- **Account Balance**: Your balance worked out from what you've logged (net since you started logging, or from an optional starting balance). Check it against your bank, and fix old entries to close a gap, with one Undo.
+- **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Expected interest for fixed-rate types, reminders when interest is due or an investment matures, interest split across savings, goals and spending, closing with a gain or loss, and delete. Only savings that aren't in goals can be invested.
 - **Early Income Handling**: Income arriving 1–5 days before payday can optionally count toward the next cycle without skewing current safe-to-spend.
 - **Multiple Currencies**:
   - Pick a base currency from 30 (the ones the ECB publishes rates for). Before your first entry it changes at once; after that a new base starts with your next cycle (Keep cancels it), so a cycle never mixes two.
-  - At the switch, salary, money already saved and income on hold are converted once; bills, limits and goals set in the old base keep their amount and follow each cycle's rate. Older cycles in Reports, the reserve and goal totals are shown in today's base at the current cycle's rate.
+  - At the switch, salary, the save-first amount, balances, investments and money already saved are converted once; bills, limits and goals set in the old base keep their amount and follow each cycle's rate. Older cycles in Reports and goal totals are shown in today's base at the current cycle's rate.
   - Log expenses, bills, category limits and goal targets in any of them. Each keeps what you typed and the rate on the day your cycle started.
   - Bills, limits and goal targets re-price at each new cycle's rate; logged entries keep theirs.
   - If the rates service is down, the last cached rate is used and you can type your own.
 - **Payment Methods**: Tag expenses with how they were paid (card, UPI, cash and more), with defaults per recurring bill, a Ledger filter and a Reports breakdown.
 - **Credit Cards**: Several cards, each with its statement and due day. The Dashboard shows what you owe on each and when it's due, with reminders before the due date. Card spend counts toward safe to spend when you spend it, so paying the bill never counts twice.
 - **Cycle Review & Rollover**: Near payday, review the cycle and choose how its leftover is placed: carried into the next cycle, saved, or moved to goals, always the whole amount. A payday job applies your choice, along with any new category limits.
-- **Goals**: Sub-goals, goals with or without an end date, and Undo for splitting or deleting a goal.
+- **Goals**: Sub-goals, goals with or without an end date, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
 - **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), and split one expense across up to 5 categories.
 - **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders and a weekly summary with what's safe to spend.
 - **Spending Habits & Analytics**:
@@ -251,6 +253,7 @@ Budget-Tracker/
 │   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks
 │   │   │   ├── dashboard/      # Safe to spend, Until Payday, Ledger, Budgets
+│   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   └── settings/       # Settings and Account management views
 │   │   ├── components/         # React UI components & dialog popups
