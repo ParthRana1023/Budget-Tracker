@@ -155,3 +155,24 @@ export const PILL_LIME = `${PILL} border-0 bg-lime font-bold text-lime-ink activ
 export const LINK_BUTTON =
   "cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-lime-text hover:text-ink";
 export const CARD_H2 = "m-0 font-serif text-[28px] leading-none font-normal";
+
+/** An investment (v5 §5): kept apart from safe to spend. Amounts in minor units. */
+export type Investment = {
+  id: string;
+  kind: string;
+  name: string;
+  /** The lump sum, or the monthly instalment for monthly types. */
+  amount: number;
+  /** % a year; null for market-linked types. */
+  rate: number | null;
+  compound: boolean;
+  payout: "" | "maturity" | "monthly" | "quarterly" | "halfyearly" | "yearly";
+  start_date: string;
+  maturity_date: string | null;
+  closed_on: string | null;
+  closed_amount: number | null;
+  closed_gain: number;
+  created_at?: string;
+};
+/** An interest payment: kept in the investment, or paid out as income. */
+export type InvestmentInterest = { id: string; investment_id: string; amount: number; date: string; kept: boolean };

@@ -49,8 +49,10 @@ export default function PwaRegister() {
       if ("caches" in window) void caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
     };
     window.addEventListener(CONSENT_EVENT, dropOffline);
-    if (!offlineAllowed(document.cookie)) {
-      dropOffline();
+    // Dev chunks keep their URL when the code changes, so a cached one hydrates old code.
+    if (!offlineAllowed(document.cookie) || process.env.NODE_ENV !== "production") {
+      void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
+      if ("caches" in window) void caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
       return () => {
         navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
         window.removeEventListener(CONSENT_EVENT, dropOffline);

@@ -27,6 +27,8 @@ import { OfflineBanner, OfflineShell } from "./dashboard/Offline";
 import { useOnline } from "./ui/useOnline";
 import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
+import Investments, { InvestmentsCard } from "./dashboard/Investments";
+import { valueOf } from "@/lib/investments.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
 import UntilPayday from "./dashboard/UntilPayday";
 import Notices, { type Note } from "./dashboard/Notices";
@@ -43,6 +45,8 @@ import {
   type CreditCard,
   type Goal,
   type IncomeSource,
+  type Investment,
+  type InvestmentInterest,
   type RecurringItem,
   type Settings,
   type Tx,
@@ -56,7 +60,7 @@ import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
 import CardBillDialog from "./dashboard/popups/CardBillDialog";
 import ReviewDialog, { monthName, type Review } from "./dashboard/popups/ReviewDialog";
-import { REVIEW_DAYS, liveGoals, rolloverParts } from "@/lib/rollover.mjs";
+import { REVIEW_DAYS, liveGoals, resolveRule, rolloverParts } from "@/lib/rollover.mjs";
 import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
@@ -89,7 +93,8 @@ const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
 const urlFor = (v: View) => (v === "dashboard" ? "/dashboard" : v === "reports" ? "/dashboard?view=reports" : `/${v}`);
 const viewAt = (path: string, search: string): View => {
   const v = path.slice(1) as View;
-  if (PHONE_VIEWS.includes(v)) return v;
+  // Investments is its own page on every screen size.
+  if (PHONE_VIEWS.includes(v) || v === "investments") return v;
   return new URLSearchParams(search).get("view") === "reports" ? "reports" : "dashboard";
 };
 const NAV_TAB: Record<View, NavTab> = {
@@ -100,6 +105,7 @@ const NAV_TAB: Record<View, NavTab> = {
   bills: "more",
   budgets: "more",
   goals: "more",
+  investments: "home",
 };
 /** Where a phone page lives on the wide Dashboard. */
 const SECTION: Partial<Record<View, string>> = {
@@ -117,6 +123,7 @@ const OFFLINE_EYEBROW: Record<View, string> = {
   bills: "Bills & recurring",
   budgets: "Budgets",
   goals: "Goals",
+  investments: "Investments",
 };
 
 interface DashboardClientProps {
@@ -129,6 +136,8 @@ interface DashboardClientProps {
   initialContributions: Contribution[];
   initialRecurringItems: RecurringItem[];
   initialCards: CreditCard[];
+  initialInvestments: Investment[];
+  initialInterest: InvestmentInterest[];
   /** "reports" for /dashboard?view=reports; a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
@@ -155,6 +164,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [contributions, setContributions] = useState(props.initialContributions);
   const [recurringItems, setRecurringItems] = useState(props.initialRecurringItems);
   const [cards, setCards] = useState(props.initialCards);
+  const [investments, setInvestments] = useState(props.initialInvestments);
+  const [interest, setInterest] = useState(props.initialInterest);
   const [notesOff, setNotesOff] = useState<string[]>([]);
   const [fxNote, setFxNote] = useState<
     { kind: "stale"; date: string } | { kind: "updated"; rates: Array<[string, number]> } | null
@@ -555,17 +566,21 @@ export default function DashboardClient(props: DashboardClientProps) {
       contribs.filter((c) => c.goal_id === g.id).reduce((t, c) => t + Number(c.amount), 0),
     0,
   );
+  const investedTotal = investments.filter((v) => !v.closed_on).reduce((s, v) => s + valueOf(v, interest, today), 0);
   const morePlan = {
     bills: billsLeft ? `${billsLeft} still to pay this cycle` : "All paid this cycle",
     budgets: `${inr(model.flexSpent)} of ${inr(model.flexBudget)} spent`,
     goals: goals.length
       ? `${goals.length} ${goals.length === 1 ? "goal" : "goals"} · ${inr(goalsSaved)} saved`
       : "No goals yet",
+    investments: investments.some((v) => !v.closed_on)
+      ? `${investments.filter((v) => !v.closed_on).length} open · ${inr(investedTotal)}`
+      : "None yet",
   };
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, inc, goal, contrib, rec, card, bal] = await Promise.all([
+    const [cat, tx, inc, goal, contrib, rec, card, bal, inv, intr] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("income_sources").select("*").eq("user_id", userId),
@@ -579,8 +594,10 @@ export default function DashboardClient(props: DashboardClientProps) {
         .select("balance_amount, balance_as_of, bank_amount, bank_date")
         .eq("user_id", userId)
         .maybeSingle(),
+      supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
+      supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
     ]);
-    const failedQuery = [cat, tx, inc, goal, contrib, rec, card, bal].find((r) => r.error);
+    const failedQuery = [cat, tx, inc, goal, contrib, rec, card, bal, inv, intr].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -596,6 +613,8 @@ export default function DashboardClient(props: DashboardClientProps) {
     setRecurringItems(rec.data as RecurringItem[]);
     setCards(card.data as CreditCard[]);
     if (bal.data) setSettings((s) => s && { ...s, ...bal.data });
+    setInvestments(inv.data as Investment[]);
+    setInterest(intr.data as InvestmentInterest[]);
     return true;
   };
 
@@ -835,11 +854,26 @@ export default function DashboardClient(props: DashboardClientProps) {
             today={today}
             onChanged={refreshData}
             cards={cards}
+            investments={investments}
+            interest={interest}
+            onInvestments={() => go("investments")}
             convertedNote={
               switched && switchRate && txs.some((t) => t.recorded_currency)
                 ? `Before ${shortDate(switched.on)}, amounts are converted from ${switched.from} at today’s rate (${rateEquation(switched.from, switchRate)}).`
                 : null
             }
+          />
+        ) : view === "investments" ? (
+          <Investments
+            investments={investments}
+            interest={interest}
+            goals={goals}
+            contributions={contribs}
+            rule={resolveRule(reviews?.own, reviews?.last).rule}
+            today={today}
+            earliest={cycleBefore(period, settings).startStr}
+            act={act}
+            onBack={() => go("dashboard")}
           />
         ) : view === "more" ? (
           <More
@@ -934,6 +968,13 @@ export default function DashboardClient(props: DashboardClientProps) {
                     cycleStart={period.startStr}
                     act={act}
                     refresh={refreshData}
+                    investments={investments}
+                  />
+                  <InvestmentsCard
+                    investments={investments}
+                    interest={interest}
+                    today={today}
+                    onOpen={() => go("investments")}
                   />
                   <section
                     className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
@@ -1029,6 +1070,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     cycleStart={period.startStr}
                     onChanged={async () => void (await refreshData())}
                     onUse={(g) => openExpense({ fromGoal: g, amount: g.held, note: g.name })}
+                    onInvestments={() => go("investments")}
                   />
                 )}
               </div>

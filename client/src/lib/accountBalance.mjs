@@ -25,11 +25,12 @@ export function bankSign(t) {
 /**
  * The balance from the "as of" figure and every entry dated on or after it. Null until set.
  * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries
+ * @param {number} [extra] money moved by other means since then (investments.mjs bankMoves)
  * @returns {number | null}
  */
-export function trackedBalance(s, entries) {
+export function trackedBalance(s, entries, extra = 0) {
   if (s?.balance_amount == null || !s.balance_as_of) return null;
-  let b = Number(s.balance_amount);
+  let b = Number(s.balance_amount) + extra;
   for (const t of entries) if (t.date >= s.balance_as_of) b += bankSign(t) * Number(t.amount);
   return Math.round(b);
 }
@@ -53,10 +54,10 @@ export function netSinceLogging(entries) {
 
 /**
  * Bank figure − tracked balance; null without both. Negative: more left the account than logged.
- * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries
+ * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries @param {number} [extra] as trackedBalance
  */
-export function bankGap(s, entries) {
-  const tracked = trackedBalance(s, entries);
+export function bankGap(s, entries, extra = 0) {
+  const tracked = trackedBalance(s, entries, extra);
   return tracked === null || s?.bank_amount == null ? null : Number(s.bank_amount) - tracked;
 }
 

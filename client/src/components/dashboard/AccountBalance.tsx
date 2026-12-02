@@ -22,7 +22,8 @@ import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import { cleanAmount, paise, toField } from "./popups/parts";
-import type { Category, Settings, Tx } from "./types";
+import { bankMoves } from "@/lib/investments.mjs";
+import type { Category, Investment, Settings, Tx } from "./types";
 
 type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,
@@ -44,7 +45,10 @@ export default function AccountBalance({
   cycleStart,
   act,
   refresh,
+  investments = [],
 }: {
+  /** Investments: what went into them left the bank. */
+  investments?: Investment[];
   settings: Settings | null;
   /** Every entry, in today's base. */
   entries: Tx[];
@@ -56,9 +60,15 @@ export default function AccountBalance({
   act: Act;
   refresh: () => Promise<unknown>;
 }) {
-  const tracked = trackedBalance(settings, entries);
-  const gap = bankGap(settings, entries);
-  const logged = tracked === null ? netSinceLogging(entries) : null;
+  // Money put into (or back from) investments moves the bank too (D1).
+  const moves = settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, today) : 0;
+  const tracked = trackedBalance(settings, entries, moves);
+  const gap = bankGap(settings, entries, moves);
+  const fromEntries = tracked === null ? netSinceLogging(entries) : null;
+  const logged = fromEntries && {
+    ...fromEntries,
+    net: fromEntries.net + bankMoves(investments, fromEntries.since, today),
+  };
   const [q, setQ] = useState<null | "set" | "check">(null);
   const [fixOpen, setFixOpen] = useState(false);
 

@@ -87,7 +87,11 @@ export function projectUntilPayday({
     if (t.type === "expense" && !t.from_reserve && !t.from_goal) dv = -amt(t);
     else if (t.type === "income" && day > 1)
       dv = amt(t); // pay on day 1 is part of the opening amount
-    else if ((t.type === "savings_transfer" && t.source === "windfall") || t.type === "reserve_transfer") dv = -amt(t);
+    else if (
+      (t.type === "savings_transfer" && (t.source === "windfall" || t.source === "interest")) ||
+      t.type === "reserve_transfer"
+    )
+      dv = -amt(t);
     if (!dv) continue;
     delta.set(day, (delta.get(day) ?? 0) + dv);
     const p = past.get(day) ?? { flex: 0, items: [] };

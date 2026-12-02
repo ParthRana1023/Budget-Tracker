@@ -65,7 +65,8 @@ export function buildCycleModel({
     else if (t.type === "carry_over") carryIn += amt(t);
     else if (t.type === "savings_transfer") {
       // Leftover moved to savings at payday counts outside the target, like windfall savings.
-      if (t.source === "windfall" || t.source === "rollover") windfallSaved += amt(t);
+      // Interest split into savings or goals counts outside the target too.
+      if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") windfallSaved += amt(t);
       // Savings from earlier cycles moved into a goal: already saved, not this cycle's money.
       else if (t.source !== "held_savings") regularSaved += amt(t);
     } else if (t.type === "reserve_transfer") reservedThisCycle += amt(t);

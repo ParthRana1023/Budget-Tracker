@@ -151,7 +151,10 @@ export default function Goals({
   cycleStart,
   onChanged,
   onUse,
+  onInvestments,
 }: {
+  /** Opens the Investments page (handoff v5 §5: reached from Goals too). */
+  onInvestments?: () => void;
   goals: Goal[];
   contributions: Contribution[];
   userId: string;
@@ -652,9 +655,16 @@ export default function Goals({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line-2 pb-2.5">
         <h2 className={CARD_H2}>Goals</h2>
-        <button type="button" onClick={() => open({ kind: "new" })} className={LINK_BUTTON}>
-          New goal
-        </button>
+        <span className="flex items-baseline gap-4">
+          {onInvestments && (
+            <button type="button" onClick={onInvestments} className={LINK_BUTTON}>
+              Investments
+            </button>
+          )}
+          <button type="button" onClick={() => open({ kind: "new" })} className={LINK_BUTTON}>
+            New goal
+          </button>
+        </span>
       </div>
       {top.map(goalRow)}
       {goals.length === 0 && (

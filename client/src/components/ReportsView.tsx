@@ -3,6 +3,8 @@
 // Reports (design handoff, Reports): Overview, Spending habits, Categories, Plan ahead.
 // Most figures open a side panel listing the entries behind them.
 
+import { InvestmentsReport } from "./dashboard/Investments";
+import type { Investment, InvestmentInterest } from "./dashboard/types";
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr, inrShort } from "@/lib/money.mjs";
@@ -118,7 +120,14 @@ export default function ReportsView({
   grouping = "cycle",
   convertedNote = null,
   cards = [],
+  investments = [],
+  interest = [],
+  onInvestments,
 }: {
+  /** Investments and their interest, for the Overview's Investments section (handoff v5 §6). */
+  investments?: Investment[];
+  interest?: InvestmentInterest[];
+  onInvestments?: () => void;
   transactions: Tx[];
   categories: Category[];
   settings: Settings | null;
@@ -201,6 +210,10 @@ export default function ReportsView({
   };
 
   // ------------------------------------------------------------------ Overview
+  // Investments (handoff v5 §6): on Overview after Savings rate, once there are any.
+  const invSection = onInvestments && (investments.length > 0 || interest.length > 0) && (
+    <InvestmentsReport investments={investments} interest={interest} today={today} onOpen={onInvestments} />
+  );
   const overview = () => {
     const soFar = cur.flex,
       last3 = done.slice(-3);
@@ -458,6 +471,8 @@ export default function ReportsView({
             ))}
           </div>
         </section>
+
+        {invSection}
 
         <div className="flex flex-wrap gap-3.5">
           <section className={`${CARD} flex-[3_1_480px]`}>
@@ -1403,19 +1418,22 @@ export default function ReportsView({
 
       <div id="rp-panel" role="tabpanel" aria-labelledby={`rtab-${tab}`} className="flex flex-col gap-3.5">
         {empty ? (
-          <section className={`${CARD} sf-rise`}>
-            <span className="eyebrow">{TABS.find(([k]) => k === tab)![1]}</span>
-            <h2 className="m-0 font-serif text-[clamp(32px,5vw,44px)] leading-none font-normal text-pretty">
-              {EMPTY[tab][0]}
-            </h2>
-            <p className="m-0 max-w-[520px] text-ink-2">{EMPTY[tab][1]}</p>
-            <a
-              href="/dashboard?modal=expense"
-              className="flex h-11 items-center self-start rounded-full bg-lime px-5 text-sm font-bold text-lime-ink"
-            >
-              Log an expense
-            </a>
-          </section>
+          <>
+            <section className={`${CARD} sf-rise`}>
+              <span className="eyebrow">{TABS.find(([k]) => k === tab)![1]}</span>
+              <h2 className="m-0 font-serif text-[clamp(32px,5vw,44px)] leading-none font-normal text-pretty">
+                {EMPTY[tab][0]}
+              </h2>
+              <p className="m-0 max-w-[520px] text-ink-2">{EMPTY[tab][1]}</p>
+              <a
+                href="/dashboard?modal=expense"
+                className="flex h-11 items-center self-start rounded-full bg-lime px-5 text-sm font-bold text-lime-ink"
+              >
+                Log an expense
+              </a>
+            </section>
+            {tab === "overview" && invSection}
+          </>
         ) : tab === "overview" ? (
           overview()
         ) : tab === "habits" ? (

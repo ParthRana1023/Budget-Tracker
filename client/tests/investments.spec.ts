@@ -1,0 +1,89 @@
+import { test, expect } from "@playwright/test";
+import { setUpAccount } from "./helpers";
+
+// v5 Phase 4 (handoff §5): investments kept apart from safe to spend. Add one, record interest
+// (paid out, split), close it with a gain; market-linked types have no rate.
+
+test("investments: add an FD, record interest, close it; a SIP has no rate", async ({ page }) => {
+  await setUpAccount(page);
+  const card = page.getByRole("region", { name: "Investments" });
+  await card.getByRole("button", { name: "Add an investment" }).click();
+  await page.waitForURL("**/investments");
+  await expect(page.getByText("No investments yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add investment" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add investment" });
+  await expect(add.getByRole("radio", { name: /Fixed deposit/ })).toHaveAttribute("aria-checked", "true");
+  await add.getByRole("button", { name: "Add investment" }).click();
+  await expect(add.getByText("Give it a name, like SBI fixed deposit.")).toBeVisible();
+  await add.getByLabel("Name").fill("SBI fixed deposit");
+  await add.getByLabel("Amount put in").fill("200000");
+  await add.getByLabel(/^Interest rate/).fill("6");
+  await add.getByLabel("Interest paid").selectOption("quarterly");
+  await expect(add).toContainText("About ₹3,000 interest every quarter.");
+  await expect(add).toContainText("₹2,00,000 comes out of your savings and your bank balance, not safe to spend.");
+  await add.getByRole("button", { name: "Add investment" }).click();
+
+  await expect(
+    page.getByRole("status").filter({ hasText: "SBI fixed deposit added · not counted in safe to spend" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("₹2,00,000");
+  const row = page.locator('[data-testid="inv-row"][data-name="SBI fixed deposit"]');
+  await row.getByRole("button", { name: /SBI fixed deposit/ }).click();
+  await expect(row).toContainText("Interest paid");
+  await expect(row).toContainText("Every quarter");
+
+  // Interest paid out, all to safe to spend.
+  await row.getByRole("button", { name: "Record interest" }).click();
+  const rec = page.getByRole("dialog", { name: "Record interest" });
+  await rec.getByLabel("Interest received").fill("1500");
+  await rec.getByRole("radio", { name: "All to safe to spend" }).click();
+  await expect(rec).toContainText("₹1,500 to safe to spend");
+  await rec.getByRole("button", { name: "Record ₹1,500" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "₹1,500 interest recorded · ₹1,500 to safe to spend" }),
+  ).toBeVisible();
+  await expect(row).toContainText("₹1,500");
+
+  // Close early with ₹1,000 above what was put in.
+  await row.getByRole("button", { name: "Close early" }).click();
+  const close = page.getByRole("dialog", { name: "Close investment" });
+  await expect(close.getByLabel("Amount received")).toHaveValue("2,00,000");
+  await close.getByLabel("Amount received").fill("201000");
+  await expect(close).toContainText(
+    "₹2,00,000 goes back to your savings. The ₹1,000 above what you put in is split below.",
+  );
+  await close.getByRole("radio", { name: "All to safe to spend" }).click();
+  await close.getByRole("button", { name: "Close it" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "SBI fixed deposit closed · ₹2,01,000 back in your account" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Closed" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("₹0");
+
+  // Market-linked: no rate, the monthly amount label, the note.
+  await page.getByRole("button", { name: "Add investment" }).first().click();
+  const sip = page.getByRole("dialog", { name: "Add investment" });
+  await sip.getByRole("radio", { name: /Mutual fund SIP/ }).click();
+  await expect(sip.getByLabel("Monthly SIP amount")).toBeVisible();
+  await expect(sip.getByLabel(/^Interest rate/)).toHaveCount(0);
+  await expect(sip).toContainText("Market-linked, so there’s no fixed rate.");
+  await sip.getByRole("button", { name: "Close" }).first().click();
+
+  // Reports › Overview: interest this financial year.
+  await page.goto("/dashboard?view=reports");
+  const rep = page.getByRole("region", { name: "Investments" });
+  await expect(rep).toContainText("Interest this year");
+  await expect(rep).toContainText("₹1,500");
+
+  // Delete the closed one: it and its interest go, no Undo.
+  await page.goto("/investments");
+  await row.getByRole("button", { name: /SBI fixed deposit/ }).click();
+  await row.getByRole("button", { name: "Delete" }).click();
+  const del = page.getByRole("dialog", { name: "Delete SBI fixed deposit?" });
+  await expect(del).toContainText("The 1 interest payment and the gain from closing it recorded for it");
+  await del.getByRole("button", { name: "Delete investment" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SBI fixed deposit deleted" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Closed" })).toHaveCount(0);
+});
