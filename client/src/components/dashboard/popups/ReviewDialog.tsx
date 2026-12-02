@@ -1,31 +1,23 @@
 "use client";
 
 // "Review {Month}" (handoff v4 §8 and v4.1 C): how the cycle is going, limit suggestions for the
-// next one (unticked), and how this cycle's leftover is placed at payday: carry it all, save it all,
-// or split it (carry + savings + goals = 100%). Nothing changes now; the payday job applies it to
-// what's actually left then (lib/rollover.mjs, functions/cycle-rollover).
+// next one (unticked), and how this cycle's leftover is placed at payday, chosen with Money Split
+// (handoff v6 §10) on the projected leftover and saved as shares (lib/moneySplit.mjs toRule).
+// Nothing changes now; the payday job applies the shares to what's actually left then
+// (lib/rollover.mjs, functions/cycle-rollover).
 
-import { ShieldCheck, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { inr, toMinor } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { CARRY_ALL, projectedSpend, suggestLimit, type Rule } from "@/lib/rollover.mjs";
+import { CARRY, check, exact, fromRule, SAVINGS, toRule } from "@/lib/moneySplit.mjs";
+import MoneySplit from "../../MoneySplit";
 import Dialog from "../../ui/Dialog";
 import type { PopupContext } from "./context";
 import { SAVE_FAILED, usePopupForm } from "./parts";
 
 export type Review = { cycle_end: string; rule: Rule; limits: Array<{ category_id: string; monthly_limit: number }> };
 export const monthName = (date: string) => new Date(`${date}T12:00:00`).toLocaleString("en-GB", { month: "long" });
-
-const PCT_INPUT =
-  "tabular h-10 w-[84px] rounded-[10px] border border-line-2 bg-tile px-2.5 text-right text-[15px] font-semibold text-ink outline-none focus:border-lime focus-visible:outline-none";
-const RADIO =
-  "flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-xl border px-3.5 py-3 text-left transition-[border-color,background] duration-200";
-const radioStyle = (on: boolean) => ({
-  borderColor: on ? "var(--lime)" : "var(--line)",
-  background: on ? "var(--lime-soft)" : "transparent",
-  boxShadow: on ? "inset 0 0 0 1px var(--lime)" : "none",
-});
 
 export default function ReviewDialog({
   ctx,
@@ -46,22 +38,8 @@ export default function ReviewDialog({
   const next = monthName(addDaysStr(period.endStr, 1));
   const start = (own ?? last)?.rule ?? CARRY_ALL;
   const goals = ctx.goals.filter((g) => live.has(g.id));
-  const startShares = Object.fromEntries((start.goals ?? []).map((g) => [g.goal_id, g.share]));
-  // A goal that can't take money now starts in savings, so the split still adds up.
-  const lost = (start.goals ?? []).filter((g) => !live.has(g.goal_id)).reduce((s, g) => s + g.share, 0);
-  const pct = (bp: number) => String(Math.round(bp / 100));
-  const startCarry = start.carry ?? 0,
-    startSave = (start.savings ?? 0) + lost;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
-    mode: (startCarry === 10000 ? "carry" : startSave === 10000 ? "save" : "split") as "carry" | "save" | "split",
-    carry: pct(startCarry),
-    savings: pct(startSave),
-    goals: Object.fromEntries(goals.map((g) => [g.id, startShares[g.id] ? pct(startShares[g.id]) : ""])) as Record<
-      string,
-      string
-    >,
-    chosen: goals.filter((g) => startShares[g.id] > 0).map((g) => g.id),
-    adding: false,
+    split: fromRule(start, live),
     limits: Object.fromEntries((own?.limits ?? []).map((l) => [l.category_id, true])) as Record<string, boolean>,
   });
 
@@ -84,28 +62,11 @@ export default function ReviewDialog({
   const pace = model.flexSpent / Math.max(1, period.daysElapsed);
   const leftover = Math.max(0, Math.round(model.safe - pace * period.daysRemaining));
 
-  const n = (v: string) => Math.min(100, Math.max(0, parseInt(v, 10) || 0));
-  const chosen = goals.filter((g) => form.chosen.includes(g.id));
-  const spare = goals.filter((g) => !form.chosen.includes(g.id));
-  const placed = n(form.carry) + n(form.savings) + chosen.reduce((s, g) => s + n(form.goals[g.id] ?? ""), 0);
-  const rule: Rule =
-    form.mode === "carry"
-      ? CARRY_ALL
-      : form.mode === "save"
-        ? { carry: 0, savings: 10000, goals: [] }
-        : {
-            carry: n(form.carry) * 100,
-            savings: n(form.savings) * 100,
-            goals: chosen
-              .filter((g) => n(form.goals[g.id] ?? "") > 0)
-              .map((g) => ({ goal_id: g.id, share: n(form.goals[g.id]) * 100 })),
-          };
-  const share = (v: string) => Math.round((leftover * n(v)) / 100);
+  const rule: Rule = leftover > 0 ? toRule(exact(form.split, leftover)) : start;
 
   const submit = () => {
-    if (form.mode === "split" && placed < 100) return setError(`Place the last ${100 - placed}% before saving.`);
-    if (form.mode === "split" && placed > 100)
-      return setError(`That’s ${placed - 100}% too much. Bring it down to 100%.`);
+    const why = check(form.split, leftover);
+    if (why) return setError(why);
     const limits = rows
       .filter((r) => r.sug !== null && form.limits[r.c.id])
       .map((r) => ({ category_id: r.c.id, monthly_limit: r.sug! }));
@@ -128,47 +89,6 @@ export default function ReviewDialog({
       },
     );
   };
-
-  const splitRow = (
-    key: string,
-    label: string,
-    value: string,
-    onChange: (v: string) => void,
-    onRemove?: () => void,
-  ) => (
-    <div key={key} className="-mt-px flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3.5 py-3">
-      <span className="flex min-w-0 flex-[1_1_150px] items-center gap-1.5 font-semibold">
-        <span className="truncate">{label}</span>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={`Remove ${label}`}
-            className="flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted hover:text-ink"
-          >
-            <X size={14} aria-hidden />
-          </button>
-        )}
-      </span>
-      <span className="flex items-center gap-1">
-        <input
-          inputMode="numeric"
-          aria-label={`${label}, percent of the leftover`}
-          value={value}
-          placeholder="0"
-          onChange={(ev) => onChange(ev.target.value.replace(/\D/g, "").slice(0, 3))}
-          className={PCT_INPUT}
-        />
-        <span className="text-muted">%</span>
-      </span>
-      <span className="tabular min-w-[88px] text-right font-serif text-2xl leading-none">{inr(share(value))}</span>
-    </div>
-  );
-  const choices = [
-    ["carry", `Carry it all to ${next}`, `${inr(leftover)} into safe to spend`],
-    ["save", "Save it all", `${inr(leftover)} to savings`],
-    ["split", "Split it", "Share it by percentage"],
-  ] as const;
 
   return (
     <Dialog
@@ -254,90 +174,24 @@ export default function ReviewDialog({
           <>
             <span className="tabular font-serif text-[28px] leading-[1.1]">About {inr(leftover)} left by payday</span>
             <span className="text-[13px] text-pretty text-muted">A projection. The real amount is used at payday.</span>
-            <div
-              role="radiogroup"
-              aria-label="Your leftover"
-              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-2"
-            >
-              {choices.map(([k, label, sub]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.mode === k}
-                  onClick={() => set({ mode: k })}
-                  className={RADIO}
-                  style={radioStyle(form.mode === k)}
-                >
-                  <span className="text-sm font-semibold">{label}</span>
-                  <span className="tabular text-[13px] text-muted">{sub}</span>
-                </button>
-              ))}
-            </div>
-            {form.mode === "split" && (
-              <div className="flex flex-col rounded-[14px] border border-line">
-                {splitRow("carry", "Next cycle’s safe to spend", form.carry, (v) => set({ carry: v }))}
-                {splitRow("savings", "Savings", form.savings, (v) => set({ savings: v }))}
-                {chosen.map((g) =>
-                  splitRow(
-                    g.id,
-                    g.name,
-                    form.goals[g.id] ?? "",
-                    (v) => set({ goals: { ...form.goals, [g.id]: v } }),
-                    () => set({ chosen: form.chosen.filter((x) => x !== g.id), goals: { ...form.goals, [g.id]: "" } }),
-                  ),
-                )}
-                {spare.length > 0 && (
-                  <div className="-mt-px flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-3">
-                    {form.adding ? (
-                      spare.map((g) => (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => set({ chosen: [...form.chosen, g.id], adding: false })}
-                          className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold hover:border-ink-2"
-                        >
-                          {g.name}
-                        </button>
-                      ))
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => set({ adding: true })}
-                        className="h-8 cursor-pointer rounded-full border border-dashed border-line-2 bg-transparent px-3 text-[13px] font-semibold hover:border-ink-2"
-                      >
-                        + Add a goal
-                      </button>
-                    )}
-                  </div>
-                )}
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="tabular flex justify-between gap-3 border-t border-line-2 px-3.5 py-3 text-sm font-bold"
-                >
-                  <span className="text-ink-2">Left to place</span>
-                  <span
-                    style={{
-                      color: placed === 100 ? "var(--lime-text)" : placed < 100 ? "var(--ink-2)" : "var(--danger)",
-                    }}
-                  >
-                    {placed === 100
-                      ? "All placed"
-                      : placed < 100
-                        ? `${100 - placed}% left`
-                        : `${placed - 100}% too much`}
-                  </span>
-                </div>
-              </div>
-            )}
-            <div className="flex items-start gap-2.5 rounded-xl border border-line px-3.5 py-3 text-[13px] text-pretty text-ink-2">
-              <ShieldCheck size={16} aria-hidden className="mt-px flex-none text-lime-text" />
-              <span>
-                We use these shares on the real leftover at payday. Next time we’ll use the same choice unless you
-                change it.
-              </span>
-            </div>
+            <MoneySplit
+              total={leftover}
+              heading=""
+              places={[
+                {
+                  key: CARRY,
+                  card: `Carry it all to ${next}`,
+                  sub: `${inr(leftover)} into safe to spend`,
+                  label: `${next}’s safe to spend`,
+                },
+                { key: SAVINGS, card: "Save it all", sub: `${inr(leftover)} to savings`, label: "Savings" },
+              ]}
+              goals={goals.map((g) => ({ id: g.id, name: g.name }))}
+              goalCard="A goal"
+              value={form.split}
+              onChange={(split) => set({ split })}
+              note="At payday we use this split on the real leftover, scaling each amount to match. Next time we’ll start from the same choice unless you change it."
+            />
           </>
         ) : (
           <p className="m-0 text-sm text-pretty text-ink-2">

@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { asAdmin, setUpAccount } from "./helpers";
 
-// Handoff v4.1 C: the review saves how this cycle's leftover is placed at payday (carry it all,
-// save it all, or split it: carry + savings + goals = 100%); the payday job applies it.
+// Handoff v4.1 C and v6 §10: the review saves how this cycle's leftover is placed at payday (carry it
+// all, save it all, a goal, or split it with Money Split) as shares; the payday job applies them.
 
 test("cycle review: carry, save or split the leftover; a split must add up", async ({ page }) => {
   const email = await setUpAccount(page);
@@ -29,28 +29,28 @@ test("cycle review: carry, save or split the leftover; a split must add up", asy
   await expect(dialog.getByRole("radio", { name: /^Carry it all to/ })).toHaveAttribute("aria-checked", "true");
 
   await dialog.getByRole("radio", { name: /^Split it/ }).click();
-  const carry = dialog.getByLabel("Next cycle’s safe to spend, percent of the leftover");
-  await expect(carry).toHaveValue("100");
-  await carry.fill("50");
-  await dialog.getByLabel("Savings, percent of the leftover").fill("30");
-  await expect(dialog.getByRole("status").filter({ hasText: "20% left" })).toBeVisible();
+  // Money Split (handoff v6 §10): pick the places, then how to share it.
+  const chip = (name: RegExp) => dialog.getByRole("button", { name });
+  await chip(/safe to spend$/).click();
   await dialog.getByRole("button", { name: /^Start / }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Place the last 20% before saving.");
-
-  await dialog.getByRole("button", { name: "+ Add a goal" }).click();
-  await dialog.getByRole("button", { name: "Goa trip" }).click();
-  await dialog.getByLabel("Goa trip, percent of the leftover").fill("20");
-  await expect(dialog.getByRole("status").filter({ hasText: "All placed" })).toBeVisible();
-  await expect(dialog).toContainText("₹10,400");
+  await expect(dialog.getByRole("alert")).toContainText("Pick at least two places");
+  await chip(/^Savings$/).click();
+  await chip(/^Goa trip$/).click();
+  await dialog.getByRole("radio", { name: "Custom amounts" }).click();
+  await dialog.getByLabel(/safe to spend$/).fill("26000");
+  await dialog.getByLabel("Savings", { exact: true }).fill("15600");
+  // The row not set by hand takes the rest.
+  await expect(dialog.getByLabel("Goa trip", { exact: true })).toHaveValue("10,400");
+  await expect(dialog).toContainText("Adjusts automatically");
   await dialog.getByRole("button", { name: /^Start / }).click();
   await expect(page.getByRole("status").filter({ hasText: /is set up · your leftover choice is saved/ })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
-  // Opening it again starts from the saved split.
+  // Opening it again starts from the saved split, as parts (50% / 30% / 20%).
   await page.goto("/dashboard?modal=review");
-  await expect(page.getByRole("dialog").getByRole("radio", { name: /^Split it/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await expect(page.getByRole("dialog").getByLabel("Goa trip, percent of the leftover")).toHaveValue("20");
+  const again = page.getByRole("dialog");
+  await expect(again.getByRole("radio", { name: /^Split it/ })).toHaveAttribute("aria-checked", "true");
+  await expect(again.getByRole("radio", { name: "By ratio" })).toHaveAttribute("aria-checked", "true");
+  await expect(again.getByLabel("Goa trip", { exact: true })).toHaveValue("2");
+  await expect(again).toContainText("Goa trip ₹10,400");
 });
