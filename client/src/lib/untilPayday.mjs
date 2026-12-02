@@ -85,7 +85,7 @@ export function projectUntilPayday({
     const day = cycleDayOf(t.date, period);
     let dv = 0;
     if (t.type === "expense" && !t.from_reserve && !t.from_goal) dv = -amt(t);
-    else if (t.type === "income" && day > 1)
+    else if ((t.type === "income" || t.type === "money_move") && day > 1)
       dv = amt(t); // pay on day 1 is part of the opening amount
     else if (
       (t.type === "savings_transfer" && (t.source === "windfall" || t.source === "interest")) ||

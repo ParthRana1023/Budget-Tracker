@@ -19,10 +19,10 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await expect(add.getByText("Give it a name, like SBI fixed deposit.")).toBeVisible();
   await add.getByLabel("Name").fill("SBI fixed deposit");
   await add.getByLabel("Amount put in").fill("20000");
-  await expect(add).toContainText("₹0 is free to invest.");
+  await expect(add).toContainText("₹20,000 is more than the ₹0 of your savings that’s free to invest.");
   await add.getByRole("button", { name: "Add investment" }).click();
   await expect(add.getByRole("alert")).toHaveText(
-    "That takes ₹20,000 from your savings, and none is free to invest yet. Money in goals stays there.",
+    "That’s more than the ₹0 of your savings that’s free to invest. Lower the amount, or start it later. Money in goals stays there.",
   );
   await add.getByRole("button", { name: "Close" }).first().click();
 
@@ -44,7 +44,7 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await add.getByLabel("Interest paid").selectOption("quarterly");
   await expect(add).toContainText("About ₹300 interest every quarter.");
   await expect(add).toContainText(
-    "₹20,000 comes out of your savings and your bank balance, not safe to spend. ₹20,000 is free to invest.",
+    "₹20,000 comes out of your savings, leaving ₹0. Your account balance goes down by the same amount.",
   );
   await add.getByRole("button", { name: "Add investment" }).click();
 
@@ -58,12 +58,13 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await expect(row).toContainText("Interest paid");
   await expect(row).toContainText("Every quarter");
 
-  // Interest paid out, all to safe to spend.
+  // Interest paid out, all to safe to spend (Money Split, handoff v6 §8).
   await row.getByRole("button", { name: "Record interest" }).click();
   const rec = page.getByRole("dialog", { name: "Record interest" });
   await rec.getByLabel("Interest received").fill("1500");
-  await rec.getByRole("radio", { name: "All to safe to spend" }).click();
-  await expect(rec).toContainText("₹1,500 to safe to spend");
+  await expect(rec.getByRole("radio", { name: /^Keep it invested/ })).toHaveAttribute("aria-checked", "true");
+  await rec.getByRole("radio", { name: /^Safe to spend/ }).click();
+  await expect(rec).toContainText("Safe to spend+₹1,500");
   await rec.getByRole("button", { name: "Record ₹1,500" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "₹1,500 interest recorded · ₹1,500 to safe to spend" }),
@@ -75,17 +76,24 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   const close = page.getByRole("dialog", { name: "Close investment" });
   await expect(close.getByLabel("Amount received")).toHaveValue("20,000");
   await close.getByLabel("Amount received").fill("21000");
-  await expect(close).toContainText(
-    "₹20,000 goes back to your savings. The ₹1,000 above what you put in is split below.",
-  );
-  await close.getByRole("radio", { name: "All to safe to spend" }).click();
+  await expect(close).toContainText("₹1,000 of it is more than you put in, so it counts as income.");
+  // Split it: ₹5,000 to safe to spend, the rest back to savings.
+  await close.getByRole("radio", { name: /^Split it/ }).click();
+  await close.getByRole("button", { name: /^Savings$/ }).click();
+  await close.getByRole("button", { name: /^Safe to spend$/ }).click();
+  await close.getByRole("radio", { name: "Custom amounts" }).click();
+  await close.getByLabel("Safe to spend", { exact: true }).fill("5000");
+  await expect(close.getByLabel("Savings", { exact: true })).toHaveValue("16,000");
   await close.getByRole("button", { name: "Close it" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: "SBI fixed deposit closed · ₹21,000 back in your account" }),
+    page
+      .getByRole("status")
+      .filter({ hasText: "SBI fixed deposit closed · ₹16,000 to savings · ₹5,000 to safe to spend" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Closed" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("₹0");
-  await expect(page.getByTestId("free-savings")).toContainText("₹20,000 of your savings is free to invest.");
+  // ₹1,000 gain is income in safe to spend; ₹4,000 of what was put in moved there from savings.
+  await expect(page.getByTestId("free-savings")).toContainText("₹16,000 of your savings is free to invest.");
 
   // Market-linked: no rate, the monthly amount label, the note.
   await page.getByRole("button", { name: "Add investment" }).first().click();
@@ -106,14 +114,17 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await page.goto("/investments");
   await row.getByRole("button", { name: /SBI fixed deposit/ }).click();
   await row.getByRole("button", { name: "Delete" }).click();
-  const del = page.getByRole("dialog", { name: "Delete SBI fixed deposit?" });
+  const del = page.getByRole("dialog", { name: "Delete investment" });
   // Cancel and Delete investment share one row (no empty hint pushing Delete to a new line).
   const [cancelBox, delBox] = await Promise.all([
     del.getByRole("button", { name: "Cancel" }).boundingBox(),
     del.getByRole("button", { name: "Delete investment" }).boundingBox(),
   ]);
   if (cancelBox && delBox && cancelBox.width > 0) expect(Math.abs(cancelBox.y - delBox.y)).toBeLessThan(4);
-  await expect(del).toContainText("The 1 interest payment and the gain from closing it recorded for it");
+  await expect(del).toContainText(
+    "SBI fixed deposit will be removed. The money you put in goes back where it came from.",
+  );
+  await expect(del).toContainText("The 1 interest payment and the gain from closing itRemoved too");
   await del.getByRole("button", { name: "Delete investment" }).click();
   await expect(page.getByRole("status").filter({ hasText: "SBI fixed deposit deleted" })).toBeVisible();
   await expect(row).toHaveCount(0);

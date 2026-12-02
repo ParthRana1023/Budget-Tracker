@@ -6,11 +6,11 @@
 // monthly types take their instalment from savings each month (D3).
 
 import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Plus } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronLeft, CircleAlert, PiggyBank, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
-import { liveGoals, rolloverParts } from "@/lib/rollover.mjs";
+import { liveGoals } from "@/lib/rollover.mjs";
 import {
   daysBetween,
   expectedInterest,
@@ -27,7 +27,12 @@ import {
   maturityNotice,
   paidIn,
   PAYOUTS,
-  placeMoney,
+  KEEP,
+  TO_SAVINGS,
+  TO_SPEND,
+  closeTo,
+  interestTo,
+  bankMoves,
   projectedReturn,
   valueOf,
 } from "@/lib/investments.mjs";
@@ -36,6 +41,8 @@ import Dialog from "../ui/Dialog";
 import { cleanAmount, FIELD, paise, Switch, toField } from "./popups/parts";
 import type { Contribution, Goal, Investment, InvestmentInterest } from "./types";
 import { investNeeds, type savingsPool } from "@/lib/savings.mjs";
+import { check, exact, init, last, remember, revive, type SplitValue } from "@/lib/moneySplit.mjs";
+import MoneySplit, { type SplitGoal, type SplitPlace } from "../MoneySplit";
 
 type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,
@@ -43,10 +50,6 @@ type Act = (
   failMessage: string,
   undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
 ) => Promise<unknown>;
-type Rule = { carry?: number; savings?: number; goals?: Array<{ goal_id: string; share: number }> };
-type Where = "leftover" | "goals" | "spend" | "keep";
-type Parts = { spend: number; savings: number; goals: Array<{ goal_id: string; amount: number }> };
-type Place = (amount: number, how: Exclude<Where, "keep">) => Parts;
 type Pool = ReturnType<typeof savingsPool>;
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
@@ -137,7 +140,7 @@ export default function Investments({
   interest,
   goals,
   contributions,
-  rule,
+  balanceFrom = null,
   today,
   earliest,
   pool,
@@ -148,8 +151,8 @@ export default function Investments({
   interest: InvestmentInterest[];
   goals: Goal[];
   contributions: Contribution[];
-  /** The leftover split in use: interest follows it by default. */
-  rule: Rule;
+  /** The account balance's "as of" day: a delete gives back what left the bank since then. */
+  balanceFrom?: string | null;
   today: string;
   /** Last cycle's first day: income can't be dated earlier. */
   earliest: string;
@@ -170,16 +173,7 @@ export default function Investments({
   const [closing, setClosing] = useState<Investment | null>(null);
   const [deleting, setDeleting] = useState<Investment | null>(null);
   const live = liveGoals(goals, contributions);
-  const goalName = (id: string) => goals.find((g) => g.id === id)?.name ?? "a goal";
-  const splitText = (p: Parts) =>
-    [
-      p.spend > 0 && `${inr(p.spend)} to safe to spend`,
-      p.savings > 0 && `${inr(p.savings)} to savings`,
-      ...p.goals.map((g) => `${inr(g.amount)} to ${goalName(g.goal_id)}`),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  const place: Place = (amount, how) => placeMoney(amount, how, rule, live, rolloverParts);
+  const splitGoals: SplitGoal[] = goals.filter((g) => live.has(g.id)).map((g) => ({ id: g.id, name: g.name }));
 
   const row = (v: Investment) => {
     const isOpen = expanded === v.id;
@@ -319,7 +313,7 @@ export default function Investments({
               <button
                 type="button"
                 onClick={() => setDeleting(v)}
-                className="h-11 cursor-pointer rounded-full border-0 bg-transparent px-3 text-[13px] font-semibold text-danger"
+                className="h-11 cursor-pointer rounded-full border-0 bg-transparent px-3 text-[13px] font-semibold text-danger transition-colors hover:bg-danger-soft"
               >
                 Delete
               </button>
@@ -447,9 +441,7 @@ export default function Investments({
         onClose={() => setRecording(null)}
         today={today}
         earliest={earliest}
-        hasGoals={live.size > 0}
-        place={place}
-        splitText={splitText}
+        goals={splitGoals}
         act={act}
       />
       <CloseDialog
@@ -458,83 +450,18 @@ export default function Investments({
         value={closing ? valueOf(closing, interest, today) : 0}
         today={today}
         earliest={earliest}
-        hasGoals={live.size > 0}
-        place={place}
-        splitText={splitText}
+        goals={splitGoals}
         act={act}
       />
       <DeleteDialog
         inv={deleting}
+        backToSavings={deleting ? -bankMoves([deleting], pool.from, today) : 0}
+        backToBank={deleting && balanceFrom ? -bankMoves([deleting], balanceFrom, today) : null}
         payments={deleting ? interest.filter((i) => i.investment_id === deleting.id).length : 0}
         onClose={() => setDeleting(null)}
         act={act}
       />
     </>
-  );
-}
-
-/** Where interest (or a gain) goes. */
-function WhereTo({
-  value,
-  onChange,
-  amount,
-  hasGoals,
-  keep,
-  place,
-  splitText,
-}: {
-  value: Where;
-  onChange: (w: Where) => void;
-  amount: number;
-  hasGoals: boolean;
-  keep: boolean;
-  place: Place;
-  splitText: (p: Parts) => string;
-}) {
-  const opts: Array<[Where, string, boolean]> = [
-    ["leftover", "Same as my leftover split", true],
-    ["goals", "All to goals", hasGoals],
-    ["spend", "All to safe to spend", true],
-  ];
-  if (keep) opts.push(["keep", "Keep it in the investment", true]);
-  return (
-    <div className="flex flex-col gap-2">
-      <span id="inv-where-l" className="eyebrow">
-        Where it goes
-      </span>
-      <div role="radiogroup" aria-labelledby="inv-where-l" className="flex flex-col gap-1.5">
-        {opts.map(([k, label, ok]) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={value === k}
-            disabled={!ok}
-            onClick={() => onChange(k)}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2 text-left text-sm font-semibold text-ink disabled:cursor-default disabled:opacity-45"
-            style={{
-              borderColor: value === k ? "var(--lime)" : "var(--line-2)",
-              background: value === k ? "var(--lime-soft)" : "transparent",
-            }}
-          >
-            <span
-              aria-hidden
-              className="h-4 w-4 flex-none rounded-full border-2"
-              style={{
-                borderColor: value === k ? "var(--lime-text)" : "var(--line-2)",
-                background: value === k ? "var(--lime)" : "transparent",
-              }}
-            />
-            {label}
-          </button>
-        ))}
-      </div>
-      {amount > 0 && (
-        <span className="tabular text-[13px] text-pretty text-ink-2">
-          {value === "keep" ? "Added to this investment. Nothing changes this cycle." : splitText(place(amount, value))}
-        </span>
-      )}
-    </div>
   );
 }
 
@@ -651,6 +578,7 @@ function InvestmentDialog({
   const editing = !!state?.edit;
   // What this takes from savings today (instalments so far; the extra on an edit).
   const needs = amount > 0 && f.start ? investNeeds(draft, state?.edit ?? null, pool.from, today) : 0;
+  const over = needs > 0 && needs > pool.free;
   const fieldErr = (k: string) => (err?.field === k ? err.text : undefined);
 
   const save = async () => {
@@ -663,12 +591,9 @@ function InvestmentDialog({
       return setErr({ text: "The maturity date needs to be after the start date.", field: "maturity" });
     if (!market && f.rate && !(Number(f.rate) > 0 && Number(f.rate) <= 100))
       return setErr({ text: "Enter the interest rate as a % a year, like 7.1.", field: "rate" });
-    if (needs > 0 && needs > pool.free)
+    if (over)
       return setErr({
-        text:
-          pool.free > 0
-            ? `That takes ${inr(needs)} from your savings, and only ${inr(pool.free)} is free to invest. Money in goals stays there.`
-            : `That takes ${inr(needs)} from your savings, and none is free to invest yet. Money in goals stays there.`,
+        text: `That’s more than the ${inr(Math.max(0, pool.free))} of your savings that’s free to invest. Lower the amount, or start it later. Money in goals stays there.`,
         field: "amount",
       });
     const row = {
@@ -748,7 +673,6 @@ function InvestmentDialog({
       </div>
     </div>
   );
-  const recent = f.start >= earliest;
 
   return (
     <Dialog
@@ -873,14 +797,30 @@ function InvestmentDialog({
             : `About ${inr(projected.amount)} interest by ${shortDate(draft.maturity_date!)}.`}
         </p>
       )}
-      {!editing && amount > 0 && (
-        <p className="m-0 rounded-xl bg-tile-2 px-3.5 py-3 text-[13px] text-pretty text-ink-2">
-          {monthly
-            ? `${inr(amount)} a month comes out of your savings and your bank balance, not safe to spend. ${inr(Math.max(0, pool.free))} is free to invest.`
-            : recent
-              ? `${inr(amount)} comes out of your savings and your bank balance, not safe to spend. ${inr(Math.max(0, pool.free))} is free to invest.`
-              : "Started before last cycle, so it counts as already invested. Nothing moves now."}
-        </p>
+      {amount > 0 && f.start && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-[13px] text-pretty"
+          style={{
+            background: over ? "var(--danger-soft)" : "var(--tile-2)",
+            color: over ? "var(--danger)" : "var(--ink-2)",
+          }}
+        >
+          <PiggyBank size={16} aria-hidden className="mt-px flex-none" />
+          <span className="tabular">
+            {over
+              ? `${inr(needs)} is more than the ${inr(Math.max(0, pool.free))} of your savings that’s free to invest.`
+              : needs > 0
+                ? `${inr(needs)} comes out of your savings, leaving ${inr(pool.free - needs)}. Your account balance goes down by the same amount.`
+                : needs < 0
+                  ? `${inr(-needs)} goes back to your savings, and your account balance goes up by the same amount.`
+                  : f.start > today
+                    ? `Starts ${shortDate(f.start)}. Nothing comes out of your savings until then.`
+                    : f.start < pool.from
+                      ? `Started before ${shortDate(pool.from)}, so your savings don’t change. Your account balance still goes down if it started after you set it.`
+                      : "Nothing more comes out of your savings."}
+          </span>
+        </div>
       )}
       {err && err.field !== "start" && (
         <span role="alert" className="text-[13px] font-semibold text-danger">
@@ -892,28 +832,45 @@ function InvestmentDialog({
 }
 
 /** Record interest: amount and date, and where it goes. */
+/** "₹300 kept in SBI FD · ₹200 to savings": a placed plan for the toast. */
+const placedText = (p: Record<string, number>, label: (k: string) => string) =>
+  Object.keys(p)
+    .filter((k) => p[k] > 0)
+    .map((k) => `${inr(p[k])} ${label(k)}`)
+    .join(" · ");
+const goalLabel = (goals: SplitGoal[]) => (k: string) => `to ${goals.find((g) => `g:${g.id}` === k)?.name ?? "a goal"}`;
+const SPEND_PLACE: SplitPlace = {
+  key: TO_SPEND,
+  card: "Safe to spend",
+  sub: "Adds to this cycle’s safe to spend",
+  label: "Safe to spend",
+};
+const savingsPlace = (card: string): SplitPlace => ({
+  key: TO_SAVINGS,
+  card,
+  sub: "Adds to your savings",
+  label: "Savings",
+});
+
+/** Record interest (handoff v6 §8, D18): where it goes, with Money Split. */
 function InterestDialog({
   state,
   onClose,
   today,
   earliest,
-  hasGoals,
-  place,
-  splitText,
+  goals,
   act,
 }: {
   state: { inv: Investment; expected: number; date: string } | null;
   onClose: () => void;
   today: string;
   earliest: string;
-  hasGoals: boolean;
-  place: Place;
-  splitText: (p: Parts) => string;
+  goals: SplitGoal[];
   act: Act;
 }) {
   const [amt, setAmt] = useState("");
   const [date, setDate] = useState(today);
-  const [where, setWhere] = useState<Where>("leftover");
+  const [split, setSplit] = useState<SplitValue>(init(KEEP));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(state);
@@ -921,24 +878,42 @@ function InterestDialog({
     setSeen(state);
     setAmt(state?.expected ? toField(state.expected) : "");
     setDate(state && state.date >= earliest ? state.date : today);
-    setWhere("leftover");
+    setSplit(revive(last("interest"), new Set(goals.map((g) => g.id)), init(KEEP)));
     setErr("");
   }
   const amount = paise(amt);
   const inv = state?.inv;
+  const plan = exact(split, amount);
+  const allKept = amount > 0 && plan[KEEP] === amount;
   // Paid out, it's income: dated from last cycle on. Kept in, any day since it started.
-  const min = !inv ? undefined : where === "keep" || inv.start_date > earliest ? inv.start_date : earliest;
+  const min = !inv ? undefined : allKept || inv.start_date > earliest ? inv.start_date : earliest;
+  const label = (k: string) =>
+    k === KEEP
+      ? `kept in ${inv?.name ?? "it"}`
+      : k === TO_SAVINGS
+        ? "to savings"
+        : k === TO_SPEND
+          ? "to safe to spend"
+          : goalLabel(goals)(k);
 
   const save = async () => {
     if (!inv) return;
     if (!(amount > 0)) return setErr("Enter the interest you received.");
     if (!date || (min && date < min) || date > today) return setErr("Pick the date it arrived.");
-    const to = where === "keep" ? null : place(amount, where);
+    const why = check(split, amount);
+    if (why) return setErr(why);
+    remember("interest", split);
     setBusy(true);
     const db = createClient();
     await act(
-      () => db.rpc("record_interest", { p_inv: inv.id, p_amount: amount, p_date: date, p_to: to ?? { keep: true } }),
-      `${inr(amount)} interest recorded · ${to ? splitText(to) : `kept in ${inv.name}`}`,
+      () =>
+        db.rpc("record_interest", {
+          p_inv: inv.id,
+          p_amount: amount,
+          p_date: date,
+          p_to: allKept ? { keep: true } : interestTo(plan),
+        }),
+      `${inr(amount)} interest recorded · ${placedText(plan, label)}`,
       FAIL,
       (id) => db.rpc("undo_interest", { p_id: id }),
     );
@@ -987,29 +962,41 @@ function InterestDialog({
         max={today}
         kind="past"
       />
-      <WhereTo
-        value={where}
-        onChange={setWhere}
-        amount={amount}
-        hasGoals={hasGoals}
-        keep
-        place={place}
-        splitText={splitText}
+      <MoneySplit
+        total={amount}
+        heading="Where should the interest go?"
+        places={[
+          {
+            key: KEEP,
+            card: "Keep it invested",
+            sub: `Adds to ${inv?.name ?? "the investment"}`,
+            label: "Kept invested",
+          },
+          savingsPlace("To savings"),
+          SPEND_PLACE,
+        ]}
+        goals={goals}
+        value={split}
+        onChange={(v) => {
+          setSplit(v);
+          setErr("");
+        }}
       />
     </Dialog>
   );
 }
 
-/** Close early / Mark matured: what came back. Up to its value goes back to savings (D1). */
+/**
+ * Close early / Mark matured (handoff v6 §8, D19): what came back, placed with Money Split. What was
+ * put in returns to savings by itself; the gain is income. Parts sent elsewhere are moved on.
+ */
 function CloseDialog({
   inv,
   onClose,
   value,
   today,
   earliest,
-  hasGoals,
-  place,
-  splitText,
+  goals,
   act,
 }: {
   inv: Investment | null;
@@ -1017,14 +1004,12 @@ function CloseDialog({
   value: number;
   today: string;
   earliest: string;
-  hasGoals: boolean;
-  place: Place;
-  splitText: (p: Parts) => string;
+  goals: SplitGoal[];
   act: Act;
 }) {
   const [amt, setAmt] = useState("");
   const [date, setDate] = useState(today);
-  const [where, setWhere] = useState<Where>("leftover");
+  const [split, setSplit] = useState<SplitValue>(init(TO_SAVINGS));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(inv);
@@ -1036,25 +1021,39 @@ function CloseDialog({
       inv && matured && (!inv.payout || inv.payout === "maturity") ? expectedInterest(inv, inv.maturity_date!) : 0;
     setAmt(inv ? toField(value + atEnd) : "");
     setDate(inv && matured && inv.maturity_date! >= earliest ? inv.maturity_date! : today);
-    setWhere("leftover");
+    setSplit(revive(last("invClose"), new Set(goals.map((g) => g.id)), init(TO_SAVINGS)));
     setErr("");
   }
   const amount = paise(amt);
   const gain = Math.max(0, amount - value);
-  const back = amount - gain;
-  // A gain is income, so it's dated from last cycle on.
-  const min = !inv ? undefined : gain > 0 && earliest > inv.start_date ? earliest : inv.start_date;
+  const plan = exact(split, amount);
+  // A gain is income, and money moved on makes entries: both are dated from last cycle on.
+  const movesOn = Object.keys(plan).some((k) => k !== TO_SAVINGS && plan[k] > 0);
+  const min = !inv ? undefined : (gain > 0 || movesOn) && earliest > inv.start_date ? earliest : inv.start_date;
+  const label = (k: string) =>
+    k === TO_SAVINGS ? "to savings" : k === TO_SPEND ? "to safe to spend" : goalLabel(goals)(k);
 
   const save = async () => {
     if (!inv) return;
     if (amt === "" || amount < 0) return setErr("Enter how much came back.");
     if (!date || (min && date < min) || date > today) return setErr("Pick the day it closed.");
-    const to = gain > 0 ? place(gain, where === "keep" ? "leftover" : where) : { spend: 0, savings: 0, goals: [] };
+    const why = check(split, amount);
+    if (why) return setErr(why);
+    remember("invClose", split);
+    const { to, moves } = closeTo(plan, gain);
     setBusy(true);
     const db = createClient();
     await act(
-      () => db.rpc("close_investment", { p_inv: inv.id, p_date: date, p_amount: amount, p_gain: gain, p_to: to }),
-      `${inv.name} closed · ${inr(amount)} back in your account`,
+      () =>
+        db.rpc("close_investment", {
+          p_inv: inv.id,
+          p_date: date,
+          p_amount: amount,
+          p_gain: gain,
+          p_to: to,
+          p_moves: moves,
+        }),
+      `${inv.name} closed${amount > 0 ? ` · ${placedText(plan, label)}` : ""}`,
       FAIL,
       () => db.rpc("reopen_investment", { p_inv: inv.id }),
     );
@@ -1101,25 +1100,24 @@ function CloseDialog({
         max={today}
         kind="past"
       />
-      {amt !== "" && (
-        <p className="tabular m-0 rounded-xl bg-tile-2 px-3.5 py-3 text-[13px] text-pretty text-ink-2">
-          {inr(back)} goes back to your savings.
+      {amt !== "" && (gain > 0 || amount < value) && (
+        <p className="tabular m-0 text-[13px] text-pretty text-muted">
           {gain > 0
-            ? ` The ${inr(gain)} above what you put in is split below.`
-            : amount < value
-              ? ` That’s ${inr(value - amount)} less than you put in.`
-              : ""}
+            ? `${inr(gain)} of it is more than you put in, so it counts as income.`
+            : `That’s ${inr(value - amount)} less than you put in.`}
         </p>
       )}
-      {gain > 0 && (
-        <WhereTo
-          value={where}
-          onChange={setWhere}
-          amount={gain}
-          hasGoals={hasGoals}
-          keep={false}
-          place={place}
-          splitText={splitText}
+      {amount > 0 && (
+        <MoneySplit
+          total={amount}
+          heading={`Where should ${inr(amount)} go?`}
+          places={[savingsPlace("Back to savings"), SPEND_PLACE]}
+          goals={goals}
+          value={split}
+          onChange={(v) => {
+            setSplit(v);
+            setErr("");
+          }}
         />
       )}
     </Dialog>
@@ -1215,19 +1213,30 @@ export function InvestmentsReport({
   );
 }
 
-/** Delete: as if it was never added, with every entry its interest or closing made. No Undo. */
+/**
+ * Delete (handoff v6 §8): as if it was never added, with every entry its interest or closing made.
+ * What it took from savings and the bank comes back, since both are worked out from the list. No Undo.
+ */
 function DeleteDialog({
   inv,
+  backToSavings,
+  backToBank,
   payments,
   onClose,
   act,
 }: {
   inv: Investment | null;
+  /** What it took from savings (lib/savings.mjs pool window); 0 = not funded from savings here. */
+  backToSavings: number;
+  /** What it took from the bank since the balance's "as of" day; null = no balance set. */
+  backToBank: number | null;
   payments: number;
   onClose: () => void;
   act: Act;
 }) {
   const [busy, setBusy] = useState(false);
+  // A closed one may have moved money on (to safe to spend or goals); deleting takes that back too.
+  const funded = backToSavings > 0 || (backToBank ?? 0) > 0 || !!inv?.closed_on;
   const made = [
     payments > 0 && `${payments} interest ${payments === 1 ? "payment" : "payments"}`,
     inv?.closed_on && Number(inv.closed_gain) > 0 && "the gain from closing it",
@@ -1235,16 +1244,32 @@ function DeleteDialog({
   const del = async () => {
     if (!inv) return;
     setBusy(true);
-    await act(() => createClient().rpc("delete_investment", { p_inv: inv.id }), `${inv.name} deleted`, FAIL);
+    const back = [
+      backToSavings > 0 && `${inr(backToSavings)} back in savings`,
+      backToBank !== null && backToBank > 0 && `balance +${inr(backToBank)}`,
+    ].filter(Boolean);
+    await act(
+      () => createClient().rpc("delete_investment", { p_inv: inv.id }),
+      `${inv.name} deleted${back.length ? ` · ${back.join(", ")}` : ""}`,
+      FAIL,
+    );
     setBusy(false);
     onClose();
   };
+  const line = (k: string, v: string, c: string) => (
+    <div key={k} className="flex justify-between gap-3 text-sm">
+      <span className="text-ink-2">{k}</span>
+      <span className="tabular font-semibold whitespace-nowrap" style={{ color: c }}>
+        {v}
+      </span>
+    </div>
+  );
   return (
     <Dialog
       open={!!inv}
       onClose={onClose}
-      eyebrow="Investment"
-      title={`Delete ${inv?.name ?? "investment"}?`}
+      eyebrow={inv?.name ?? "Investment"}
+      title="Delete investment"
       size="sm"
       onSubmit={() => void del()}
       submitLabel="Delete investment"
@@ -1253,10 +1278,18 @@ function DeleteDialog({
       hint=""
     >
       <p className="m-0 text-sm text-pretty text-ink-2">
-        It’s removed as if you never added it, so your savings and bank balance no longer count it.
-        {made.length > 0 && ` The ${made.join(" and ")} recorded for it come out of your ledger and goals too.`} This
-        can’t be undone.
+        {funded
+          ? `${inv?.name} will be removed. The money you put in goes back where it came from.`
+          : `${inv?.name} will be removed from your list. It wasn’t taken from your savings here, so nothing else changes.`}
       </p>
+      {(funded || made.length > 0) && (
+        <div className="flex flex-col gap-2 rounded-[14px] bg-tile-2 px-3.5 py-3">
+          {backToSavings > 0 && line("Back to your savings", `+${inr(backToSavings)}`, "var(--lime-text)")}
+          {backToBank !== null && backToBank > 0 && line("Account balance", `+${inr(backToBank)}`, "var(--lime-text)")}
+          {made.length > 0 && line(`The ${made.join(" and ")}`, "Removed too", "var(--muted)")}
+        </div>
+      )}
+      <p className="m-0 text-[13px] text-pretty text-muted">This can’t be undone.</p>
     </Dialog>
   );
 }

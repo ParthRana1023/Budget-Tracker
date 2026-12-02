@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rolloverParts } from "./rollover.mjs";
 import {
   addMonths,
   bankMoves,
@@ -16,7 +15,8 @@ import {
   maturityNotice,
   paidIn,
   payoutDates,
-  placeMoney,
+  closeTo,
+  interestTo,
   projectedReturn,
   valueOf,
 } from "./investments.mjs";
@@ -137,18 +137,30 @@ test("financial year and interest by month", () => {
   assert.equal(addMonths("2026-01-31", 1), "2026-02-28");
 });
 
-test("where interest goes: leftover split, all to goals, all to safe to spend", () => {
-  const rule = { carry: 50, savings: 30, goals: [{ goal_id: "g1", share: 20 }] };
-  const live = new Set(["g1", "g2"]);
-  const left = placeMoney(1000, "leftover", rule, live, rolloverParts);
-  assert.equal(left.spend + left.savings + left.goals.reduce((s, g) => s + g.amount, 0), 1000, "every unit placed");
-  assert.deepEqual(left.goals, [{ goal_id: "g1", amount: 200 }]);
-  assert.deepEqual(placeMoney(1000, "goals", rule, live, rolloverParts).goals, [{ goal_id: "g1", amount: 1000 }]);
-  const none = placeMoney(1000, "goals", { carry: 1 }, live, rolloverParts);
-  assert.deepEqual(
-    none.goals.map((g) => g.amount),
-    [500, 500],
-    "no goals in the rule: every live goal, equally",
-  );
-  assert.deepEqual(placeMoney(1000, "spend", rule, live, rolloverParts), { spend: 1000, savings: 0, goals: [] });
+test("interest placed with Money Split: kept part and where the rest goes", () => {
+  assert.deepEqual(interestTo({ keep: 300, savings: 200, "g:a": 500 }), {
+    kept: 300,
+    spend: 0,
+    savings: 200,
+    goals: [{ goal_id: "a", amount: 500 }],
+  });
+  assert.deepEqual(interestTo({ spend: 1000 }), { kept: 0, spend: 1000, savings: 0, goals: [] });
+});
+
+test("closing placed with Money Split: the gain fills safe to spend, then goals, then savings", () => {
+  // ₹1,000 back with ₹100 gain: 300 to spend, 200 to a goal, 500 to savings.
+  assert.deepEqual(closeTo({ spend: 300, "g:a": 200, savings: 500 }, 100), {
+    to: { spend: 100, savings: 0, goals: [] },
+    moves: { spend: 200, goals: [{ goal_id: "a", amount: 200 }] },
+  });
+  // A gain bigger than the spend part spills into the goal, then savings.
+  assert.deepEqual(closeTo({ spend: 50, "g:a": 30, savings: 920 }, 100), {
+    to: { spend: 50, savings: 20, goals: [{ goal_id: "a", amount: 30 }] },
+    moves: { spend: 0, goals: [] },
+  });
+  // All to savings: nothing to move; the gain is saved.
+  assert.deepEqual(closeTo({ savings: 1000 }, 0), {
+    to: { spend: 0, savings: 0, goals: [] },
+    moves: { spend: 0, goals: [] },
+  });
 });

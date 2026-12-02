@@ -266,6 +266,14 @@ export default function Ledger({
         color: "var(--ink-2)",
       };
     }
+    // A closed investment's money moved into safe to spend (handoff v6 §8).
+    if (t.type === "money_move")
+      return {
+        title: "Investment closed",
+        cat: "To safe to spend · Transfer",
+        amt: `⇄ ${inr(t.amount)}`,
+        color: "var(--ink-2)",
+      };
     // Last cycle's leftover (handoff v4.1 C), dated its last day, counted from this cycle's first.
     if (t.type === "carry_over")
       return {
@@ -527,7 +535,7 @@ export default function Ledger({
                                             onClick: () =>
                                               setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
                                           }
-                                        : t.type === "carry_over"
+                                        : t.type === "carry_over" || t.type === "money_move"
                                           ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
                                           : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
                                     className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"

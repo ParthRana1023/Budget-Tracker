@@ -876,7 +876,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             interest={interest}
             goals={goals}
             contributions={contribs}
-            rule={resolveRule(reviews?.own, reviews?.last).rule}
+            balanceFrom={settings?.balance_as_of ?? null}
             today={today}
             earliest={cycleBefore(period, settings).startStr}
             pool={pool}

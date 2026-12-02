@@ -49,7 +49,9 @@ export function buildCycleModel({
     windfallSaved = 0,
     reservedThisCycle = 0,
     flexSpent = 0,
-    carryIn = 0;
+    carryIn = 0,
+    // Savings moved into this cycle's safe to spend (money_move, e.g. a closed investment).
+    movedIn = 0;
   for (const t of cycleTransactions) {
     // Paid from the reserve or a goal: outside safe to spend.
     if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
@@ -63,12 +65,13 @@ export function buildCycleModel({
     } else if (t.type === "income") income += amt(t);
     // Last cycle's leftover carried in (handoff v4 §8): it counts from this cycle's first day.
     else if (t.type === "carry_over") carryIn += amt(t);
+    else if (t.type === "money_move") movedIn += amt(t);
     else if (t.type === "savings_transfer") {
       // Leftover moved to savings at payday counts outside the target, like windfall savings.
       // Interest split into savings or goals counts outside the target too.
       if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") windfallSaved += amt(t);
-      // Savings from earlier cycles moved into a goal: already saved, not this cycle's money.
-      else if (t.source !== "held_savings") regularSaved += amt(t);
+      // Savings from earlier cycles (or a closed investment) moved into a goal: not this cycle's money.
+      else if (t.source !== "held_savings" && t.source !== "investment_closed") regularSaved += amt(t);
     } else if (t.type === "reserve_transfer") reservedThisCycle += amt(t);
   }
 
@@ -111,9 +114,17 @@ export function buildCycleModel({
   const savingsSetAside = Math.max(savingsTarget, regularSaved);
   // What this cycle's entries leave, before the no-income rule below.
   const net =
-    income + carryIn - savingsSetAside - windfallSaved - reservedThisCycle - fixedCommitted - flexSpent - carryOut;
+    income +
+    carryIn +
+    movedIn -
+    savingsSetAside -
+    windfallSaved -
+    reservedThisCycle -
+    fixedCommitted -
+    flexSpent -
+    carryOut;
   // No income recorded (or carried in) this cycle yet: nothing is safe to spend (never a negative figure).
-  const safe = income > 0 || carryIn > 0 ? net + lastCycleChange : 0;
+  const safe = income > 0 || carryIn > 0 || movedIn > 0 ? net + lastCycleChange : 0;
 
   const flexBudget = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
   const expectedByToday = Math.round((flexBudget * period.daysElapsed) / period.totalDays);

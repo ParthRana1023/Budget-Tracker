@@ -76,3 +76,10 @@ test("earlier savings moved into a goal export as earlier_savings_to_goal", () =
     .map((l) => l.split(",")[1]);
   assert.deepEqual(types, ["earlier_savings_to_goal", "savings_transfer"]);
 });
+
+test("a closed investment's money moved on exports as investment_closed", () => {
+  const csv = transactionsToCsv([
+    { id: "m", amount: 5000, type: "money_move", source: "investment_closed", date: "2026-12-05", note: "FD closed" },
+  ]);
+  assert.equal(csv.split("\r\n")[1].split(",")[1], "investment_closed");
+});

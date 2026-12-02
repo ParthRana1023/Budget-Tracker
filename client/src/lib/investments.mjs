@@ -229,29 +229,60 @@ export function interestByMonth(/** @type {Interest[]} */ interest, /** @type {s
   return out;
 }
 
+/** Money Split place keys for interest and closing (handoff v6 §8). Goals are "g:<id>". */
+export const KEEP = "keep",
+  TO_SAVINGS = "savings",
+  TO_SPEND = "spend";
+
+/** @typedef {{ goal_id: string, amount: number }} GoalPart */
+/** @param {Record<string, number>} p @returns {GoalPart[]} */
+const goalParts = (p) =>
+  Object.keys(p)
+    .filter((k) => k.startsWith("g:") && p[k] > 0)
+    .map((k) => ({ goal_id: k.slice(2), amount: p[k] }));
+
 /**
- * Where interest (or a gain on closing) goes, as parts that add up to `amount`:
- * "leftover" = the user's leftover split, "goals" = all to the rule's goals (or every live goal,
- * equally), "spend" = all to safe to spend. Uses the leftover maths, so every unit is placed.
- * @param {number} amount
- * @param {"leftover" | "goals" | "spend"} how
- * @param {{ carry?: number, savings?: number, goals?: Array<{ goal_id: string, share: number }> }} rule
- * @param {Set<string>} live goal ids that can take money
- * @param {(amount: number, rule: any, live: Set<string>) => { carried: number, saved: number, goals: Array<{ goal_id: string, amount: number }> }} split rolloverParts
- * @returns {{ spend: number, savings: number, goals: Array<{ goal_id: string, amount: number }> }}
+ * Interest placed with Money Split -> record_interest's p_to: the part kept in the investment, and
+ * where the rest (income) goes.
+ * @param {Record<string, number>} p a plan (lib/moneySplit.mjs exact)
+ * @returns {{ kept: number, spend: number, savings: number, goals: GoalPart[] }}
  */
-export function placeMoney(amount, how, rule, live, split) {
-  if (how === "spend") return { spend: amount, savings: 0, goals: [] };
-  const r =
-    how === "goals"
-      ? {
-          carry: 0,
-          savings: 0,
-          goals: (rule.goals ?? []).some((g) => live.has(g.goal_id) && g.share > 0)
-            ? rule.goals
-            : [...live].map((goal_id) => ({ goal_id, share: 1 })),
-        }
-      : rule;
-  const p = split(amount, r, live);
-  return { spend: p.carried, savings: p.saved, goals: p.goals.filter((g) => g.amount > 0) };
+export const interestTo = (p) => ({
+  kept: p[KEEP] ?? 0,
+  spend: p[TO_SPEND] ?? 0,
+  savings: p[TO_SAVINGS] ?? 0,
+  goals: goalParts(p),
+});
+
+/**
+ * What came back on closing, placed with Money Split -> close_investment's p_to and p_moves. The gain
+ * (income) fills safe to spend first, then goals, then savings, since income lands in safe to spend
+ * anyway. What was put in returns to savings by itself; any of it that goes to safe to spend or a
+ * goal is moved on (p_moves).
+ * @param {Record<string, number>} p a plan of the whole amount (lib/moneySplit.mjs exact)
+ * @param {number} gain
+ * @returns {{ to: { spend: number, savings: number, goals: GoalPart[] }, moves: { spend: number, goals: GoalPart[] } }}
+ */
+export function closeTo(p, gain) {
+  let left = Math.max(0, gain);
+  const take = (/** @type {number} */ want) => {
+    const x = Math.min(left, Math.max(0, want));
+    left -= x;
+    return x;
+  };
+  const spend = p[TO_SPEND] ?? 0;
+  const gainSpend = take(spend);
+  const goals = goalParts(p).map((g) => ({ ...g, gain: take(g.amount) }));
+  const gainSavings = left;
+  return {
+    to: {
+      spend: gainSpend,
+      savings: gainSavings,
+      goals: goals.filter((g) => g.gain > 0).map((g) => ({ goal_id: g.goal_id, amount: g.gain })),
+    },
+    moves: {
+      spend: spend - gainSpend,
+      goals: goals.filter((g) => g.amount > g.gain).map((g) => ({ goal_id: g.goal_id, amount: g.amount - g.gain })),
+    },
+  };
 }

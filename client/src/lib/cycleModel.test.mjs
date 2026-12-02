@@ -191,3 +191,15 @@ test("earlier savings moved into a goal leave this cycle's figures alone", () =>
   assert.equal(m.safe, base.safe, "safe to spend unchanged");
   assert.equal(m.regularSaved, base.regularSaved, "not this cycle's saving");
 });
+
+test("a closed investment: money moved into safe to spend adds to it; moved into a goal doesn't touch it", () => {
+  const extra = [
+    { id: "mv", type: "money_move", amount: 5000 * R, date: "2026-11-16", source: "investment_closed" },
+    { id: "cg", type: "savings_transfer", amount: 3000 * R, date: "2026-11-16", source: "investment_closed" },
+  ];
+  const m = buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, ...extra] });
+  const base = buildCycleModel(DEMO);
+  assert.equal(m.safe, base.safe + 5000 * R);
+  assert.equal(m.regularSaved, base.regularSaved);
+  assert.equal(m.income, base.income, "not income");
+});

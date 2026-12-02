@@ -83,7 +83,8 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
       if (t.type === "income") cy.income += amt(t);
       else if (t.type === "savings_transfer") {
         if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") cy.extraSaved += amt(t);
-        else if (t.source !== "held_savings") cy.saved += amt(t); // earlier savings moved to a goal
+        // earlier savings (or a closed investment) moved to a goal
+        else if (t.source !== "held_savings" && t.source !== "investment_closed") cy.saved += amt(t);
       } else if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
         for (const p of categoryParts(t)) {
           const c = byId.get(p.category_id);
