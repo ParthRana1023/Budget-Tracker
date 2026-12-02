@@ -81,7 +81,6 @@ export function myDataToCsv(data) {
     table("Recurring items", data.recurring ?? [], base),
     table("Goals", data.goals ?? [], base),
     table("Goal contributions", data.goalContributions ?? [], base),
-    table("Income on hold", data.incomeOnHold ?? [], base),
     record("Preferences", data.preferences, base),
   ];
   return sections.map((s) => s.join("\r\n")).join("\r\n\r\n");

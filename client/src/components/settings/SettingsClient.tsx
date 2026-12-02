@@ -224,7 +224,6 @@ export default function SettingsClient({
     recurringItems,
     cards,
     goals: [],
-    held: [],
     previewSafe: () => model.safe,
     saved: async (message, undo) => {
       await refresh();

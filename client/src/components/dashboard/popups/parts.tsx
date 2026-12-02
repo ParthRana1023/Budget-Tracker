@@ -194,7 +194,7 @@ export function AmountField({
   );
 }
 
-/** On/off switch row ("Repeat every month", "Pay from annual bills reserve"). */
+/** On/off switch row ("Repeat every month"). */
 type Original = {
   original_amount: number | null;
   original_currency: string | null;

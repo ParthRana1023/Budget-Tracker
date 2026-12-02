@@ -44,7 +44,6 @@ export type ExpensePrefill = {
   categoryId?: string;
   amount?: number;
   note?: string;
-  fromReserve?: boolean;
   /** The amount as typed, carried over from the Income tab. */
   typed?: string;
   /** A recurring item to record (a tapped bill reminder): fills amount, category, note and method. */
@@ -109,7 +108,6 @@ export default function ExpenseDialog({
     note: item?.name ?? prefill.note ?? "",
     payee: "",
     method: (item ? (item.payment_method ?? null) : lastMethod(ctx.transactions)) as PaymentMethod | null,
-    fromReserve: !!prefill.fromReserve,
     goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
@@ -123,8 +121,8 @@ export default function ExpenseDialog({
   const typed = fx.toBase(form.amount);
   const amount = typed.amount;
   const cat = form.categoryId ? model.byId.get(form.categoryId) : undefined;
-  // Not for reserve payments or repeating entries: those keep one category.
-  const canSplit = !form.fromReserve && !form.itemId && !form.repeat;
+  // Not for repeating entries: those keep one category.
+  const canSplit = !form.itemId && !form.repeat;
   const goal = form.goal;
   const splitOn = canSplit && !!form.split;
   const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
@@ -188,12 +186,11 @@ export default function ExpenseDialog({
         amount,
         date: form.date,
         category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
-        from_reserve: form.fromReserve,
         split: splitOn && splitLeft === 0 ? parts : null,
       },
     ]);
     preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this");
-    if (!splitOn && cat?.type === "flexible" && Number(cat.monthly_limit) > 0 && !form.fromReserve) {
+    if (!splitOn && cat?.type === "flexible" && Number(cat.monthly_limit) > 0) {
       const limit = Number(cat.monthly_limit),
         b4 = spent(cat),
         aft = b4 + amount;
@@ -237,8 +234,6 @@ export default function ExpenseDialog({
       return setError("Pick a date from last cycle’s first day up to today.");
     if (goal && amount > goal.held)
       return setError(`That’s more than the ${inr(goal.held)} in ${goal.name}. Lower the amount or remove the goal.`);
-    if (form.fromReserve && amount > model.reserveLeft)
-      return setError(`The annual bills reserve only has ${inr(model.reserveLeft)} left.`);
     const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
     const note = form.note.trim() || (splitOn ? names.join(" + ") : cat!.name);
     const payee = form.payee.trim() || null;
@@ -282,7 +277,6 @@ export default function ExpenseDialog({
               payment_method: form.method,
               card_id,
               ...typed.original,
-              from_reserve: form.fromReserve,
             })
             .select("id")
             .single()
@@ -301,12 +295,11 @@ export default function ExpenseDialog({
         });
         // The recurring path doesn't take these; set them on the new entry. With an item, the
         // method shown here (its default, changed or cleared) replaces the one the database copied.
-        if (!r.error && (payee || form.fromReserve || form.method || form.itemId || fx.foreign)) {
+        if (!r.error && (payee || form.method || form.itemId || fx.foreign)) {
           const u = await supabase
             .from("transactions")
             .update({
               payee,
-              from_reserve: form.fromReserve,
               payment_method: form.method,
               card_id,
               ...(fx.foreign && typed.original),
@@ -341,7 +334,7 @@ export default function ExpenseDialog({
             supabase.from("transactions").delete().eq("id", txId),
           );
         await ctx.saved(
-          `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${form.fromReserve ? " · paid from reserve" : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
+          `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
           async () => {
             const { data: row } = await supabase.from("transactions").select("external_id").eq("id", txId).single();
             const del = await supabase.from("transactions").delete().eq("id", txId);
@@ -683,14 +676,6 @@ export default function ExpenseDialog({
         </Labeled>
       </div>
 
-      {model.reserveLeft > 0 && !goal && (
-        <SwitchRow
-          title="Pay from annual bills reserve"
-          sub={`${inr(model.reserveLeft)} available · doesn’t touch safe to spend`}
-          on={form.fromReserve}
-          onToggle={() => set({ fromReserve: !form.fromReserve })}
-        />
-      )}
       {!form.itemId && !goal && (
         <SwitchRow
           title="Repeat every month"

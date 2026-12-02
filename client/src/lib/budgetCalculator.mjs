@@ -5,7 +5,6 @@ import { getPeriodRange } from "./periods.mjs";
 /**
  * @typedef {object} BudgetSummaryInput
  * @property {number} confirmedIncome
- * @property {number} unreceivedVariableIncome tracked separately, excluded from safe-to-spend
  * @property {number} targetSavings
  * @property {number} budgetedFixedBills sum of monthly limits for fixed categories
  * @property {number} paidFixedBills spending in fixed categories so far this cycle
@@ -18,15 +17,8 @@ import { getPeriodRange } from "./periods.mjs";
  * @param {BudgetSummaryInput} input
  */
 export function calculateSafeToSpend(input) {
-  const {
-    confirmedIncome,
-    unreceivedVariableIncome,
-    targetSavings,
-    budgetedFixedBills,
-    paidFixedBills,
-    flexibleSpent,
-    daysRemainingInPeriod,
-  } = input;
+  const { confirmedIncome, targetSavings, budgetedFixedBills, paidFixedBills, flexibleSpent, daysRemainingInPeriod } =
+    input;
 
   // Remaining unpaid fixed bills cannot be negative
   const remainingUnpaidFixedBills = Math.max(0, budgetedFixedBills - paidFixedBills);
@@ -37,7 +29,6 @@ export function calculateSafeToSpend(input) {
 
   return {
     confirmedIncome,
-    unreceivedVariableIncome,
     targetSavings,
     remainingUnpaidFixedBills,
     flexibleSpent,
@@ -49,7 +40,6 @@ export function calculateSafeToSpend(input) {
 
 const BUDGET_DEFAULTS = {
   confirmedIncome: 0,
-  unreceivedVariableIncome: 0,
   targetSavings: 0,
   budgetedFixedBills: 0,
   paidFixedBills: 0,

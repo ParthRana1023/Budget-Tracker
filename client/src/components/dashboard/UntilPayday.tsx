@@ -143,7 +143,7 @@ export default function UntilPayday({
           <span className="text-[13px] text-pretty text-ink-2">
             {short
               ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday. Try a lower daily amount.`
-              : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line. Income on hold isn’t counted.`}
+              : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}
           </span>
         </div>
         <div className="flex min-w-[220px] flex-[0_1_280px] flex-col gap-1.5">

@@ -29,6 +29,7 @@ import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import { valueOf } from "@/lib/investments.mjs";
+import { savingsPool } from "@/lib/savings.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
 import UntilPayday from "./dashboard/UntilPayday";
 import Notices, { type Note } from "./dashboard/Notices";
@@ -44,7 +45,6 @@ import {
   type Contribution,
   type CreditCard,
   type Goal,
-  type IncomeSource,
   type Investment,
   type InvestmentInterest,
   type RecurringItem,
@@ -53,7 +53,6 @@ import {
 } from "./dashboard/types";
 import ExpenseDialog, { type ExpensePrefill } from "./dashboard/popups/ExpenseDialog";
 import IncomeDialog from "./dashboard/popups/IncomeDialog";
-import WindfallDialog from "./dashboard/popups/WindfallDialog";
 import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
 import LastCycleDialog, { type LastCycleChange } from "./dashboard/popups/LastCycleDialog";
 import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
@@ -131,7 +130,6 @@ interface DashboardClientProps {
   initialSettings: Settings | null;
   initialCategories: Category[];
   initialTransactions: Tx[];
-  initialIncomeSources: IncomeSource[];
   initialSavingsGoals: Goal[];
   initialContributions: Contribution[];
   initialRecurringItems: RecurringItem[];
@@ -159,7 +157,6 @@ export default function DashboardClient(props: DashboardClientProps) {
   setCurrency(settings?.currency);
   const [categories, setCategories] = useState(props.initialCategories);
   const [transactions, setTransactions] = useState(props.initialTransactions);
-  const [incomeSources, setIncomeSources] = useState(props.initialIncomeSources);
   const [goals, setGoals] = useState(props.initialSavingsGoals);
   const [contributions, setContributions] = useState(props.initialContributions);
   const [recurringItems, setRecurringItems] = useState(props.initialRecurringItems);
@@ -178,10 +175,9 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   // Popups.
   const [expense, setExpense] = useState<ExpensePrefill | null>(null);
-  const [income, setIncome] = useState<{ expected: boolean; typed?: string } | null>(null);
+  const [income, setIncome] = useState<{ typed?: string } | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
-  const [windfallId, setWindfallId] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
   /** "Card bill paid": the card tapped, or null for the most urgent one. */
   const [payCard, setPayCard] = useState<{ cardId: string | null } | null>(null);
@@ -193,7 +189,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   /** Entries counting on or before this day can't be changed (locked_through; v5 0b). */
   const [lockedThrough, setLockedThrough] = useState<string | null>(null);
   const openExpense = (prefill: ExpensePrefill = {}) => setExpense(prefill);
-  const openIncome = (expected = false) => setIncome({ expected });
+  const openIncome = () => setIncome({});
 
   useEffect(() => {
     try {
@@ -307,6 +303,20 @@ export default function DashboardClient(props: DashboardClientProps) {
   const contribs = useMemo(
     () => inTodaysBase(contributions, contributionBase, rates),
     [contributions, rates, settings, today],
+  );
+  // Savings since logging began, less goals and investments: only the free part can be invested.
+  const pool = useMemo(
+    () =>
+      savingsPool({
+        settings,
+        transactions: txs,
+        contributions: contribs,
+        investments,
+        schedule,
+        today,
+        investedFrom: cycleBefore(period, settings).startStr,
+      }),
+    [settings, txs, contribs, investments, schedule, today, period],
   );
   /** "$1 = ₹83.70", or "₹100 = $1.20" for rates under 1. */
   const rateEquation = (c: string, r: number) =>
@@ -546,8 +556,6 @@ export default function DashboardClient(props: DashboardClientProps) {
         },
     ] as Array<Note | false | null>
   ).filter((n): n is Note => !!n && !notesOff.includes(n.key));
-  const held = incomeSources.filter((i) => i.status === "expected");
-  const holdTotal = held.reduce((s, i) => s + Number(i.amount), 0);
 
   // More (phones): a live summary under each Plan row. Bills still to pay counts the same
   // things as "still to pay" on Bills & recurring.
@@ -580,10 +588,9 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, inc, goal, contrib, rec, card, bal, inv, intr] = await Promise.all([
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
-      supabase.from("income_sources").select("*").eq("user_id", userId),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
       supabase.from("goal_contributions").select("id, goal_id, amount, date").eq("user_id", userId),
       supabase.from("recurring_items").select("*").eq("user_id", userId),
@@ -597,7 +604,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
       supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
     ]);
-    const failedQuery = [cat, tx, inc, goal, contrib, rec, card, bal, inv, intr].find((r) => r.error);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -607,7 +614,6 @@ export default function DashboardClient(props: DashboardClientProps) {
     setSyncedAt(new Date());
     setCategories(cat.data as Category[]);
     setTransactions(tx.data as Tx[]);
-    setIncomeSources(inc.data as IncomeSource[]);
     setGoals(goal.data as Goal[]);
     setContributions(contrib.data as Contribution[]);
     setRecurringItems(rec.data as RecurringItem[]);
@@ -767,7 +773,6 @@ export default function DashboardClient(props: DashboardClientProps) {
     recurringItems,
     cards,
     goals,
-    held,
     previewSafe: (extra, removeId) => {
       const list = [...txs.filter((t) => t.id !== removeId), ...(extra as Tx[])];
       return buildCycleModel({
@@ -872,6 +877,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             rule={resolveRule(reviews?.own, reviews?.last).rule}
             today={today}
             earliest={cycleBefore(period, settings).startStr}
+            pool={pool}
             act={act}
             onBack={() => go("dashboard")}
           />
@@ -976,58 +982,6 @@ export default function DashboardClient(props: DashboardClientProps) {
                     today={today}
                     onOpen={() => go("investments")}
                   />
-                  <section
-                    className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
-                    style={{ animationDelay: ".46s" }}
-                  >
-                    <span className="eyebrow text-warn">On hold</span>
-                    <span className="tabular font-serif text-[44px] leading-none">{inr(holdTotal)}</span>
-                    <p className="m-0 text-sm text-pretty text-ink-2">
-                      {held.length === 0
-                        ? "Nothing on hold. Bonuses and incentives you expect will wait here."
-                        : held.length === 1
-                          ? `${held[0].name}${held[0].expected_date ? `, expected ${dayLabel(held[0].expected_date, today)}` : ""}. Not counted until it reaches your bank.`
-                          : `${held.length} payments expected. None count until they reach your bank.`}
-                    </p>
-                    {held.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setWindfallId(held[0].id)}
-                        className="mt-auto h-[38px] cursor-pointer self-start rounded-full border border-line-2 bg-transparent px-4 text-[13px] font-semibold transition-colors hover:border-ink hover:bg-ink hover:text-bg"
-                      >
-                        Mark received &amp; allocate
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openIncome(true)}
-                        className={`${LINK_BUTTON} mt-auto self-start`}
-                      >
-                        Record expected income
-                      </button>
-                    )}
-                  </section>
-                  <section
-                    className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
-                    style={{ animationDelay: ".52s" }}
-                  >
-                    <span className="eyebrow">Annual bills reserve</span>
-                    <span className="tabular font-serif text-[44px] leading-none">{inr(model.reserveLeft)}</span>
-                    <p className="m-0 text-sm text-pretty text-ink-2">
-                      {model.reserveIn > 0
-                        ? `${inr(model.reserveIn)} set aside from windfalls · ${inr(model.reserveOut)} used`
-                        : "Nothing set aside yet. Split part of a bonus here for insurance, taxes or a car service."}
-                    </p>
-                    {model.reserveLeft > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openExpense({ fromReserve: true })}
-                        className={`${LINK_BUTTON} mt-auto self-start`}
-                      >
-                        Record a bill from it
-                      </button>
-                    )}
-                  </section>
                   <CardBills
                     cards={cards}
                     entries={txs}
@@ -1143,7 +1097,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             Object.keys(expense).length === 0 || expense.typed !== undefined
               ? (typed) => {
                   setExpense(null);
-                  setIncome({ expected: false, typed });
+                  setIncome({ typed });
                 }
               : undefined
           }
@@ -1152,20 +1106,14 @@ export default function DashboardClient(props: DashboardClientProps) {
       {income && (
         <IncomeDialog
           ctx={popupCtx}
-          expected={income.expected}
           typed={income.typed}
           onClose={() => setIncome(null)}
-          onSwitch={
-            income.expected
-              ? undefined
-              : (typed) => {
-                  setIncome(null);
-                  setExpense({ typed });
-                }
-          }
+          onSwitch={(typed) => {
+            setIncome(null);
+            setExpense({ typed });
+          }}
         />
       )}
-      {windfallId && <WindfallDialog ctx={popupCtx} incomeId={windfallId} onClose={() => setWindfallId(null)} />}
       {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
       <LastCycleDialog
         open={lastOpen}

@@ -315,7 +315,7 @@ export async function exportAllJson(supabase) {
 
 /**
  * "Download all my data": profile, plan, plan history, preferences, categories, entries,
- * recurring items, goals and income on hold, as one JSON document (export_my_data).
+ * recurring items and goals, as one JSON document (export_my_data).
  * @param {any} supabase
  * @returns {Promise<{ json: string, error: any }>}
  */

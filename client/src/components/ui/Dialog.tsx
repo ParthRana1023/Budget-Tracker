@@ -186,7 +186,10 @@ export default function Dialog({
               </Button>
             </div>
           )}
-          <span className="flex-[1_1_120px] text-xs text-muted max-[640px]:hidden">{hint}</span>
+          {/* No hint: just a spacer that pushes the buttons right, so a long label fits on one row. */}
+          <span className={clsx(hint ? "flex-[1_1_120px]" : "flex-1", "text-xs text-muted max-[640px]:hidden")}>
+            {hint}
+          </span>
           {showCancel && (
             <Button
               size="xl"

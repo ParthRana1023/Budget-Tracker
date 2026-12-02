@@ -53,7 +53,7 @@ test.describe("Popups", () => {
     await expect(page.locator('[data-testid="budget-row"][data-name="Groceries"]')).toContainText("₹0 / ₹10,000");
   });
 
-  test("Record income raises safe to spend; expected income waits on hold", async ({ page }) => {
+  test("Record income raises safe to spend; Salary or Other income, always received", async ({ page }) => {
     await setUpAccount(page);
     await openRecordIncome(page);
     await dialog(page).getByLabel("Amount").fill("100000");
@@ -63,52 +63,18 @@ test.describe("Popups", () => {
     // 1,00,000 − 20,000 savings − 28,000 rent
     await expect(safe(page)).toHaveText("₹52,000", { timeout: 5_000 });
 
+    // v5 §8: no variable pay, no Expected later, no on-hold or reserve cards.
     await openRecordIncome(page);
-    await dialog(page).getByLabel("Amount").fill("60000");
-    await dialog(page).getByRole("radio", { name: "Variable pay" }).click();
-    await expect(dialog(page).getByRole("radio", { name: /Expected later/ })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog(page).getByRole("radio")).toHaveText(["Salary", "Other income"]);
+    await expect(dialog(page).getByText("Expected later")).toHaveCount(0);
+    await dialog(page).getByRole("radio", { name: "Other income" }).click();
+    await dialog(page).getByLabel("Amount").fill("6000");
     await dialog(page).getByLabel("Source").fill("Annual bonus");
-    await dialog(page).getByRole("button", { name: "Save ₹60,000" }).click();
-    await expect(toast(page, "₹60,000 is on hold until it reaches your bank")).toBeVisible();
-    await expect(page.getByText(/Annual bonus, expected .*Not counted until it reaches your bank\./)).toBeVisible();
-    await expect(safe(page)).toHaveText("₹52,000");
-  });
-
-  test("Bonus split: savings to a goal, the rest to the reserve and this cycle", async ({ page }) => {
-    await setUpAccount(page);
-    await page.getByRole("button", { name: "New goal" }).click();
-    await dialog(page).getByLabel("Goal name").fill("Emergency fund");
-    await dialog(page).getByLabel("Target amount").fill("100000");
-    await dialog(page).getByRole("button", { name: "Create goal" }).click();
-    await expect(dialog(page)).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Record expected income" }).click();
-    await dialog(page).getByLabel("Amount").fill("60000");
-    await dialog(page).getByRole("button", { name: "Save ₹60,000" }).click();
-    await expect(dialog(page)).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Mark received & allocate" }).click();
-    await expect(dialog(page).getByLabel("Amount to savings")).toHaveValue("30,000");
-    await dialog(page).getByLabel("Amount to spend this cycle").fill("1000");
-    await expect(dialog(page)).toContainText("₹11,000 still to allocate.");
-    await dialog(page).getByRole("button", { name: "Confirm & allocate" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("The three amounts need to add up to ₹60,000.");
-    await dialog(page)
-      .getByRole("button", { name: /50 \/ 30 \/ 20/ })
-      .click();
-    await dialog(page).getByRole("button", { name: "Confirm & allocate" }).click();
-
-    await expect(toast(page, "Allocated ₹60,000 · ₹12,000 added to safe to spend")).toBeVisible();
-    await expect(page.locator('[data-testid="goal-row"][data-name="Emergency fund"]')).toContainText(
-      "₹30,000 of ₹1,00,000",
-    );
-    await expect(page.getByText("₹18,000 set aside from windfalls · ₹0 used")).toBeVisible();
-    // The reserve can now pay a bill without touching safe to spend.
-    await page.getByRole("button", { name: "Record a bill from it" }).click();
-    await expect(dialog(page).getByRole("switch", { name: "Pay from annual bills reserve" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await dialog(page).getByRole("button", { name: "Save ₹6,000" }).click();
+    await expect(toast(page, "Added ₹6,000 to this cycle’s income")).toBeVisible();
+    await expect(safe(page)).toHaveText("₹58,000", { timeout: 5_000 });
+    await expect(page.getByText("On hold", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Annual bills reserve")).toHaveCount(0);
   });
 
   test("Edit entry and delete it", async ({ page }) => {

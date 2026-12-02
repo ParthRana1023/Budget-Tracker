@@ -18,13 +18,12 @@ const data = {
   recurring: [],
   goals: [],
   goalContributions: [],
-  incomeOnHold: [],
   preferences: { theme: "dark", currency: "USD" },
 };
 
 test("all my data as one CSV: a titled section per part, amounts in units of their own currency", () => {
   const sections = myDataToCsv(data).split("\r\n\r\n");
-  assert.equal(sections.length, 11);
+  assert.equal(sections.length, 10);
   assert.match(sections[0], /^SaveFirst data export\r\nExported at,2026-12-05T10:00:00Z\r\nBase currency,USD/);
   assert.equal(sections[1], 'Profile\r\nField,Value\r\nemail,a@example.com\r\nname,"Asha ""A"""\r\nphoto,');
   assert.equal(sections[2], "Plan\r\nField,Value\r\nsalary,1200.00\r\npayday,1\r\nsaveFirstPct,20");

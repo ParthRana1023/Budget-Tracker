@@ -31,7 +31,7 @@ export function OfflineBanner({ retrying, onRetry }: { retrying: boolean; onRetr
   );
 }
 
-const TILES = ["Until payday", "On hold", "Annual bills reserve"];
+const TILES = ["Until payday", "Account balance", "Investments"];
 
 /** "Last synced today, 9:12 am" / "Last synced 23 Nov, 9:12 am". */
 export function syncedLabel(at: Date, now = new Date()) {

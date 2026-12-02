@@ -69,7 +69,7 @@ select is(
   'an inactive schedule creates no financial record'
 );
 
-select public.record_received_income('Freelance work', 250000, '2026-11-02', 'variable');
+select public.record_received_income('Freelance work', 250000, '2026-11-02', 'other');
 select is(
   (select count(*)::integer from public.income_sources where name = 'Freelance work' and status = 'received'),
   1,

@@ -39,11 +39,11 @@ select is((select source || ' ' || date::text || ' ' || external_id from public.
 select public.record_entry_with_recurring('expense', 90000, '2026-11-04', (select id from ids where k = 'health'), null, null, true, null);
 select is((select name from public.recurring_items where day_of_month is null), 'Health', 'with no note the schedule is named after the category');
 
-select public.record_entry_with_recurring('income', 4500000, '2026-11-05', null, 'Freelance', null, true, null, false, 'variable');
+select public.record_entry_with_recurring('income', 4500000, '2026-11-05', null, 'Freelance', null, true, null, false, 'other');
 select is((select type || '|' || coalesce(category_id::text, 'none') || '|' || income_type from public.recurring_items where name = 'Freelance'),
-  'income|none|variable', 'income schedule has no category and keeps its income type');
+  'income|none|other', 'income schedule has no category and keeps its income type');
 select is((select t.note || '|' || t.amount from public.transactions t where t.type = 'income'), 'Income: Freelance|4500000', 'income entry is recorded');
-select is((select type || ' ' || status from public.income_sources where name = 'Freelance'), 'variable received', 'with a matching received income source');
+select is((select type || ' ' || status from public.income_sources where name = 'Freelance'), 'other received', 'with a matching received income source');
 select is((select count(*)::int from public.income_sources where external_id is not null), 1, 'the income source is linked to its recurring key');
 
 -- Using a suggestion next month records that month without touching the schedule.

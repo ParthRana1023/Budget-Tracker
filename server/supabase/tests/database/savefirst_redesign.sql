@@ -1,16 +1,12 @@
--- SaveFirst redesign migration: onboarding, annual bills reserve, payee, skip month.
+-- SaveFirst redesign migration: onboarding, payee, skip month; the reserve and windfall removed (v5 §8).
 begin;
 
-select plan(34);
+select plan(31);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
   ('a0000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sf-a@example.com', '', now(), '{}'::jsonb, '{}'::jsonb),
   ('b0000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sf-b@example.com', '', now(), '{}'::jsonb, '{}'::jsonb);
-
-insert into public.income_sources (id, user_id, name, type, status, amount, expected_date) values
-  ('a1000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000000a', 'Bonus', 'variable', 'expected', 1000000, '2026-11-10'),
-  ('a1000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-00000000000a', 'Probe', 'variable', 'expected', 1000000, '2026-11-10');
 
 insert into public.savings_goals (user_id, name, target_amount)
 values ('a0000000-0000-0000-0000-00000000000a', 'Emergency Fund', 10000000);
@@ -59,19 +55,14 @@ select throws_ok($$select public.complete_onboarding(null, null, null, '[{"name"
 select throws_ok($$select public.complete_onboarding(null, null, null, '[{"name":"  ","amount":100}]')$$, 'P0001', 'Every bill and category needs a name', 'a blank name rejected');
 select is((select count(*)::int from public.categories where is_active), 0, 'rejected calls changed nothing');
 
--- ================================================================ annual bills reserve
-select public.allocate_windfall('a1000000-0000-0000-0000-000000000001', (select goal_a from fixture),
-  300000, 1000000, '2026-11-12', 'Bonus', 200000);
-select is((select amount || '|' || source from public.transactions where type = 'reserve_transfer'), '200000|windfall', 'the reserve part is its own reserve transfer, marked as windfall');
-select is((select amount || '|' || source from public.transactions where type = 'savings_transfer'), '300000|windfall', 'the savings part goes to the goal, marked as windfall (not regular savings)');
-select is((select amount from public.transactions where type = 'income'), 1000000::bigint, 'the full windfall is recorded as income');
-select throws_ok($$select public.allocate_windfall('a1000000-0000-0000-0000-000000000002', (select goal_a from fixture), 600000, 1000000, '2026-11-12', 'Probe', 500000)$$,
-  'P0001', 'Reserve allocation must be between 0 and what is left after savings', 'savings + reserve above the windfall rejected');
-select throws_ok($$select public.allocate_windfall('a1000000-0000-0000-0000-000000000002', null, 0, 1000000, '2026-11-12', 'Probe', -1)$$,
-  'P0001', 'Reserve allocation must be between 0 and what is left after savings', 'a negative reserve rejected');
-select is((select status from public.income_sources where id = 'a1000000-0000-0000-0000-000000000002'), 'expected', 'rejected windfall stays on hold');
+-- ================================================================ removed in v5 §8
+select hasnt_function('public', 'allocate_windfall', 'Allocate windfall is gone');
+select throws_ok($$insert into public.income_sources (user_id, name, type, status, amount)
+  values ('a0000000-0000-0000-0000-00000000000a', 'Bonus', 'other', 'expected', 100)$$, '23514', null, 'income can''t be on hold');
+select throws_ok($$insert into public.income_sources (user_id, name, type, status, amount)
+  values ('a0000000-0000-0000-0000-00000000000a', 'Bonus', 'variable', 'received', 100)$$, '23514', null, 'no variable pay type');
 
--- Paying a bill from the reserve, with a payee.
+-- Old reserve rows stay valid: a bill paid from the reserve, with a payee.
 select lives_ok($$insert into public.transactions (user_id, amount, type, date, from_reserve, payee)
   values ('a0000000-0000-0000-0000-00000000000a', 150000, 'expense', '2026-11-13', true, 'LIC')$$, 'an expense can be paid from the reserve, with a payee');
 select throws_ok($$insert into public.transactions (user_id, amount, type, date, from_reserve)

@@ -86,7 +86,7 @@ const FAQ: Array<[string, string]> = [
   ],
   [
     "How are bonuses and incentives handled?",
-    "They stay marked as expected and don’t count until you mark them received. Then you split them across savings, annual bills and spending.",
+    "Record them as other income once they reach your bank. They count toward this cycle straight away, and whatever is left at payday is split by your leftover rule.",
   ],
   [
     // Handoff README: recurring items never record themselves; they show as due until you tap Record.
@@ -268,19 +268,19 @@ export default function Landing() {
           <div className="flex flex-wrap gap-3.5">
             <Reveal className={`${CARD} flex min-w-0 flex-[1_1_420px] flex-col gap-[22px] p-7`}>
               <div className="flex flex-col gap-2">
-                <span className="eyebrow text-warn">Variable pay</span>
+                <span className="eyebrow text-warn">Investments</span>
                 <h3 className="m-0 font-serif text-[34px] leading-[1.05] font-normal">
-                  Bonuses wait until they’re in your bank.
+                  Interest goes where you choose.
                 </h3>
                 <p className="m-0 text-pretty text-ink-2">
-                  Incentives sit on hold, outside safe-to-spend. When one arrives, split it across savings, annual bills
+                  FDs, RDs and SIPs sit outside safe to spend. When interest lands, split it across savings, your goals
                   and spending in one step.
                 </p>
               </div>
               <div className="mt-auto flex flex-col gap-3.5 rounded-[14px] bg-tile-2 p-[18px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
-                  <span className="font-semibold">Annual performance bonus</span>
-                  <span className="font-serif text-[30px] leading-none">₹60,000</span>
+                  <span className="font-semibold">FD interest this quarter</span>
+                  <span className="font-serif text-[30px] leading-none">₹6,000</span>
                 </div>
                 <div aria-hidden className="flex h-3 gap-[3px]">
                   {(
@@ -299,9 +299,9 @@ export default function Landing() {
                 </div>
                 <Legend
                   items={[
-                    ["var(--lime)", "Emergency fund", "₹30,000"],
-                    ["var(--fixed)", "Annual bills", "₹18,000"],
-                    ["var(--ink)", "This cycle", "₹12,000"],
+                    ["var(--lime)", "Savings", "₹3,000"],
+                    ["var(--fixed)", "Holiday goal", "₹1,800"],
+                    ["var(--ink)", "This cycle", "₹1,200"],
                   ]}
                 />
               </div>
@@ -419,7 +419,7 @@ export default function Landing() {
               </h2>
             </div>
             <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-              Monthly trends are measured against regular take-home pay. Windfalls get their own line.
+              Monthly trends are measured against regular take-home pay, so a one-off bonus doesn’t skew them.
             </p>
           </div>
           <Reveal className={`${CARD} overflow-hidden`}>

@@ -77,15 +77,6 @@ export interface Contribution {
   date?: string | null;
 }
 
-export interface IncomeSource {
-  id: string;
-  name: string;
-  type: string;
-  status: "expected" | "received";
-  amount: number;
-  expected_date: string | null;
-}
-
 export interface Settings {
   /** Pay day from onboarding: 1-28, or 31 for the last day of the month. */
   month_start_day: number;

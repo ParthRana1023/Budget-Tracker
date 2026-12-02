@@ -35,6 +35,7 @@ import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import { cleanAmount, FIELD, paise, Switch, toField } from "./popups/parts";
 import type { Contribution, Goal, Investment, InvestmentInterest } from "./types";
+import { investNeeds, type savingsPool } from "@/lib/savings.mjs";
 
 type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,
@@ -46,6 +47,7 @@ type Rule = { carry?: number; savings?: number; goals?: Array<{ goal_id: string;
 type Where = "leftover" | "goals" | "spend" | "keep";
 type Parts = { spend: number; savings: number; goals: Array<{ goal_id: string; amount: number }> };
 type Place = (amount: number, how: Exclude<Where, "keep">) => Parts;
+type Pool = ReturnType<typeof savingsPool>;
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
 const PAYOUT_LABEL = Object.fromEntries(PAYOUTS) as Record<string, string>;
@@ -134,6 +136,7 @@ export default function Investments({
   rule,
   today,
   earliest,
+  pool,
   act,
   onBack,
 }: {
@@ -146,6 +149,8 @@ export default function Investments({
   today: string;
   /** Last cycle's first day: income can't be dated earlier. */
   earliest: string;
+  /** Savings since logging began, less goals and investments (lib/savings.mjs). */
+  pool: Pool;
   act: Act;
   onBack: () => void;
 }) {
@@ -350,6 +355,12 @@ export default function Investments({
         <p className="m-0 text-[15px] text-pretty text-ink-2">
           {open.length} open · {inr(earned)} interest recorded so far. This money is kept apart from your monthly plan.
         </p>
+        <p className="tabular m-0 text-[15px] text-pretty text-ink-2" data-testid="free-savings">
+          {pool.free >= 0
+            ? `${inr(pool.free)} of your savings is free to invest.`
+            : `${inr(-pool.free)} more is invested than you’ve saved since ${shortDate(pool.since)}.`}{" "}
+          Money in goals stays there.
+        </p>
       </section>
 
       {soon && (
@@ -419,7 +430,14 @@ export default function Investments({
         </section>
       )}
 
-      <InvestmentDialog state={form} onClose={() => setForm(null)} today={today} earliest={earliest} act={act} />
+      <InvestmentDialog
+        state={form}
+        onClose={() => setForm(null)}
+        today={today}
+        earliest={earliest}
+        pool={pool}
+        act={act}
+      />
       <InterestDialog
         state={recording}
         onClose={() => setRecording(null)}
@@ -560,12 +578,14 @@ function InvestmentDialog({
   onClose,
   today,
   earliest,
+  pool,
   act,
 }: {
   state: { edit: Investment | null } | null;
   onClose: () => void;
   today: string;
   earliest: string;
+  pool: Pool;
   act: Act;
 }) {
   const blank = {
@@ -625,6 +645,8 @@ function InvestmentDialog({
   };
   const projected = amount > 0 && f.start ? projectedReturn(draft) : null;
   const editing = !!state?.edit;
+  // What this takes from savings today (instalments so far; the extra on an edit).
+  const needs = amount > 0 && f.start ? investNeeds(draft, state?.edit ?? null, pool.from, today) : 0;
   const fieldErr = (k: string) => (err?.field === k ? err.text : undefined);
 
   const save = async () => {
@@ -637,6 +659,14 @@ function InvestmentDialog({
       return setErr({ text: "The maturity date needs to be after the start date.", field: "maturity" });
     if (!market && f.rate && !(Number(f.rate) > 0 && Number(f.rate) <= 100))
       return setErr({ text: "Enter the interest rate as a % a year, like 7.1.", field: "rate" });
+    if (needs > 0 && needs > pool.free)
+      return setErr({
+        text:
+          pool.free > 0
+            ? `That takes ${inr(needs)} from your savings, and only ${inr(pool.free)} is free to invest. Money in goals stays there.`
+            : `That takes ${inr(needs)} from your savings, and none is free to invest yet. Money in goals stays there.`,
+        field: "amount",
+      });
     const row = {
       kind: draft.kind,
       name,
@@ -842,9 +872,9 @@ function InvestmentDialog({
       {!editing && amount > 0 && (
         <p className="m-0 rounded-xl bg-tile-2 px-3.5 py-3 text-[13px] text-pretty text-ink-2">
           {monthly
-            ? `${inr(amount)} a month comes out of your savings and your bank balance, not safe to spend.`
+            ? `${inr(amount)} a month comes out of your savings and your bank balance, not safe to spend. ${inr(Math.max(0, pool.free))} is free to invest.`
             : recent
-              ? `${inr(amount)} comes out of your savings and your bank balance, not safe to spend.`
+              ? `${inr(amount)} comes out of your savings and your bank balance, not safe to spend. ${inr(Math.max(0, pool.free))} is free to invest.`
               : "Started before last cycle, so it counts as already invested. Nothing moves now."}
         </p>
       )}

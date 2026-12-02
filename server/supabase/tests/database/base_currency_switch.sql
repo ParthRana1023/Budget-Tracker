@@ -1,7 +1,7 @@
 -- Base currency switch after entries (migration 20261126000000_base_currency_switch).
 begin;
 
-select plan(25);
+select plan(24);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -20,8 +20,6 @@ insert into public.recurring_items (user_id, name, amount, type, day_of_month, o
 values ('33333333-3333-3333-3333-333333333333', 'Cloud', 82917, 'expense', 18, 999, 'USD', 83, current_date);
 insert into public.savings_goals (user_id, name, target_amount, saved_before)
 values ('33333333-3333-3333-3333-333333333333', 'Trip', 5000000, 100000);
-insert into public.income_sources (user_id, name, type, status, amount, expected_date)
-values ('33333333-3333-3333-3333-333333333333', 'Bonus', 'variable', 'expected', 500000, current_date + 20);
 insert into public.transactions (user_id, type, amount, date, note)
 values ('33333333-3333-3333-3333-333333333333', 'expense', 50000, current_date, 'Before');
 select is((select base_currency from public.transactions where note = 'Before'), 'INR', 'an entry records its base');
@@ -74,7 +72,6 @@ select is((select count(*)::int from public.categories where monthly_limit = 0 a
   '"no limit" stays no limit');
 select is((select target_amount || ' ' || original_currency || ' ' || saved_before from public.savings_goals where name = 'Trip'),
   '60000 INR 1200', 'a goal target floats from INR; money already saved is converted once');
-select is((select amount from public.income_sources where name = 'Bonus'), 6000::bigint, 'income on hold is converted');
 select is((select string_agg(amount || ':' || base_currency, ',' order by note) from public.transactions),
   '50000:INR,1500:USD,20000:INR', 'entries never change');
 select is(public.apply_base_switch(0.012), false, 'a second call does nothing');

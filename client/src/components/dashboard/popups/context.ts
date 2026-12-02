@@ -1,6 +1,6 @@
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
-import type { Category, CreditCard, Goal, IncomeSource, RecurringItem, Tx } from "../types";
+import type { Category, CreditCard, Goal, RecurringItem, Tx } from "../types";
 
 /** What every dashboard popup needs from the dashboard. */
 export type PopupContext = {
@@ -18,7 +18,6 @@ export type PopupContext = {
   /** Credit cards, archived ones included (their entries keep pointing at them). */
   cards: CreditCard[];
   goals: Goal[];
-  held: IncomeSource[];
   /** Safe to spend if `extra` were added and `removeId` (an entry being edited) taken out. */
   previewSafe: (extra: Partial<Tx>[], removeId?: string) => number;
   /** Reload the cards (and the rest) without closing the open popup: Add a card (v5). */

@@ -73,13 +73,6 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
   const { data: transactions, error: transactionsError } = await fetchAllTransactions(supabase);
   if (transactionsError) throw new Error(`Could not load your transactions: ${transactionsError.message}`);
 
-  // Fetch income sources
-  const { data: incomeSources, error: incomeError } = await supabase
-    .from("income_sources")
-    .select("*")
-    .eq("user_id", user.id);
-  if (incomeError) throw new Error(`Could not load your income sources: ${incomeError.message}`);
-
   // Fetch savings goals
   // No starter goal: the dashboard shows what the user set up (design handoff).
   const { data: savingsGoals, error: goalsError } = await supabase
@@ -118,7 +111,6 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialSettings={settings}
       initialCategories={(categories || []) as any}
       initialTransactions={(transactions || []) as any}
-      initialIncomeSources={incomeSources || []}
       initialSavingsGoals={savingsGoals || []}
       initialContributions={contributions || []}
       initialRecurringItems={recurringItems || []}

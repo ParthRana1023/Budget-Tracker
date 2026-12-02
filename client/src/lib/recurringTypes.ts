@@ -19,5 +19,5 @@ export interface RecurringItem {
   fx_rate?: number | null;
   fx_date?: string | null;
   active: boolean;
-  income_type: "salary" | "variable" | "other";
+  income_type: "salary" | "other";
 }

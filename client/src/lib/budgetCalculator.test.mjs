@@ -2,10 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateSafeToSpend, parseBudgetInput, periodFromQuery } from "./budgetCalculator.mjs";
 
-test("safe-to-spend excludes unreceived variable income", () => {
+test("safe-to-spend: income less savings, unpaid fixed bills and flexible spend", () => {
   const result = calculateSafeToSpend({
     confirmedIncome: 100000,
-    unreceivedVariableIncome: 50000,
     targetSavings: 20000,
     budgetedFixedBills: 30000,
     paidFixedBills: 10000,
@@ -30,7 +29,6 @@ test("budget input: defaults, numeric strings, and rejects", () => {
   assert.deepEqual(parseBudgetInput({}), {
     values: {
       confirmedIncome: 0,
-      unreceivedVariableIncome: 0,
       targetSavings: 0,
       budgetedFixedBills: 0,
       paidFixedBills: 0,
