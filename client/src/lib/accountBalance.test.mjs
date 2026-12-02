@@ -33,6 +33,26 @@ test("tracked balance: the as-of figure plus everything on or after it", () => {
   assert.equal(bankGap({ ...s, bank_amount: 10400000, bank_date: "2026-11-25" }, entries), 10400000 - 10426000);
 });
 
+test("entries logged after a bank check move the balance, not the gap", () => {
+  const s = {
+    balance_amount: 500000,
+    balance_as_of: "2026-11-01",
+    bank_amount: 10426000,
+    bank_date: "2026-11-25",
+    bank_checked_at: "2026-11-25T10:00:00Z",
+  };
+  const later = [
+    ...entries,
+    { id: "h", type: "expense", amount: 7000, date: "2026-11-25", created_at: "2026-11-25T12:00:00Z" },
+    { id: "i", type: "income", amount: 9000, date: "2026-11-26" },
+  ];
+  assert.equal(bankGap(s, later), 0, "matches: the check didn't see them");
+  assert.equal(trackedBalance(s, later), 10426000 - 7000 + 9000);
+  // A missed entry from before the check, logged now, still counts toward the gap.
+  const missed = { id: "j", type: "expense", amount: 500, date: "2026-11-24", created_at: "2026-11-25T12:00:00Z" };
+  assert.equal(bankGap(s, [...later, missed]), 500);
+});
+
 test("fix candidates: bank-moving entries since the later of as-of and last cycle, newest first", () => {
   const ids = fixCandidates(entries, { asOf: "2026-11-02", earliest: "2026-10-25", today: "2026-11-30" }).map(
     (t) => t.id,

@@ -5,9 +5,9 @@ import { dayLabel } from "./cycle.mjs";
 
 /**
  * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null,
- *   recorded_currency?: string }} Entry
+ *   recorded_currency?: string, created_at?: string }} Entry
  * @typedef {{ balance_amount?: number | null, balance_as_of?: string | null, bank_amount?: number | null,
- *   bank_date?: string | null }} BalanceSettings
+ *   bank_date?: string | null, bank_checked_at?: string | null }} BalanceSettings
  */
 
 /**
@@ -53,12 +53,27 @@ export function netSinceLogging(entries) {
 }
 
 /**
- * Bank figure − tracked balance; null without both. Negative: more left the account than logged.
- * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries @param {number} [extra] as trackedBalance
+ * The entries a bank figure from `date` had seen: dated before it, or on it and logged by `at`
+ * (when it was entered). Entries logged after a check are new spending, not a gap.
+ * @template {Entry} T
+ * @param {T[]} entries @param {string} date @param {string | null} [at] ISO timestamp
+ * @returns {T[]}
+ */
+export const seenBy = (entries, date, at) =>
+  entries.filter(
+    (t) => t.date < date || (t.date === date && !(at && t.created_at && Date.parse(t.created_at) > Date.parse(at))),
+  );
+
+/**
+ * Bank figure − tracked balance at the check; null without both. Negative: more left the account
+ * than logged.
+ * @param {BalanceSettings | null | undefined} s @param {Entry[]} entries
+ * @param {number} [extra] as trackedBalance, from balance_as_of up to bank_date
  */
 export function bankGap(s, entries, extra = 0) {
-  const tracked = trackedBalance(s, entries, extra);
-  return tracked === null || s?.bank_amount == null ? null : Number(s.bank_amount) - tracked;
+  if (s?.bank_amount == null || !s.bank_date) return null;
+  const tracked = trackedBalance(s, seenBy(entries, s.bank_date, s.bank_checked_at), extra);
+  return tracked === null ? null : Number(s.bank_amount) - tracked;
 }
 
 /**

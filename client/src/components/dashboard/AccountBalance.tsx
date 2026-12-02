@@ -6,18 +6,19 @@
 // one commit with Undo) or by logging a missed entry. Nothing here changes safe to spend.
 
 import { useState } from "react";
-import { Check, Plus, Scale } from "lucide-react";
+import { BellRing, Check, Plus, Scale } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
   bankGap,
   fixCandidates,
   fixEffect,
   netSinceLogging,
+  seenBy,
   suggestFix,
   trackedBalance,
   whenSaid,
 } from "@/lib/accountBalance.mjs";
-import { dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
@@ -61,9 +62,16 @@ export default function AccountBalance({
   refresh: () => Promise<unknown>;
 }) {
   // Money put into (or back from) investments moves the bank too (D1).
-  const moves = settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, today) : 0;
-  const tracked = trackedBalance(settings, entries, moves);
-  const gap = bankGap(settings, entries, moves);
+  const movesTo = (to: string) => (settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to) : 0);
+  const tracked = trackedBalance(settings, entries, movesTo(today));
+  // The bank figure against the entries it had seen: later entries move the balance, not the gap.
+  const gap = settings?.bank_date ? bankGap(settings, entries, movesTo(settings.bank_date)) : null;
+  const seen = settings?.bank_date ? seenBy(entries, settings.bank_date, settings.bank_checked_at) : entries;
+  /** What the entries say the bank had on a day (all of that day's entries logged so far). */
+  const trackedOn = (date: string) => trackedBalance(settings, seenBy(entries, date), movesTo(date)) ?? 0;
+  // Weekly nudge: a week since the last bank check (or since the starting balance, if never).
+  const lastCheck = settings?.bank_date ?? settings?.balance_as_of;
+  const due = tracked !== null && !!lastCheck && lastCheck <= addDaysStr(today, -7);
   const fromEntries = tracked === null ? netSinceLogging(entries) : null;
   const logged = fromEntries && {
     ...fromEntries,
@@ -141,7 +149,22 @@ export default function AccountBalance({
               </div>
             </div>
           )}
-          {gap === 0 && (
+          {due && (gap === null || gap === 0) && (
+            <div
+              role="status"
+              data-testid="bank-reminder"
+              className="flex items-start gap-2 rounded-[14px] bg-tile-2 px-3.5 py-3"
+            >
+              <BellRing size={15} aria-hidden className="mt-[3px] flex-none text-lime-text" />
+              <span className="text-sm text-pretty text-ink">
+                {settings?.bank_date
+                  ? `Last checked against your bank ${whenSaid(settings.bank_date, today)}.`
+                  : "You haven’t checked this against your bank yet."}{" "}
+                A weekly check catches anything you missed logging.
+              </span>
+            </div>
+          )}
+          {gap === 0 && !due && (
             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-lime-text">
               <Check size={14} aria-hidden />
               Matches your bank (checked {whenSaid(settings!.bank_date!, today).replace(/^on /, "")})
@@ -162,7 +185,7 @@ export default function AccountBalance({
       <BalanceDialog
         kind={q}
         onClose={() => setQ(null)}
-        tracked={tracked ?? 0}
+        trackedOn={trackedOn}
         asOf={settings?.balance_as_of ?? null}
         firstDay={logged?.since ?? null}
         today={today}
@@ -178,7 +201,7 @@ export default function AccountBalance({
           open={fixOpen}
           onClose={() => setFixOpen(false)}
           gap={gap}
-          candidates={fixCandidates(entries, { asOf: settings!.balance_as_of!, earliest, today })}
+          candidates={fixCandidates(seen, { asOf: settings!.balance_as_of!, earliest, today })}
           byId={byId}
           today={today}
           cycleStart={cycleStart}
@@ -193,7 +216,7 @@ export default function AccountBalance({
 function BalanceDialog({
   kind,
   onClose,
-  tracked,
+  trackedOn,
   asOf,
   firstDay,
   today,
@@ -204,7 +227,8 @@ function BalanceDialog({
   /** The first logged entry's day: where a starting balance starts by default. */
   firstDay: string | null;
   onClose: () => void;
-  tracked: number;
+  /** What the entries say the bank had on the chosen day. */
+  trackedOn: (date: string) => number;
   asOf: string | null;
   today: string;
   act: Act;
@@ -222,6 +246,7 @@ function BalanceDialog({
     setErr("");
   }
   const check = kind === "check";
+  const tracked = check && date ? trackedOn(date) : 0;
   const amount = paise(amt);
   const diff = check && amt !== "" ? amount - tracked : 0;
   const amtErr = !!err && /nter/.test(err);

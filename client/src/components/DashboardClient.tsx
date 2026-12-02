@@ -598,7 +598,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       // The account balance card's figures (the rest of settings changes only in Settings).
       supabase
         .from("user_settings")
-        .select("balance_amount, balance_as_of, bank_amount, bank_date")
+        .select("balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at")
         .eq("user_id", userId)
         .maybeSingle(),
       supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),

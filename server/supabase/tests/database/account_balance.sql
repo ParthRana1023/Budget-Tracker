@@ -1,7 +1,7 @@
 -- Account balance and Fix old entries (migration 20261206000000_account_balance).
 begin;
 
-select plan(16);
+select plan(17);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('6b6b6b6b-6b6b-6b6b-6b6b-6b6b6b6b6b6b', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -33,6 +33,8 @@ select lives_ok($$select public.set_bank_figure(1400000, current_date)$$, 'Check
 select results_eq($$select balance_amount, balance_as_of, bank_amount, bank_date from public.user_settings
                      where user_id = '6b6b6b6b-6b6b-6b6b-6b6b-6b6b6b6b6b6b'$$,
   $$values (500000::bigint, current_date - 1, 1400000::bigint, current_date)$$, 'both are stored');
+select ok((select bank_checked_at is not null from public.user_settings
+            where user_id = '6b6b6b6b-6b6b-6b6b-6b6b-6b6b6b6b6b6b'), 'the check time is stored');
 
 -- ================================================================ fix_entries
 select throws_ok($$select public.fix_entries('[]')$$, 'P0001', 'Tick at least one entry to change.', 'nothing ticked');

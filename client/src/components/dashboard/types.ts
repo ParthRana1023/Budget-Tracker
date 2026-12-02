@@ -103,6 +103,8 @@ export interface Settings {
   balance_as_of?: string | null;
   bank_amount?: number | null;
   bank_date?: string | null;
+  /** When the bank figure was entered: entries logged after it aren't part of the check. */
+  bank_checked_at?: string | null;
   onboarded_at?: string | null;
   /** Settings › Notifications (Notices on the Dashboard; email is backend-only for now). */
   notify_due?: boolean;
