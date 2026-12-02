@@ -221,8 +221,22 @@ test("safeNow: a change to last cycle after its payday comes off this cycle (v5 
   const settings = { month_start_day: 1, take_home_pay: 10000000, savings_pct: 0 };
   const october = [{ id: "o", type: "income", amount: 100, date: "2026-10-01" }];
   const transactions = [...october, { id: "n", type: "income", amount: 5000000, date: "2026-11-01" }];
-  const plain = safeNow({ settings, categories: [], transactions, recurringItems: [], today: "2026-11-23", earlierAtPayday: october });
+  const plain = safeNow({
+    settings,
+    categories: [],
+    transactions,
+    recurringItems: [],
+    today: "2026-11-23",
+    earlierAtPayday: october,
+  });
   const late = [...transactions, { id: "l", type: "expense", amount: 30000, date: "2026-10-30" }];
-  const moved = safeNow({ settings, categories: [], transactions: late, recurringItems: [], today: "2026-11-23", earlierAtPayday: october });
+  const moved = safeNow({
+    settings,
+    categories: [],
+    transactions: late,
+    recurringItems: [],
+    today: "2026-11-23",
+    earlierAtPayday: october,
+  });
   assert.equal(plain.safe - moved.safe, 30000);
 });

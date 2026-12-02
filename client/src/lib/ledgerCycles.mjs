@@ -69,4 +69,3 @@ export function ledgerCycles({ transactions, schedule, today, lockedThrough = nu
       };
     });
 }
-

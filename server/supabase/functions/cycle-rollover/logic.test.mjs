@@ -57,10 +57,22 @@ test("planRollover: a change to the cycle before, after its payday, moves this l
   ];
   const lateOct = { id: "late", type: "expense", amount: 400000, date: "2026-10-20" };
   // Same as at October's payday: 10,000 left, as before.
-  assert.equal(planRollover({ ...base, period, transactions, reviews: [], earlierAtPayday: october }).leftover, 1000000);
+  assert.equal(
+    planRollover({ ...base, period, transactions, reviews: [], earlierAtPayday: october }).leftover,
+    1000000,
+  );
   // 4,000 spent in October after its payday comes out of November's leftover.
-  const p = planRollover({ ...base, period, transactions: [...transactions, lateOct], reviews: [], earlierAtPayday: october });
+  const p = planRollover({
+    ...base,
+    period,
+    transactions: [...transactions, lateOct],
+    reviews: [],
+    earlierAtPayday: october,
+  });
   assert.equal(p.leftover, 600000);
   // October never had a payday: nothing moves.
-  assert.equal(planRollover({ ...base, period, transactions: [...transactions, lateOct], reviews: [] }).leftover, 1000000);
+  assert.equal(
+    planRollover({ ...base, period, transactions: [...transactions, lateOct], reviews: [] }).leftover,
+    1000000,
+  );
 });

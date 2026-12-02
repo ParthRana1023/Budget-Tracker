@@ -3,7 +3,14 @@
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { addDaysStr } from "../_shared/budget/cycle.mjs";
-import { cycleBefore, lastCycleChange, leftoverAt, liveGoals, resolveRule, rolloverParts } from "../_shared/budget/rollover.mjs";
+import {
+  cycleBefore,
+  lastCycleChange,
+  leftoverAt,
+  liveGoals,
+  resolveRule,
+  rolloverParts,
+} from "../_shared/budget/rollover.mjs";
 
 /** Within this many days after payday, a missed run still applies; older cycles are left alone. */
 export const CATCH_UP_DAYS = 3;

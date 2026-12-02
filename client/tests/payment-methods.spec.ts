@@ -62,7 +62,9 @@ test("payment method: pick, default to last used, filter in the URL, Reports, an
 
   // Change it to a credit card in Edit entry. Card spend needs a card (v5 Phase 0a); with one, it's used.
   const { admin, userId } = await asAdmin(email);
-  const added = await admin.from("credit_cards").insert({ user_id: userId, name: "HDFC", statement_day: 20, due_day: 5 });
+  const added = await admin
+    .from("credit_cards")
+    .insert({ user_id: userId, name: "HDFC", statement_day: 20, due_day: 5 });
   expect(added.error).toBeNull();
   await page.reload();
   await show(page, "Home");

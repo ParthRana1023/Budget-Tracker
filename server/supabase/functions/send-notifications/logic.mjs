@@ -236,7 +236,15 @@ export function safeNow({ settings, categories, transactions, recurringItems, to
     transactions,
     atPayday: earlierAtPayday,
   });
-  const model = buildCycleModel({ settings, categories, transactions, recurringItems, period, today, lastCycleChange: change });
+  const model = buildCycleModel({
+    settings,
+    categories,
+    transactions,
+    recurringItems,
+    period,
+    today,
+    lastCycleChange: change,
+  });
   return { safe: model.safe, cycleEnd: period.endStr, cycleStart: period.startStr };
 }
 

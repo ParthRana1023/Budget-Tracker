@@ -13,7 +13,9 @@ test("cycle review: carry, save or split the leftover; a split must add up", asy
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
   for (const r of [
-    admin.from("transactions").insert({ user_id: userId, type: "income", amount: 10000000, date: today, note: "Salary" }),
+    admin
+      .from("transactions")
+      .insert({ user_id: userId, type: "income", amount: 10000000, date: today, note: "Salary" }),
     admin.from("savings_goals").insert({ user_id: userId, name: "Goa trip", target_amount: 5000000 }),
   ])
     expect((await r).error).toBeNull();
