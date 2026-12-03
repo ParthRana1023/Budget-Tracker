@@ -8,7 +8,16 @@
 // entries, kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 
 import { monthName } from "./popups/ReviewDialog";
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   ArrowLeftRight,
   Banknote,
@@ -18,6 +27,7 @@ import {
   Lock,
   CircleEllipsis,
   CreditCard,
+  GripVertical,
   ListFilter,
   Search,
   Smartphone,
@@ -27,6 +37,7 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
+import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
@@ -46,6 +57,24 @@ import { CARD_H2, LINK_BUTTON, PILL_LIME, PILL_LINE, type Category, type CreditC
 import { setPref } from "@/lib/consent.mjs";
 
 const OPEN_KEY = "sf-ledger-open";
+const EASE = "cubic-bezier(.2,.8,.2,1)";
+const LIFT = "0 10px 28px -12px rgba(0,0,0,.45), 0 0 0 1px var(--line-2)";
+const reduced = () => document.documentElement.dataset.motion === "reduce";
+/** A row pressed for a drag: the day's movable rows as they stood, and where it would drop. */
+type Grab = {
+  key: string;
+  date: string;
+  id: string;
+  n: HTMLElement;
+  rows: { id: string; n: HTMLElement; top: number; h: number }[];
+  from: number;
+  to: number;
+  x0: number;
+  y0: number;
+  touch: boolean;
+};
+/** What the next render does to a day's rows: clear drag transforms, slide (FLIP), flash, refocus. */
+type After = { box: HTMLElement; reset?: HTMLElement[]; snap?: Map<string, number>; flash?: string; focus?: string };
 const CYC_KEY = "sf-cyc-open";
 const METHOD_ICON = {
   upi: Smartphone,
@@ -245,6 +274,221 @@ export default function Ledger({
     bulk("bulk_delete", {}, `Deleted ${entriesWord(sel.length)}`, "restore_rows");
   };
   const liveCards = cards.filter((c) => !c.archived_at);
+
+  // Reorder within a day (handoff v6 §3): a drag (mouse after 5px, touch after a 320ms hold, the grip
+  // at once) or the grip's arrow keys. The other rows slide aside while dragging; the order is saved
+  // with reorder_day and shown from `pending` until the refreshed entries carry it.
+  const [pending, setPending] = useState<Record<string, string[]>>({});
+  const [pendFor, setPendFor] = useState(entries);
+  if (pendFor !== entries) {
+    setPendFor(entries);
+    setPending({});
+  }
+  const [dragId, setDragId] = useState<string | null>(null);
+  const grab = useRef<Grab | null>(null);
+  const live = useRef(false);
+  const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const off = useRef<(() => void) | null>(null);
+  const eat = useRef(false);
+  const after = useRef<After | null>(null);
+  const canMove = !!act && !selecting && !searching;
+  const movable = (t: Tx) => !locked(t) && t.source !== "rollover";
+  useEffect(
+    () => () => {
+      off.current?.();
+      clearTimeout(hold.current);
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    const a = after.current;
+    if (!a) return;
+    after.current = null;
+    for (const n of a.reset ?? []) {
+      n.style.transition = "";
+      n.style.transform = "";
+    }
+    const rm = reduced();
+    const rows = [...a.box.querySelectorAll<HTMLElement>("[data-mv]")];
+    if (a.snap && !rm)
+      for (const n of rows) {
+        const was = a.snap.get(n.dataset.txr ?? "");
+        const d = was === undefined ? 0 : was - n.getBoundingClientRect().top;
+        if (Math.abs(d) >= 1)
+          n.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 220, easing: EASE });
+      }
+    const lit = a.flash ? rows.find((n) => n.dataset.txr === a.flash) : undefined;
+    if (lit && !rm) {
+      const c = getComputedStyle(lit).getPropertyValue("--lime-soft").trim();
+      lit.animate([{ backgroundColor: c }, { backgroundColor: c, offset: 0.35 }, { backgroundColor: "transparent" }], {
+        duration: 900,
+        easing: "ease-out",
+      });
+    }
+    if (a.focus) a.box.querySelector<HTMLElement>(`[data-grip="${a.focus}"]`)?.focus();
+  });
+  /** Saves a day's order; false when offline (act says so and nothing moves). */
+  const saveOrder = (key: string, date: string, order: string[], before: string[]) => {
+    if (!act) return false;
+    const online = navigator.onLine;
+    if (online) setPending((p) => ({ ...p, [key]: order }));
+    void act(
+      async () => {
+        const r = await createClient().rpc("reorder_day", { p_date: date, p_ids: order });
+        if (r.error)
+          setPending((p) => {
+            const rest = { ...p };
+            delete rest[key];
+            return rest;
+          });
+        return r;
+      },
+      `Order saved for ${dayLabel(date, today)}`,
+      "Couldn’t save the new order. Try again.",
+      () => createClient().rpc("reorder_day", { p_date: date, p_ids: before }),
+    );
+    return online;
+  };
+  const lift = () => {
+    const g = grab.current;
+    if (!g) return;
+    live.current = true;
+    clearTimeout(hold.current);
+    const rm = reduced();
+    for (const r of g.rows) r.n.style.transition = rm || r.id === g.id ? "" : `transform .22s ${EASE}`;
+    if (!rm) {
+      g.n.style.transition = `transform .18s ${EASE}`;
+      g.n.style.transform = "scale(1.02)";
+      setTimeout(() => {
+        if (grab.current === g) g.n.style.transition = "none";
+      }, 180);
+    }
+    setDragId(g.id);
+  };
+  const letGo = () => {
+    clearTimeout(hold.current);
+    off.current?.();
+    off.current = null;
+    grab.current = null;
+  };
+  const dragMove = (e: PointerEvent) => {
+    const g = grab.current;
+    if (!g) return;
+    if (!live.current) {
+      const dist = Math.hypot(e.clientX - g.x0, e.clientY - g.y0);
+      if (g.touch) {
+        if (dist > 8) letGo();
+        return;
+      }
+      if (dist < 5) return;
+      lift();
+    }
+    const me = g.rows[g.from];
+    const first = g.rows[0];
+    const last = g.rows[g.rows.length - 1];
+    const dy = Math.max(first.top - me.top - 6, Math.min(last.top + last.h - me.top - me.h + 6, e.clientY - g.y0));
+    g.n.style.transform = `translateY(${dy}px)${reduced() ? "" : " scale(1.02)"}`;
+    const mid = me.top + dy + me.h / 2;
+    const to = g.rows.filter((r, i) => i !== g.from && r.top + r.h / 2 < mid).length;
+    if (to === g.to) return;
+    g.to = to;
+    g.rows.forEach((r, i) => {
+      if (i === g.from) return;
+      const shift = g.from < to && i > g.from && i <= to ? -me.h : g.from > to && i >= to && i < g.from ? me.h : 0;
+      r.n.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const dragEnd = () => {
+    const g = grab.current;
+    const wasLive = live.current;
+    live.current = false;
+    letGo();
+    if (!g || !wasLive) return;
+    // The click that ends a drag isn't a tap on the row.
+    eat.current = true;
+    setTimeout(() => (eat.current = false), 60);
+    const ids = g.rows.map((r) => r.id);
+    const order = moveId(ids, g.id, g.to);
+    const me = g.rows[g.from];
+    const dest = g.rows[g.to];
+    const slot = g.to > g.from ? dest.top + dest.h - me.h - me.top : dest.top - me.top;
+    const box = g.n.parentElement;
+    const finish = () => {
+      const saved = order !== ids && saveOrder(g.key, g.date, order, ids);
+      if (box) after.current = { box, reset: g.rows.map((r) => r.n), flash: saved ? g.id : undefined };
+      setDragId(null);
+    };
+    if (reduced()) return finish();
+    g.n.style.transition = `transform .26s ${EASE}`;
+    g.n.style.transform = `translateY(${slot}px)`;
+    setTimeout(finish, 260);
+  };
+  const pressRow = (e: ReactPointerEvent<HTMLElement>, key: string, date: string, id: string) => {
+    if (e.button !== 0 || grab.current) return;
+    const n = e.currentTarget;
+    const box = n.parentElement;
+    if (!box) return;
+    const rows = [...box.querySelectorAll<HTMLElement>("[data-mv]")].map((x) => ({
+      id: x.dataset.txr ?? "",
+      n: x,
+      top: x.offsetTop,
+      h: x.offsetHeight,
+    }));
+    const from = rows.findIndex((r) => r.id === id);
+    if (from < 0) return;
+    const g: Grab = {
+      key,
+      date,
+      id,
+      n,
+      rows,
+      from,
+      to: from,
+      x0: e.clientX,
+      y0: e.clientY,
+      touch: e.pointerType === "touch",
+    };
+    grab.current = g;
+    live.current = false;
+    // While a drag is live, a touch moves the row, not the page.
+    const noScroll = (ev: TouchEvent) => {
+      if (live.current) ev.preventDefault();
+    };
+    window.addEventListener("pointermove", dragMove);
+    window.addEventListener("pointerup", dragEnd);
+    window.addEventListener("pointercancel", dragEnd);
+    window.addEventListener("touchmove", noScroll, { passive: false });
+    off.current = () => {
+      window.removeEventListener("pointermove", dragMove);
+      window.removeEventListener("pointerup", dragEnd);
+      window.removeEventListener("pointercancel", dragEnd);
+      window.removeEventListener("touchmove", noScroll);
+    };
+    if ((e.target as HTMLElement).closest("[data-grip]")) {
+      e.preventDefault();
+      lift();
+    } else if (g.touch)
+      hold.current = setTimeout(() => {
+        if (grab.current !== g) return;
+        navigator.vibrate?.(12);
+        lift();
+      }, 320);
+  };
+  const gripKey = (e: KeyboardEvent<HTMLElement>, key: string, date: string, id: string, ids: string[]) => {
+    const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const order = moveId(ids, id, ids.indexOf(id) + dir);
+    const box = e.currentTarget.closest<HTMLElement>("[data-day]");
+    if (order === ids || !box) return;
+    const snap = new Map(
+      [...box.querySelectorAll<HTMLElement>("[data-mv]")].map((n) => [
+        n.dataset.txr ?? "",
+        n.getBoundingClientRect().top,
+      ]),
+    );
+    if (saveOrder(key, date, order, ids)) after.current = { box, snap, flash: id, focus: id };
+  };
 
   const row = (t: Tx) => {
     const cat = t.category_id ? byId.get(t.category_id) : undefined;
@@ -504,125 +748,169 @@ export default function Ledger({
                     </div>
                   )}
                   {isOpen &&
-                    days.map((date) => (
-                      <div key={date} className="flex flex-wrap gap-x-4 border-b border-line py-1.5">
-                        <span className="flex-[0_0_96px] pt-2.5 font-serif text-lg text-ink-2 italic">
-                          {dayLabel(date, today)}
-                        </span>
-                        <div className="flex min-w-0 flex-[1_1_260px] flex-col">
-                          {c.entries
-                            .filter((t) => t.date === date && shownIds.has(t.id))
-                            .map((t) => {
+                    days.map((date) => {
+                      const key = `${c.key}:${date}`;
+                      const all = sortDay(c.entries.filter((t) => t.date === date && shownIds.has(t.id)));
+                      const fixed = all.filter((t) => !movable(t));
+                      const moving = inOrder(
+                        all.filter((t) => movable(t)),
+                        pending[key],
+                      );
+                      const ids = moving.map((t) => t.id);
+                      const dragOn = canMove && !c.locked && ids.length > 1;
+                      return (
+                        <div key={date} className="flex flex-wrap gap-x-4 border-b border-line py-1.5">
+                          <span className="flex-[0_0_96px] pt-2.5 font-serif text-lg text-ink-2 italic">
+                            {dayLabel(date, today)}
+                          </span>
+                          <div data-day className="flex min-w-0 flex-[1_1_260px] flex-col">
+                            {[...fixed, ...moving].map((t) => {
                               const r = row(t);
                               const note = ("title" in r && r.title) || t.note || r.cat;
                               const on = selecting && sel.includes(t.id);
+                              const mv = movable(t);
+                              const grip = dragOn && mv;
+                              const me = dragId === t.id;
                               return (
                                 <Fragment key={t.id}>
-                                  <button
-                                    key={t.id}
-                                    type="button"
-                                    {...(locked(t)
-                                      ? {
-                                          "aria-label": `${note}, ${r.amt}. Read-only, from a closed cycle. Show why`,
-                                          "aria-expanded": roOpen === t.id,
-                                          onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
+                                  <div
+                                    data-txr={t.id}
+                                    data-mv={mv ? "" : undefined}
+                                    {...(grip && {
+                                      onPointerDown: (e: ReactPointerEvent<HTMLElement>) =>
+                                        pressRow(e, key, date, t.id),
+                                      onClickCapture: (e: React.MouseEvent) => {
+                                        if (eat.current) {
+                                          e.preventDefault();
+                                          e.stopPropagation();
                                         }
-                                      : selecting
-                                        ? {
-                                            role: "checkbox",
-                                            "aria-checked": on,
-                                            "aria-label": `${note}, ${r.amt}`,
-                                            onClick: () =>
-                                              setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
-                                          }
-                                        : t.type === "carry_over" || t.type === "money_move"
-                                          ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
-                                          : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
-                                    className="-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
-                                    style={on ? { background: "var(--lime-soft)" } : undefined}
+                                      },
+                                      onContextMenu: (e: React.MouseEvent) => {
+                                        if (grab.current) e.preventDefault();
+                                      },
+                                    })}
+                                    className={`relative -mx-2.5 flex w-[calc(100%+20px)] items-center gap-0.5 rounded-[10px] ${grip ? "select-none [-webkit-touch-callout:none]" : ""}`}
+                                    style={me ? { background: "var(--tile)", boxShadow: LIFT, zIndex: 2 } : undefined}
                                   >
-                                    {selecting && !locked(t) && (
-                                      <span
-                                        aria-hidden
-                                        className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
-                                        style={{
-                                          borderColor: on ? "var(--lime)" : "var(--line-2)",
-                                          background: on ? "var(--lime)" : "transparent",
-                                          color: "var(--lime-ink)",
-                                        }}
-                                      >
-                                        {on && <Check size={13} />}
-                                      </span>
-                                    )}
-                                    <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
-                                      {t.type === "card_payment" && (
-                                        <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
-                                      )}
-                                      {note}
-                                    </span>
-                                    <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
-                                      {r.cat}
-                                    </span>
-                                    {!!t.split?.length && (
-                                      <span
-                                        title={t.split
-                                          .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
-                                          .join(" · ")}
-                                        className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
-                                      >
-                                        <Split size={11} aria-hidden />
-                                        Split · {t.split.length}
-                                      </span>
-                                    )}
-                                    {changeTags?.get(t.id) && (
-                                      <span
-                                        title="Changed after last cycle’s payday split. The difference came off this cycle’s safe to spend."
-                                        className="inline-flex items-center gap-1 rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
-                                      >
-                                        <History size={11} aria-hidden className="flex-none" />
-                                        {changeTags.get(t.id) === "Added"
-                                          ? "Added after payday"
-                                          : "Edited after payday"}
-                                      </span>
-                                    )}
-                                    {locked(t) && (
-                                      <span
-                                        title="From a closed cycle. Read-only."
-                                        className="inline-flex items-center gap-1 rounded-full bg-tile-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
-                                      >
-                                        <Lock size={11} aria-hidden className="flex-none" />
-                                        Closed cycle
-                                      </span>
-                                    )}
-                                    {t.payment_method && (
-                                      <MethodChip
-                                        method={t.payment_method}
-                                        card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
-                                      />
-                                    )}
-                                    {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
-                                    <span className="ml-auto flex min-w-20 flex-col items-end">
-                                      <span
-                                        className="tabular font-semibold whitespace-nowrap"
-                                        style={{ color: r.color }}
-                                      >
-                                        {r.amt}
-                                      </span>
-                                      {t.original_currency && (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      {...(locked(t)
+                                        ? {
+                                            "aria-label": `${note}, ${r.amt}. Read-only, from a closed cycle. Show why`,
+                                            "aria-expanded": roOpen === t.id,
+                                            onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
+                                          }
+                                        : selecting
+                                          ? {
+                                              role: "checkbox",
+                                              "aria-checked": on,
+                                              "aria-label": `${note}, ${r.amt}`,
+                                              onClick: () =>
+                                                setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                            }
+                                          : t.type === "carry_over" || t.type === "money_move"
+                                            ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
+                                            : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
+                                      className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
+                                      style={on ? { background: "var(--lime-soft)" } : undefined}
+                                    >
+                                      {selecting && !locked(t) && (
                                         <span
-                                          title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
-                                          className="tabular text-xs whitespace-nowrap text-muted"
+                                          aria-hidden
+                                          className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
+                                          style={{
+                                            borderColor: on ? "var(--lime)" : "var(--line-2)",
+                                            background: on ? "var(--lime)" : "transparent",
+                                            color: "var(--lime-ink)",
+                                          }}
                                         >
-                                          {formatExact(Number(t.original_amount), t.original_currency)}
+                                          {on && <Check size={13} />}
                                         </span>
                                       )}
-                                      {!t.original_currency && t.recorded_currency && (
-                                        <span className="tabular text-xs whitespace-nowrap text-muted">
-                                          {formatExact(Number(t.recorded_amount), t.recorded_currency)}
+                                      <span className="flex min-w-0 flex-[1_1_120px] items-center gap-2">
+                                        {t.type === "card_payment" && (
+                                          <ArrowLeftRight size={14} aria-hidden className="flex-none text-ink-2" />
+                                        )}
+                                        {note}
+                                      </span>
+                                      <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
+                                        {r.cat}
+                                      </span>
+                                      {!!t.split?.length && (
+                                        <span
+                                          title={t.split
+                                            .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
+                                            .join(" · ")}
+                                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                        >
+                                          <Split size={11} aria-hidden />
+                                          Split · {t.split.length}
                                         </span>
                                       )}
-                                    </span>
-                                  </button>
+                                      {changeTags?.get(t.id) && (
+                                        <span
+                                          title="Changed after last cycle’s payday split. The difference came off this cycle’s safe to spend."
+                                          className="inline-flex items-center gap-1 rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                        >
+                                          <History size={11} aria-hidden className="flex-none" />
+                                          {changeTags.get(t.id) === "Added"
+                                            ? "Added after payday"
+                                            : "Edited after payday"}
+                                        </span>
+                                      )}
+                                      {locked(t) && (
+                                        <span
+                                          title="From a closed cycle. Read-only."
+                                          className="inline-flex items-center gap-1 rounded-full bg-tile-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2"
+                                        >
+                                          <Lock size={11} aria-hidden className="flex-none" />
+                                          Closed cycle
+                                        </span>
+                                      )}
+                                      {t.payment_method && (
+                                        <MethodChip
+                                          method={t.payment_method}
+                                          card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
+                                        />
+                                      )}
+                                      {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
+                                      <span className="ml-auto flex min-w-20 flex-col items-end">
+                                        <span
+                                          className="tabular font-semibold whitespace-nowrap"
+                                          style={{ color: r.color }}
+                                        >
+                                          {r.amt}
+                                        </span>
+                                        {t.original_currency && (
+                                          <span
+                                            title={`Rate used: ${rateText(Number(t.fx_rate), t.original_currency)}`}
+                                            className="tabular text-xs whitespace-nowrap text-muted"
+                                          >
+                                            {formatExact(Number(t.original_amount), t.original_currency)}
+                                          </span>
+                                        )}
+                                        {!t.original_currency && t.recorded_currency && (
+                                          <span className="tabular text-xs whitespace-nowrap text-muted">
+                                            {formatExact(Number(t.recorded_amount), t.recorded_currency)}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </button>
+                                    {grip && (
+                                      <button
+                                        type="button"
+                                        data-grip={t.id}
+                                        aria-label={`Reorder ${note}, position ${ids.indexOf(t.id) + 1} of ${ids.length} on ${dayLabel(date, today)}. Use the up and down arrow keys to move`}
+                                        title="Drag to reorder"
+                                        onKeyDown={(e) => gripKey(e, key, date, t.id, ids)}
+                                        className="flex h-10 w-8 flex-none touch-none items-center justify-center rounded-lg border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-tile-2 hover:text-ink"
+                                        style={{ cursor: me ? "grabbing" : "grab" }}
+                                      >
+                                        <GripVertical size={16} aria-hidden />
+                                      </button>
+                                    )}
+                                  </div>
                                   {roOpen === t.id && (
                                     <div
                                       role="status"
@@ -638,9 +926,10 @@ export default function Ledger({
                                 </Fragment>
                               );
                             })}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                 </section>
               );
             })}

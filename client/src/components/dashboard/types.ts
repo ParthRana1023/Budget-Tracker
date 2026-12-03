@@ -45,6 +45,8 @@ export interface Tx {
   fx_date?: string | null;
   /** Early income counted toward the cycle starting on this date ('YYYY-MM-DD'). */
   counts_from?: string | null;
+  /** Its place within its day in the ledger, from 1 (reorder_day); null = never placed, on top. */
+  day_pos?: number | null;
   created_at?: string;
   updated_at?: string;
   /** The base currency the entry was made in (a base switch keeps older entries as made). */
