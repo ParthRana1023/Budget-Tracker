@@ -18,6 +18,11 @@ export type PopupContext = {
   /** Credit cards, archived ones included (their entries keep pointing at them). */
   cards: CreditCard[];
   goals: Goal[];
+  /** Cash in hand now and its low reminder, when tracked (lib/cash.mjs): Record income offers
+   * "Received in cash"; Log expense with Cash shows the wallet (v6 §5). */
+  cash?: { now: number; low: number } | null;
+  /** The tracked account balance with `extra` entries added; null before a starting balance (v6 §5). */
+  bankBalance?: (extra?: Partial<Tx>[]) => number | null;
   /** Safe to spend if `extra` were added and `removeId` (an entry being edited) taken out. */
   previewSafe: (extra: Partial<Tx>[], removeId?: string) => number;
   /** Reload the cards (and the rest) without closing the open popup: Add a card (v5). */

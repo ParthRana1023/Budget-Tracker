@@ -21,7 +21,17 @@ export interface Tx {
   id: string;
   /** card_payment: a card bill marked paid, a transfer (never spending; lib/cards.mjs). */
   /** money_move: savings moved into this cycle's safe to spend (a closed investment's money). */
-  type: "expense" | "income" | "savings_transfer" | "reserve_transfer" | "card_payment" | "carry_over" | "money_move";
+  /** cash_withdrawal: bank → cash; cash_correction: a cash count found more than expected (lib/cash.mjs). */
+  type:
+    | "expense"
+    | "income"
+    | "savings_transfer"
+    | "reserve_transfer"
+    | "card_payment"
+    | "carry_over"
+    | "money_move"
+    | "cash_withdrawal"
+    | "cash_correction";
   amount: number;
   date: string;
   note: string | null;
@@ -110,6 +120,13 @@ export interface Settings {
   bank_date?: string | null;
   /** When the bank figure was entered: entries logged after it aren't part of the check. */
   bank_checked_at?: string | null;
+  /** Cash in hand (v6 §4): the last count, its day, that day's entries it includes, the day tracking
+   * started, and the low-cash reminder (lib/cash.mjs). */
+  cash_amount?: number | null;
+  cash_as_of?: string | null;
+  cash_seen?: string[] | null;
+  cash_from?: string | null;
+  cash_low?: number | null;
   onboarded_at?: string | null;
   /** Settings › Notifications (Notices on the Dashboard; email is backend-only for now). */
   notify_due?: boolean;

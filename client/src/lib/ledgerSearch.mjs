@@ -17,6 +17,8 @@ export function ledgerMatch(t, query, catName) {
     catName(t.category_id),
     t.type === "income" && "income",
     t.type === "card_payment" && "card bill paid",
+    t.type === "cash_withdrawal" && "cash withdrawal",
+    t.type === "cash_correction" && "cash correction",
     ...(t.split ?? []).map((p) => catName(p.category_id)),
   ]
     .filter(Boolean)

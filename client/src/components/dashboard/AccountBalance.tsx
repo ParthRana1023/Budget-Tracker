@@ -24,6 +24,7 @@ import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import { cleanAmount, paise, toField } from "./popups/parts";
 import { bankMoves } from "@/lib/investments.mjs";
+import { bankEntries } from "@/lib/cash.mjs";
 import type { Category, Investment, Settings, Tx } from "./types";
 
 type Act = (
@@ -39,7 +40,7 @@ const AMOUNT_BOX =
 
 export default function AccountBalance({
   settings,
-  entries,
+  entries: all,
   byId,
   today,
   earliest,
@@ -61,6 +62,8 @@ export default function AccountBalance({
   act: Act;
   refresh: () => Promise<unknown>;
 }) {
+  // While cash is tracked, cash spending and income stay in the wallet (v6 D5).
+  const entries = bankEntries(all, settings);
   // Money put into (or back from) investments moves the bank too (D1).
   const movesTo = (to: string) => (settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to) : 0);
   const tracked = trackedBalance(settings, entries, movesTo(today));
@@ -409,7 +412,9 @@ function FixDialog({
       ? "Income"
       : t.type === "card_payment"
         ? "Card bill paid"
-        : ((t.category_id && byId.get(t.category_id)?.name) ?? "Expense");
+        : t.type === "cash_withdrawal"
+          ? "Cash withdrawal"
+          : ((t.category_id && byId.get(t.category_id)?.name) ?? "Expense");
   const noteOf = (t: Tx) => (t.type === "card_payment" ? "Card bill paid" : t.note || kindOf(t));
   let left = gap;
   for (const t of candidates)

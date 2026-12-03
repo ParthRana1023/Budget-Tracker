@@ -27,6 +27,9 @@ import { OfflineBanner, OfflineShell } from "./dashboard/Offline";
 import { useOnline } from "./ui/useOnline";
 import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
+import CashInHand from "./dashboard/CashInHand";
+import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
+import { trackedBalance } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import { bankMoves, valueOf } from "@/lib/investments.mjs";
 import { savingsPool } from "@/lib/savings.mjs";
@@ -597,10 +600,12 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("goal_contributions").select("id, goal_id, amount, date").eq("user_id", userId),
       supabase.from("recurring_items").select("*").eq("user_id", userId),
       supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
-      // The account balance card's figures (the rest of settings changes only in Settings).
+      // The account balance and cash cards' figures (the rest of settings changes only in Settings).
       supabase
         .from("user_settings")
-        .select("balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at")
+        .select(
+          "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low",
+        )
         .eq("user_id", userId)
         .maybeSingle(),
       supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
@@ -775,6 +780,14 @@ export default function DashboardClient(props: DashboardClientProps) {
     recurringItems,
     cards,
     goals,
+    cash: cashTracked(settings) ? { now: cashInHand(settings, txs) ?? 0, low: Number(settings?.cash_low ?? 0) } : null,
+    // Same figure as the Account balance card (investments moved money too).
+    bankBalance: (extra = []) =>
+      trackedBalance(
+        settings,
+        bankEntries([...txs, ...(extra as Tx[])], settings),
+        settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, today) : 0,
+      ),
     previewSafe: (extra, removeId) => {
       const list = [...txs.filter((t) => t.id !== removeId), ...(extra as Tx[])];
       return buildCycleModel({
@@ -986,6 +999,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     investedNow={investedNow}
                     onOpen={() => go("investments")}
                   />
+                  <CashInHand ctx={popupCtx} settings={settings} />
                   <CardBills
                     cards={cards}
                     entries={txs}

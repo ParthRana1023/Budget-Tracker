@@ -33,6 +33,8 @@ const KIND = {
   savings_transfer: "Savings transfer",
   reserve_transfer: "Reserve",
   card_payment: "Card bill paid",
+  cash_withdrawal: "Cash withdrawal",
+  cash_correction: "Cash correction",
 } as const;
 
 export default function EditEntryDialog({

@@ -52,6 +52,8 @@ test("short names and the ledger filter in the URL", () => {
 test("the filter key an entry matches", () => {
   assert.equal(filterKeyOf({ type: "expense", payment_method: "cash" }), "cash");
   assert.equal(filterKeyOf({ type: "expense" }), "none");
+  assert.equal(filterKeyOf({ type: "cash_withdrawal" }), "cash");
+  assert.equal(filterKeyOf({ type: "cash_correction" }), null);
   assert.equal(filterKeyOf({ type: "income", income: [{ type: "salary" }] }), "in:salary");
   assert.equal(filterKeyOf({ type: "income", income: [{ type: "variable" }] }), "in:other");
   assert.equal(filterKeyOf({ type: "income", income: [] }), "in:other", "no income row = other");

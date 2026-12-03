@@ -496,7 +496,13 @@ export default function Ledger({
       return { cat: t.category?.name ?? cat?.name ?? "Uncategorised", amt: `− ${inr(t.amount)}`, color: "var(--ink)" };
     if (t.type === "income")
       return {
-        cat: t.counts_from ? `Income · counts from ${shortDate(t.counts_from)}` : "Income",
+        cat: [
+          "Income",
+          t.payment_method === "cash" && "Cash",
+          t.counts_from && `counts from ${shortDate(t.counts_from)}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         amt: `+ ${inr(t.amount)}`,
         color: "var(--lime-text)",
       };
@@ -510,6 +516,11 @@ export default function Ledger({
         color: "var(--ink-2)",
       };
     }
+    // Cash in hand (handoff v6 §4, §5): bank → cash, and a count that found more than expected.
+    if (t.type === "cash_withdrawal")
+      return { cat: "Bank → Cash · Transfer", amt: `⇄ ${inr(t.amount)}`, color: "var(--ink-2)" };
+    if (t.type === "cash_correction")
+      return { cat: "Cash count · not counted in safe to spend", amt: `+ ${inr(t.amount)}`, color: "var(--muted)" };
     // A closed investment's money moved into safe to spend (handoff v6 §8).
     if (t.type === "money_move")
       return {

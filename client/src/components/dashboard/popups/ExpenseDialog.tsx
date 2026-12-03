@@ -13,6 +13,7 @@ import Dialog from "../../ui/Dialog";
 import type { Category } from "../types";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
+import { CashBox } from "../CashInHand";
 import { cycleKeyFor } from "@/lib/cycle.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
@@ -650,6 +651,7 @@ export default function ExpenseDialog({
           missing={cardMissing}
         />
       )}
+      {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
         <DateField ctx={ctx} id="ex-date" label="Date" value={form.date} onChange={(date) => set({ date })} />

@@ -44,7 +44,8 @@ export const parseMethodFilter = (param) => {
 
 /**
  * The ledger filter key an entry matches: its payment method ("none" when unset) for an expense,
- * in:salary / in:other for income (from its income_sources row; none = other). Null otherwise.
+ * in:salary / in:other for income (from its income_sources row; none = other), cash for a cash
+ * withdrawal (v6 §3). Null otherwise.
  * @param {{ type: string, payment_method?: string | null, income?: Array<{ type: string }> | null }} t
  * @returns {string | null}
  */
@@ -55,7 +56,9 @@ export const filterKeyOf = (t) =>
       ? t.income?.[0]?.type === "salary"
         ? "in:salary"
         : "in:other"
-      : null;
+      : t.type === "cash_withdrawal"
+        ? "cash"
+        : null;
 
 /** "Debit card" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
 export const methodLabel = (key) => (key && LABELS.get(/** @type {PaymentMethod} */ (key))) || "";

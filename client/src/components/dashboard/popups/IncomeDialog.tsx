@@ -60,6 +60,7 @@ export default function IncomeDialog({
     day: "",
     itemId: null as string | null,
     early: false,
+    cash: false,
   });
   // Income can be typed in another currency (saved in base at this cycle's rate).
   const fx = useForeign(period.startStr);
@@ -162,9 +163,14 @@ export default function IncomeDialog({
               p_type: form.type,
               p_counts_from: countsFrom,
             }));
-        // The income RPCs take base amounts; keep what was typed on the new entry.
-        if (!r.error && fx.foreign && typeof r.data === "string") {
-          const u = await supabase.from("transactions").update(inBase.original).eq("id", r.data);
+        // The income RPCs take base amounts; keep what was typed on the new entry. Cash income
+        // (v6 §5) goes into cash in hand, not the bank.
+        const cash = !!ctx.cash && form.cash;
+        if (!r.error && (fx.foreign || cash) && typeof r.data === "string") {
+          const u = await supabase
+            .from("transactions")
+            .update({ ...(fx.foreign && inBase.original), ...(cash && { payment_method: "cash" }) })
+            .eq("id", r.data);
           if (u.error) return { error: u.error, data: r.data };
         }
         return r;
@@ -279,6 +285,14 @@ export default function IncomeDialog({
           sub={`This arrived ${daysBefore} day${daysBefore === 1 ? "" : "s"} before payday. Turn this on if it’s meant for next month: it stays out of this cycle’s safe to spend and is counted from ${shortDate(offer)}.`}
           on={form.early}
           onToggle={() => set({ early: !form.early })}
+        />
+      )}
+      {ctx.cash && (
+        <SwitchRow
+          title="Received in cash"
+          sub="Adds to cash in hand instead of your bank balance."
+          on={form.cash}
+          onToggle={() => set({ cash: !form.cash })}
         />
       )}
       <Preview {...preview} />
