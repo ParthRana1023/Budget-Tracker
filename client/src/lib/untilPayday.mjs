@@ -6,7 +6,7 @@ import { addDaysStr, cycleDayOf, dueDateInCycle } from "./cycle.mjs";
 import { parseLocalDate } from "./periods.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { toMinor } from "./money.mjs";
-import { categoryParts } from "./split.mjs";
+import { categoryParts, counted } from "./split.mjs";
 
 const HISTORY_DAYS = 90;
 const isRecurringEntry = (/** @type {{ external_id?: string | null }} */ t) =>
@@ -42,7 +42,7 @@ export function projectUntilPayday({
     categoryParts(t)
       .filter((p) => model.byId.get(p.category_id)?.type !== "fixed")
       .reduce((s, p) => s + p.amount, 0);
-  const everyday = (t) => t.type === "expense" && !t.from_reserve && !t.from_goal && !isRecurringEntry(t);
+  const everyday = (t) => t.type === "expense" && !t.from_reserve && !isRecurringEntry(t);
 
   // Pace: everyday spending so far this cycle. Recurring items are left out of the
   // average because they show up as their own drop on their due day.
@@ -84,8 +84,8 @@ export function projectUntilPayday({
     if (t.date > today) continue;
     const day = cycleDayOf(t.date, period);
     let dv = 0;
-    if (t.type === "expense" && !t.from_reserve && !t.from_goal) dv = -amt(t);
-    else if ((t.type === "income" || t.type === "money_move") && day > 1)
+    if (t.type === "expense" && !t.from_reserve) dv = -counted(t);
+    else if ((t.type === "income" || (t.type === "money_move" && !t.dest)) && day > 1)
       dv = amt(t); // pay on day 1 is part of the opening amount
     else if (
       (t.type === "savings_transfer" && (t.source === "windfall" || t.source === "interest")) ||

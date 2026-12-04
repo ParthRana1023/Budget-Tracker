@@ -11,7 +11,8 @@ import { categoryParts } from "./split.mjs";
  * @typedef {{ id: string, name: string, type: "fixed" | "flexible", monthly_limit: number, due_day?: number | null, is_active?: boolean }} Category
  * @typedef {{ id: string, type: string, amount: number, date: string, category_id?: string | null,
  *   from_reserve?: boolean, from_goal?: string | null, source?: string | null, external_id?: string | null,
- *   split?: Array<{ category_id: string, amount: number }> | null }} Tx
+ *   split?: Array<{ category_id: string, amount: number }> | null, shares?: Record<string, number> | null,
+ *   goal_cover?: number | null, dest?: string | null }} Tx
  */
 
 /**
@@ -53,8 +54,9 @@ export function buildCycleModel({
     // Savings moved into this cycle's safe to spend (money_move, e.g. a closed investment).
     movedIn = 0;
   for (const t of cycleTransactions) {
-    // Paid from the reserve or a goal: outside safe to spend.
-    if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
+    // Paid from the reserve: outside safe to spend. What a goal paid, or others owe you, doesn't
+    // count either (categoryParts gives only what counts, v6 D7, D8).
+    if (t.type === "expense" && !t.from_reserve) {
       // A split expense counts each part in its own category.
       for (const p of categoryParts(t)) {
         const c = p.category_id ? byId.get(p.category_id) : undefined;
@@ -65,7 +67,8 @@ export function buildCycleModel({
     } else if (t.type === "income") income += amt(t);
     // Last cycle's leftover carried in (handoff v4 §8): it counts from this cycle's first day.
     else if (t.type === "carry_over") carryIn += amt(t);
-    else if (t.type === "money_move") movedIn += amt(t);
+    // A trip leftover sent to savings or a goal (dest) moves no cycle money.
+    else if (t.type === "money_move" && !t.dest) movedIn += amt(t);
     else if (t.type === "savings_transfer") {
       // Leftover moved to savings at payday counts outside the target, like windfall savings.
       // Interest split into savings or goals counts outside the target too.

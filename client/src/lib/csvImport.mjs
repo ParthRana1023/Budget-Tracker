@@ -110,6 +110,7 @@ export function checkImport(text, { categories, existing = [] }) {
     )
       return skip("Savings and reserve moves aren’t imported");
     if (type === "cash_withdrawal" || type === "cash_correction") return skip("Cash moves aren’t imported");
+    if (type === "repayment" || type === "trip_leftover") return skip("Trip moves aren’t imported");
     if (type !== "expense" && type !== "income" && type !== "card_payment")
       return skip(`Unknown type “${get(at.type)}”`);
     // Optional column (exports since the base currency could change): only today's base goes in.

@@ -11,7 +11,7 @@ import { bankMoves } from "./investments.mjs";
  * @param {{
  *   settings: any,
  *   transactions: import("./cycleModel.mjs").Tx[],
- *   contributions: Array<{ amount: number }>,
+ *   contributions: Array<{ amount: number, transaction_id?: string | null }>,
  *   investments: import("./investments.mjs").Investment[],
  *   schedule: import("./periods.mjs").PayDayEntry[],
  *   today: string,
@@ -39,12 +39,17 @@ export function savingsPool({ settings, transactions, contributions, investments
     ref = addDaysStr(period.startStr, -1);
   }
   // Money put into goals came out of savings (earlier savings or this cycle's); money used from a
-  // goal left the goal, not the free part, so only positive rows count.
-  const toGoals = contributions.reduce((s, c) => s + Math.max(0, Number(c.amount)), 0);
+  // goal left the goal, not the free part, so only positive rows count. A trip's goal emptied at
+  // its end (v6 D17) gave its leftover back: those rows count too, so goal → goal nets to 0.
+  const ends = new Set(transactions.filter((t) => t.source === "trip_leftover").map((t) => t.id));
+  const toGoals = contributions.reduce(
+    (s, c) => s + (Number(c.amount) > 0 || ends.has(c.transaction_id ?? "") ? Number(c.amount) : 0),
+    0,
+  );
   const from = investedFrom && investedFrom > since ? investedFrom : since;
   const invested = 0 - bankMoves(investments, from, today);
   // Savings moved into a cycle's safe to spend (money_move) left the pool too.
-  const moved = transactions.reduce((s, t) => s + (t.type === "money_move" ? Number(t.amount) : 0), 0);
+  const moved = transactions.reduce((s, t) => s + (t.type === "money_move" && !t.dest ? Number(t.amount) : 0), 0);
   return { since, from, saved, toGoals, invested, moved, free: saved - toGoals - invested - moved };
 }
 

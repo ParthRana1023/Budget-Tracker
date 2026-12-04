@@ -16,12 +16,12 @@ export function transactionsToCsv(transactions) {
     const currency = transaction.recorded_currency ?? transaction.base_currency ?? baseCurrency();
     return [
       transaction.date,
-      // Earlier savings moved into a goal (v6 §6), or a closed investment's money moved on (v6 §8),
-      // reads apart from this cycle's transfers.
+      // Earlier savings moved into a goal (v6 §6), a closed investment's (§8) or a trip's leftover
+      // money moved on (§7) reads apart from this cycle's transfers.
       transaction.source === "held_savings"
         ? "earlier_savings_to_goal"
-        : transaction.source === "investment_closed"
-          ? "investment_closed"
+        : transaction.source === "investment_closed" || transaction.source === "trip_leftover"
+          ? transaction.source
           : transaction.type,
       transaction.category?.name,
       toMajor(Number(transaction.recorded_amount ?? transaction.amount), currency).toFixed(minorDigits(currency)),

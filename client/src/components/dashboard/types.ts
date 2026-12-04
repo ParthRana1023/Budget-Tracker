@@ -22,6 +22,7 @@ export interface Tx {
   /** card_payment: a card bill marked paid, a transfer (never spending; lib/cards.mjs). */
   /** money_move: savings moved into this cycle's safe to spend (a closed investment's money). */
   /** cash_withdrawal: bank → cash; cash_correction: a cash count found more than expected (lib/cash.mjs). */
+  /** repayment: a friend paying you back for a trip (payee); raises the balance, isn't income (lib/trips.mjs). */
   type:
     | "expense"
     | "income"
@@ -31,7 +32,8 @@ export interface Tx {
     | "carry_over"
     | "money_move"
     | "cash_withdrawal"
-    | "cash_correction";
+    | "cash_correction"
+    | "repayment";
   amount: number;
   date: string;
   note: string | null;
@@ -41,6 +43,16 @@ export interface Tx {
   from_reserve?: boolean;
   /** Paid from this goal's money (v5 "Use this money"): outside safe to spend. */
   from_goal?: string | null;
+  /** What the goal paid of a trip expense (v6 D8); null = all of it. */
+  goal_cover?: number | null;
+  /** The trip it belongs to (trips.id). */
+  trip_id?: string | null;
+  /** What others owe you for it, { name: amount } (v6 D7); only your share counts. */
+  shares?: Record<string, number> | null;
+  split_mode?: "equal" | "custom" | "ratio" | null;
+  split_ratios?: Record<string, number> | null;
+  /** money_move: where a trip's leftover went; null = this cycle's safe to spend. */
+  dest?: "savings" | "goal" | null;
   payee?: string | null;
   /** How an expense was paid (lib/paymentMethods.mjs); null = not recorded. Tracking only. */
   payment_method?: PaymentMethod | null;

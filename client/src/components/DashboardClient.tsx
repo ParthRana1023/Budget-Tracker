@@ -597,7 +597,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
-      supabase.from("goal_contributions").select("id, goal_id, amount, date").eq("user_id", userId),
+      supabase.from("goal_contributions").select("id, goal_id, amount, date, transaction_id").eq("user_id", userId),
       supabase.from("recurring_items").select("*").eq("user_id", userId),
       supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
       // The account balance and cash cards' figures (the rest of settings changes only in Settings).

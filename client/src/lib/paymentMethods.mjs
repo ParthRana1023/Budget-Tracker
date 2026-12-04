@@ -56,7 +56,7 @@ export const filterKeyOf = (t) =>
       ? t.income?.[0]?.type === "salary"
         ? "in:salary"
         : "in:other"
-      : t.type === "cash_withdrawal"
+      : t.type === "cash_withdrawal" || (t.type === "repayment" && t.payment_method === "cash")
         ? "cash"
         : null;
 

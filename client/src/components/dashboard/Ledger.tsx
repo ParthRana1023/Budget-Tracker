@@ -492,8 +492,16 @@ export default function Ledger({
 
   const row = (t: Tx) => {
     const cat = t.category_id ? byId.get(t.category_id) : undefined;
-    if (t.type === "expense")
-      return { cat: t.category?.name ?? cat?.name ?? "Uncategorised", amt: `− ${inr(t.amount)}`, color: "var(--ink)" };
+    if (t.type === "expense") {
+      const others = Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
+      return {
+        cat: [t.category?.name ?? cat?.name ?? "Uncategorised", others > 0 && `Yours ${inr(t.amount - others)}`]
+          .filter(Boolean)
+          .join(" · "),
+        amt: `− ${inr(t.amount)}`,
+        color: "var(--ink)",
+      };
+    }
     if (t.type === "income")
       return {
         cat: [
@@ -521,11 +529,19 @@ export default function Ledger({
       return { cat: "Bank → Cash · Transfer", amt: `⇄ ${inr(t.amount)}`, color: "var(--ink-2)" };
     if (t.type === "cash_correction")
       return { cat: "Cash count · not counted in safe to spend", amt: `+ ${inr(t.amount)}`, color: "var(--muted)" };
-    // A closed investment's money moved into safe to spend (handoff v6 §8).
+    // A trip friend paying you back (handoff v6 §7): not income.
+    if (t.type === "repayment")
+      return {
+        title: `${t.payee} paid you back`,
+        cat: ["Trip", t.payment_method === "cash" && "Cash", "not income"].filter(Boolean).join(" · "),
+        amt: `+ ${inr(t.amount)}`,
+        color: "var(--ink-2)",
+      };
+    // A closed investment's (handoff v6 §8) or a trip's leftover (§7) money moved on.
     if (t.type === "money_move")
       return {
-        title: "Investment closed",
-        cat: "To safe to spend · Transfer",
+        title: t.source === "trip_leftover" ? (t.note ?? "Trip leftover").split(" · ")[0] : "Investment closed",
+        cat: `${t.dest === "savings" ? "To savings" : t.dest === "goal" ? (t.note?.split(" · ")[1] ?? "To a goal").replace(/^to/, "To") : "To safe to spend"} · Transfer`,
         amt: `⇄ ${inr(t.amount)}`,
         color: "var(--ink-2)",
       };

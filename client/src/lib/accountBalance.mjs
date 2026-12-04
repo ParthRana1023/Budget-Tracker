@@ -11,13 +11,14 @@ import { dayLabel } from "./cycle.mjs";
  */
 
 /**
- * What an entry does to the bank balance: + income, − an expense not on a credit card, − a card
- * bill payment, − a cash withdrawal. Card spends count when the bill is paid; savings and carries
- * stay in the account. While cash is tracked, cash entries are left out first (cash.mjs bankEntries).
+ * What an entry does to the bank balance: + income, + a friend paying you back for a trip, − an
+ * expense not on a credit card (all of it, shares included: v6 D7), − a card bill payment, − a cash
+ * withdrawal. Card spends count when the bill is paid; savings and carries stay in the account.
+ * While cash is tracked, cash entries are left out first (cash.mjs bankEntries).
  * @param {Entry} t @returns {-1 | 0 | 1}
  */
 export function bankSign(t) {
-  if (t.type === "income") return 1;
+  if (t.type === "income" || t.type === "repayment") return 1;
   if (t.type === "card_payment" || t.type === "cash_withdrawal") return -1;
   if (t.type === "expense" && t.payment_method !== "credit_card") return -1;
   return 0;

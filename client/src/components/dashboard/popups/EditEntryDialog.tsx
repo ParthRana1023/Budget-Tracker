@@ -35,6 +35,7 @@ const KIND = {
   card_payment: "Card bill paid",
   cash_withdrawal: "Cash withdrawal",
   cash_correction: "Cash correction",
+  repayment: "Paid back",
 } as const;
 
 export default function EditEntryDialog({

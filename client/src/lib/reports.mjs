@@ -4,7 +4,7 @@
 import { cycleFor } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, effectiveDate } from "./cycle.mjs";
 import { toMinor } from "./money.mjs";
-import { categoryParts } from "./split.mjs";
+import { categoryParts, counted } from "./split.mjs";
 import { saveFirstAmount } from "./plan.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -85,7 +85,7 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
         if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") cy.extraSaved += amt(t);
         // earlier savings (or a closed investment) moved to a goal
         else if (t.source !== "held_savings" && t.source !== "investment_closed") cy.saved += amt(t);
-      } else if (t.type === "expense" && !t.from_reserve && !t.from_goal) {
+      } else if (t.type === "expense" && !t.from_reserve) {
         for (const p of categoryParts(t)) {
           const c = byId.get(p.category_id);
           if (c?.type === "fixed") cy.fixed += p.amount;
@@ -112,11 +112,11 @@ export function topPayees(current, previous, limit = 5) {
   const group = (cy) => {
     const g = new Map();
     for (const t of cy?.entries ?? []) {
-      if (t.type !== "expense" || t.from_reserve || t.from_goal) continue;
+      if (t.type !== "expense" || t.from_reserve || counted(t) <= 0) continue;
       const name = (t.payee || (t.note ?? "").split(/[,·]| - | at | from /i)[0] || "Other").trim().replace(/\s+/g, " ");
       const key = name.toLowerCase();
       const row = g.get(key) ?? { name, amount: 0, count: 0, entries: [] };
-      row.amount += amt(t);
+      row.amount += counted(t);
       row.count++;
       row.entries.push(t);
       g.set(key, row);

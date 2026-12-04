@@ -1,6 +1,6 @@
 // Cash in hand (handoff v6 §2, §4, §5; plans/v6-handoff-plan.md D4, D5). Amounts are minor units,
 // entries in today's base. Cash in hand = the last count + what moved the wallet since: withdrawals,
-// cash income and corrections in, cash spending out.
+// cash income, trip repayments in cash and corrections in, cash spending out.
 
 /**
  * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null }} Entry
@@ -12,7 +12,7 @@
 export function cashSign(t) {
   if (t.type === "cash_withdrawal" || t.type === "cash_correction") return 1;
   if (t.payment_method !== "cash") return 0;
-  return t.type === "income" ? 1 : t.type === "expense" ? -1 : 0;
+  return t.type === "income" || t.type === "repayment" ? 1 : t.type === "expense" ? -1 : 0;
 }
 
 /** True once a first count has been saved. @param {CashSettings | null | undefined} s */
@@ -47,5 +47,8 @@ export const cashSpentSince = (s, entries) =>
 export function bankEntries(entries, s) {
   const from = s?.cash_from;
   if (!from) return entries;
-  return entries.filter((t) => !(t.date >= from && (t.type === "expense" || t.type === "income") && cashSign(t) !== 0));
+  return entries.filter(
+    (t) =>
+      !(t.date >= from && (t.type === "expense" || t.type === "income" || t.type === "repayment") && cashSign(t) !== 0),
+  );
 }
