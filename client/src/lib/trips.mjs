@@ -22,6 +22,42 @@ export const YOU = "You";
 /** Days from a to b. @param {string} a @param {string} b */
 export const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
+/**
+ * A trip's status from its dates (§7): nothing switches it on, so a planned trip is active on its
+ * start day. "finished": past its end but not ended yet.
+ * @param {Trip} t @param {string} today
+ * @returns {"past" | "upcoming" | "active" | "finished"}
+ */
+export const statusOf = (t, today) =>
+  t.ended_at ? "past" : today < t.start_date ? "upcoming" : today > t.end_date ? "finished" : "active";
+
+/**
+ * Open trips by start date, and the one to show first: the active (or finished but open) one,
+ * else the next upcoming one.
+ * @template {Trip} T @param {T[]} trips @param {string} today
+ * @returns {{ open: T[], first: T | null }}
+ */
+export function openTrips(trips, today) {
+  const open = trips.filter((t) => !t.ended_at).sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+  const first =
+    open.find((t) => statusOf(t, today) === "active") ??
+    open.find((t) => statusOf(t, today) === "finished") ??
+    open.find((t) => statusOf(t, today) === "upcoming") ??
+    null;
+  return { open, first };
+}
+
+/**
+ * The open trip (besides `exceptId`) whose dates meet start..end: open trips can't overlap, so an
+ * expense always lands in one.
+ * @template {Trip} T @param {T[]} trips @param {string} start @param {string} end @param {string | null} [exceptId]
+ * @returns {T | null}
+ */
+export const overlapOf = (trips, start, end, exceptId = null) =>
+  trips
+    .filter((t) => !t.ended_at && t.id !== exceptId && t.start_date <= end && t.end_date >= start)
+    .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))[0] ?? null;
+
 /** Your share of an expense (D7). @param {Entry} t */
 export const mine = (t) => Number(t.amount) - othersOwe(t);
 
@@ -116,6 +152,29 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
 }
 
 /**
+ * What a goal holds now: its sub-goals summed when it has any (as end_trip empties them), each
+ * leaf's saved_before plus its contributions, never below 0.
+ * @param {string | null | undefined} goalId
+ * @param {Array<{ id: string, parent_id?: string | null, saved_before?: number | string | null }>} goals
+ * @param {Array<{ goal_id: string, amount: number | string }>} contributions
+ */
+export function goalHeld(goalId, goals, contributions) {
+  if (!goalId) return 0;
+  const kids = goals.filter((g) => g.parent_id === goalId);
+  const leaves = kids.length ? kids : goals.filter((g) => g.id === goalId);
+  return leaves.reduce(
+    (s, g) =>
+      s +
+      Math.max(
+        0,
+        Number(g.saved_before ?? 0) +
+          contributions.filter((c) => c.goal_id === g.id).reduce((t, c) => t + Number(c.amount), 0),
+      ),
+    0,
+  );
+}
+
+/**
  * Your share by category, biggest first, with its % of the trip.
  * @param {Entry[]} tx the trip's expenses
  * @returns {Array<{ category_id: string | null, amount: number, pct: number }>}
@@ -147,8 +206,9 @@ export function perDay(trip, tx, today) {
 }
 
 /**
- * Expenses that can be added as bookings: not on a trip, dated from the booking start to the day
- * before the trip, and not paid from a goal or the reserve (tag_trip refuses those).
+ * Expenses that can be added to the trip (§7 "Add a booking"): not on a trip, dated from the booking
+ * start to the trip's last day (one logged from the Dashboard mid-trip too), and not paid from a goal
+ * or the reserve (tag_trip refuses those).
  * @param {Trip} trip @param {Entry[]} entries
  */
 export const bookable = (trip, entries) =>
@@ -159,7 +219,7 @@ export const bookable = (trip, entries) =>
       !t.from_reserve &&
       !(t.from_goal && t.goal_cover == null) &&
       t.date >= trip.pre_from &&
-      t.date < trip.start_date,
+      t.date <= trip.end_date,
   );
 
 /**

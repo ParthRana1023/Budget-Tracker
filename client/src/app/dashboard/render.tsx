@@ -98,12 +98,14 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     .eq("user_id", user.id)
     .order("created_at");
   if (cardsError) throw new Error(`Could not load your cards: ${cardsError.message}`);
-  const [inv, interest] = await Promise.all([
+  const [inv, interest, trips] = await Promise.all([
     supabase.from("investments").select("*").eq("user_id", user.id).order("start_date"),
     supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", user.id),
+    supabase.from("trips").select("*").eq("user_id", user.id).order("start_date"),
   ]);
   if (inv.error) throw new Error(`Could not load your investments: ${inv.error.message}`);
   if (interest.error) throw new Error(`Could not load your investment interest: ${interest.error.message}`);
+  if (trips.error) throw new Error(`Could not load your trips: ${trips.error.message}`);
 
   return (
     <DashboardClient
@@ -117,6 +119,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialCards={cards || []}
       initialInvestments={(inv.data || []) as any}
       initialInterest={(interest.data || []) as any}
+      initialTrips={(trips.data || []) as any}
       initialView={page ?? (view === "reports" ? "reports" : "dashboard")}
       initialAdd={add === "expense"}
     />

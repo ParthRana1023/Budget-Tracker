@@ -19,13 +19,16 @@ import {
   whenSaid,
 } from "@/lib/accountBalance.mjs";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
-import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
+import { baseCurrency, currencySymbol, formatExact, showTyped } from "@/lib/money.mjs";
 import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import { cleanAmount, paise, toField } from "./popups/parts";
 import { bankMoves } from "@/lib/investments.mjs";
 import { bankEntries } from "@/lib/cash.mjs";
 import type { Category, Investment, Settings, Tx } from "./types";
+
+// Bank figures show their decimals ("₹47,500.50"), so a gap of a few paise is visible and fixable.
+const inr = (minor: number) => formatExact(minor, baseCurrency());
 
 type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,

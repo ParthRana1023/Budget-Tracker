@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byCategory, bookable, owedBy, peopleShares, perDay, summarize } from "./trips.mjs";
+import {
+  byCategory,
+  bookable,
+  goalHeld,
+  openTrips,
+  overlapOf,
+  owedBy,
+  peopleShares,
+  perDay,
+  statusOf,
+  summarize,
+} from "./trips.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
 import { savingsPool } from "./savings.mjs";
 import { bankSign } from "./accountBalance.mjs";
@@ -114,6 +125,45 @@ test("owedBy, byCategory, perDay, bookable", () => {
     ["u1"],
     "not on a trip, in the window, not from a goal",
   );
+});
+
+test("several open trips: status from dates, which shows first, no overlaps", () => {
+  const manali = { ...goa, id: "m", name: "Manali", start_date: "2026-12-19", end_date: "2026-12-24" };
+  const japan = { ...goa, id: "j", name: "Japan", start_date: "2027-09-01", end_date: "2027-09-10" };
+  const old = { ...goa, id: "o", start_date: "2026-01-01", end_date: "2026-01-05", ended_at: "2026-01-06" };
+  assert.equal(statusOf(goa, "2026-11-12"), "upcoming");
+  assert.equal(statusOf(goa, "2026-11-13"), "active", "active on its start day, nothing to switch on");
+  assert.equal(statusOf(goa, "2026-11-19"), "finished");
+  assert.equal(statusOf(old, "2026-11-19"), "past");
+  const all = [japan, manali, goa, old];
+  assert.deepEqual(
+    openTrips(all, today).open.map((t) => t.id),
+    ["tr1", "m", "j"],
+  );
+  assert.equal(openTrips(all, today).first?.id, "tr1", "the active one");
+  assert.equal(openTrips(all, "2026-11-20").first?.id, "tr1", "finished but not ended");
+  assert.equal(openTrips([japan, manali], today).first?.id, "m", "else the next upcoming");
+  assert.equal(openTrips([old], today).first, null);
+  assert.equal(overlapOf(all, "2026-12-24", "2026-12-26")?.id, "m");
+  assert.equal(overlapOf(all, "2026-12-24", "2026-12-26", "m"), null, "itself doesn't count");
+  assert.equal(overlapOf(all, "2026-01-02", "2026-01-03"), null, "ended trips don't count");
+});
+
+test("goalHeld: sub-goals summed, else the goal itself; none below 0", () => {
+  const goals = [
+    { id: "a", saved_before: 1000 },
+    { id: "p", saved_before: 0 },
+    { id: "k1", parent_id: "p", saved_before: 500 },
+    { id: "k2", parent_id: "p" },
+  ];
+  const contributions = [
+    { goal_id: "a", amount: 200 },
+    { goal_id: "k1", amount: -100 },
+    { goal_id: "k2", amount: -50 },
+  ];
+  assert.equal(goalHeld("a", goals, contributions), 1200);
+  assert.equal(goalHeld("p", goals, contributions), 400, "k2 below 0 counts as 0");
+  assert.equal(goalHeld(null, goals, contributions), 0);
 });
 
 test("peopleShares: equal leaves you the rounding; ratio and custom like Money Split", () => {

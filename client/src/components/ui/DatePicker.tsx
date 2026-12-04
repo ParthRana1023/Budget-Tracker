@@ -125,12 +125,19 @@ export default function DatePicker(p: DatePickerProps) {
       }
       el = el.parentElement;
     }
-    const pr = popRef.current?.getBoundingClientRect();
-    const H = pr?.height ?? 420,
-      W = pr?.width ?? 340;
+    // Layout size: the enter animation scales the popover down a little.
+    const pop = popRef.current;
+    const H = pop?.offsetHeight ?? 420,
+      W = pop?.offsetWidth ?? 340;
     const below = bottom - fr.bottom,
       roomAbove = fr.top - top;
-    setAbove(below < H + 8 && roomAbove > below);
+    const fitsBelow = below >= H + 14,
+      fitsAbove = roomAbove >= H + 14;
+    setAbove(!fitsBelow && fitsAbove);
+    // Fits neither way (a field mid-dialog): open below and scroll the box so it shows whole,
+    // keeping the field itself in view.
+    if (!fitsBelow && !fitsAbove && pop && el && el !== document.body)
+      el.scrollBy({ top: Math.min(H + 14 - below, fr.top - top) });
     setAlignR(fr.left + W > right - 8 && fr.right - W >= left);
   };
 

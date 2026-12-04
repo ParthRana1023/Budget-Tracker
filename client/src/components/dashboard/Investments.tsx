@@ -44,7 +44,7 @@ import { investNeeds, type savingsPool } from "@/lib/savings.mjs";
 import { check, exact, init, last, remember, revive, type SplitValue } from "@/lib/moneySplit.mjs";
 import MoneySplit, { type SplitGoal, type SplitPlace } from "../MoneySplit";
 
-type Act = (
+export type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,
   message: string,
   failMessage: string,
@@ -465,7 +465,7 @@ export default function Investments({
   );
 }
 
-function AmountInput({
+export function AmountInput({
   id,
   label,
   value,
@@ -833,19 +833,20 @@ function InvestmentDialog({
 
 /** Record interest: amount and date, and where it goes. */
 /** "₹300 kept in SBI FD · ₹200 to savings": a placed plan for the toast. */
-const placedText = (p: Record<string, number>, label: (k: string) => string) =>
+export const placedText = (p: Record<string, number>, label: (k: string) => string) =>
   Object.keys(p)
     .filter((k) => p[k] > 0)
     .map((k) => `${inr(p[k])} ${label(k)}`)
     .join(" · ");
-const goalLabel = (goals: SplitGoal[]) => (k: string) => `to ${goals.find((g) => `g:${g.id}` === k)?.name ?? "a goal"}`;
-const SPEND_PLACE: SplitPlace = {
+export const goalLabel = (goals: SplitGoal[]) => (k: string) =>
+  `to ${goals.find((g) => `g:${g.id}` === k)?.name ?? "a goal"}`;
+export const SPEND_PLACE: SplitPlace = {
   key: TO_SPEND,
   card: "Safe to spend",
   sub: "Adds to this cycle’s safe to spend",
   label: "Safe to spend",
 };
-const savingsPlace = (card: string): SplitPlace => ({
+export const savingsPlace = (card: string): SplitPlace => ({
   key: TO_SAVINGS,
   card,
   sub: "Adds to your savings",

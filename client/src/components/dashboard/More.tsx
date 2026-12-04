@@ -12,6 +12,7 @@ import {
   Gauge,
   Landmark,
   LogOut,
+  Plane,
   Settings as SettingsIcon,
   SunMoon,
   Target,
@@ -23,7 +24,7 @@ import { reopenInstall, useInstall } from "@/lib/install";
 import { useThemeToggle } from "../ThemeToggle";
 import { SignOutDialog } from "../AppHeader";
 
-export type MoreView = "bills" | "budgets" | "goals" | "investments";
+export type MoreView = "bills" | "budgets" | "goals" | "trips" | "investments";
 
 const ROW_Y =
   "flex min-h-14 w-full cursor-pointer items-center gap-3.5 border-0 border-t border-line bg-transparent pr-3.5 pl-4 text-left text-[15px] font-medium text-ink transition-colors duration-150 first:border-t-0 hover:bg-tile-2 hover:text-ink active:bg-tile-2";
@@ -73,6 +74,7 @@ export default function More({
         {planRow("bills", "Bills & recurring", <CalendarClock size={18} aria-hidden />)}
         {planRow("budgets", "Budgets", <Gauge size={18} aria-hidden />)}
         {planRow("goals", "Goals", <Target size={18} aria-hidden />)}
+        {planRow("trips", "Trips", <Plane size={18} aria-hidden />)}
         {planRow("investments", "Investments", <Landmark size={18} aria-hidden />)}
       </section>
       <span className="eyebrow px-1 pt-2.5">You</span>

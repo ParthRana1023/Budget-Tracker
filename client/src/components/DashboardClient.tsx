@@ -31,6 +31,8 @@ import CashInHand from "./dashboard/CashInHand";
 import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
 import { trackedBalance } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
+import Trips, { TripsCard } from "./dashboard/Trips";
+import { goalHeld, openTrips, summarize } from "@/lib/trips.mjs";
 import { bankMoves, valueOf } from "@/lib/investments.mjs";
 import { savingsPool } from "@/lib/savings.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
@@ -50,6 +52,7 @@ import {
   type Goal,
   type Investment,
   type InvestmentInterest,
+  type Trip,
   type RecurringItem,
   type Settings,
   type Tx,
@@ -95,8 +98,8 @@ const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
 const urlFor = (v: View) => (v === "dashboard" ? "/dashboard" : v === "reports" ? "/dashboard?view=reports" : `/${v}`);
 const viewAt = (path: string, search: string): View => {
   const v = path.slice(1) as View;
-  // Investments is its own page on every screen size.
-  if (PHONE_VIEWS.includes(v) || v === "investments") return v;
+  // Investments and Trips are their own pages on every screen size.
+  if (PHONE_VIEWS.includes(v) || v === "investments" || v === "trips") return v;
   return new URLSearchParams(search).get("view") === "reports" ? "reports" : "dashboard";
 };
 const NAV_TAB: Record<View, NavTab> = {
@@ -108,6 +111,7 @@ const NAV_TAB: Record<View, NavTab> = {
   budgets: "more",
   goals: "more",
   investments: "home",
+  trips: "home",
 };
 /** Where a phone page lives on the wide Dashboard. */
 const SECTION: Partial<Record<View, string>> = {
@@ -126,6 +130,7 @@ const OFFLINE_EYEBROW: Record<View, string> = {
   budgets: "Budgets",
   goals: "Goals",
   investments: "Investments",
+  trips: "Trips",
 };
 
 interface DashboardClientProps {
@@ -139,6 +144,7 @@ interface DashboardClientProps {
   initialCards: CreditCard[];
   initialInvestments: Investment[];
   initialInterest: InvestmentInterest[];
+  initialTrips: Trip[];
   /** "reports" for /dashboard?view=reports; a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
@@ -166,6 +172,9 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [cards, setCards] = useState(props.initialCards);
   const [investments, setInvestments] = useState(props.initialInvestments);
   const [interest, setInterest] = useState(props.initialInterest);
+  const [trips, setTrips] = useState(props.initialTrips);
+  /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
+  const [planGoal, setPlanGoal] = useState<string | null>(null);
   const [notesOff, setNotesOff] = useState<string[]>([]);
   const [fxNote, setFxNote] = useState<
     { kind: "stale"; date: string } | { kind: "updated"; rates: Array<[string, number]> } | null
@@ -580,12 +589,22 @@ export default function DashboardClient(props: DashboardClientProps) {
     0,
   );
   const investedTotal = investments.filter((v) => !v.closed_on).reduce((s, v) => s + valueOf(v, interest, today), 0);
+  const activeTrip = openTrips(trips, today).first;
   const morePlan = {
     bills: billsLeft ? `${billsLeft} still to pay this cycle` : "All paid this cycle",
     budgets: `${inr(model.flexSpent)} of ${inr(model.flexBudget)} spent`,
     goals: goals.length
       ? `${goals.length} ${goals.length === 1 ? "goal" : "goals"} · ${inr(goalsSaved)} saved`
       : "No goals yet",
+    trips: activeTrip
+      ? (() => {
+          const s = summarize(activeTrip, txs, {
+            today,
+            goalHeld: goalHeld(activeTrip.goal_id, goals, contribs),
+          });
+          return `${activeTrip.name} · ${inr(s.spent)} of ${inr(s.budget)}`;
+        })()
+      : "No trip right now",
     investments: investments.some((v) => !v.closed_on)
       ? `${investments.filter((v) => !v.closed_on).length} open · ${inr(investedTotal)}`
       : "None yet",
@@ -593,7 +612,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr] = await Promise.all([
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
@@ -610,8 +629,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         .maybeSingle(),
       supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
       supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
+      supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
     ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr].find((r) => r.error);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -628,6 +648,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     if (bal.data) setSettings((s) => s && { ...s, ...bal.data });
     setInvestments(inv.data as Investment[]);
     setInterest(intr.data as InvestmentInterest[]);
+    setTrips(trip.data as Trip[]);
     return true;
   };
 
@@ -883,6 +904,17 @@ export default function DashboardClient(props: DashboardClientProps) {
                 : null
             }
           />
+        ) : view === "trips" ? (
+          <Trips
+            ctx={popupCtx}
+            trips={trips}
+            goals={goals}
+            contributions={contribs}
+            act={act}
+            planGoal={planGoal}
+            onPlanned={() => setPlanGoal(null)}
+            onBack={() => go("dashboard")}
+          />
         ) : view === "investments" ? (
           <Investments
             investments={investments}
@@ -1000,6 +1032,14 @@ export default function DashboardClient(props: DashboardClientProps) {
                     onOpen={() => go("investments")}
                   />
                   <CashInHand ctx={popupCtx} settings={settings} />
+                  <TripsCard
+                    trips={trips}
+                    entries={txs}
+                    goals={goals}
+                    contributions={contribs}
+                    today={today}
+                    onOpen={() => go("trips")}
+                  />
                   <CardBills
                     cards={cards}
                     entries={txs}
@@ -1043,6 +1083,10 @@ export default function DashboardClient(props: DashboardClientProps) {
                     onChanged={async () => void (await refreshData())}
                     onUse={(g) => openExpense({ fromGoal: g, amount: g.held, note: g.name })}
                     onInvestments={() => go("investments")}
+                    onPlanTrip={(g) => {
+                      setPlanGoal(g.id);
+                      go("trips");
+                    }}
                   />
                 )}
               </div>

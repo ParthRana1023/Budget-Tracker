@@ -5,7 +5,7 @@
 
 import DatePicker from "../ui/DatePicker";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Split, Trash2, Wallet } from "lucide-react";
+import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Plane, Split, Trash2, Wallet } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cleanTyped, currencySymbol, formatExact, inr, showTyped, toMajor, toMinor } from "@/lib/money.mjs";
 import { monthLabel, shortDate } from "@/lib/cycle.mjs";
@@ -152,7 +152,10 @@ export default function Goals({
   onChanged,
   onUse,
   onInvestments,
+  onPlanTrip,
 }: {
+  /** "Plan a trip with it" (handoff v6 §7): New trip with this goal picked. */
+  onPlanTrip?: (goal: Goal) => void;
   /** Opens the Investments page (handoff v5 §5: reached from Goals too). */
   onInvestments?: () => void;
   goals: Goal[];
@@ -375,6 +378,8 @@ export default function Goals({
               onPick: () => open({ kind: "new", parent: g }),
             },
       );
+    if (!isSub && onPlanTrip)
+      items.push({ label: "Plan a trip with it", icon: <Plane size={15} />, onPick: () => onPlanTrip(g) });
     items.push({
       label: isSub ? "Delete sub-goal" : "Delete goal",
       icon: <Trash2 size={15} />,

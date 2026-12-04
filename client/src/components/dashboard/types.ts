@@ -201,5 +201,23 @@ export type Investment = {
   closed_gain: number;
   created_at?: string;
 };
+/** A trip (v6 §7): one active at a time (ended_at null). Its entries carry trip_id. */
+export type Trip = {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  /** Bookings count from this day. */
+  pre_from: string;
+  fund: "goal" | "safe";
+  goal_id: string | null;
+  trip_limit: number | null;
+  people: string[];
+  destination: string | null;
+  currency: string | null;
+  kind: "leisure" | "work" | "family" | "adventure" | null;
+  notes: string | null;
+  ended_at: string | null;
+};
 /** An interest payment: kept in the investment, or paid out as income. */
 export type InvestmentInterest = { id: string; investment_id: string; amount: number; date: string; kept: boolean };
