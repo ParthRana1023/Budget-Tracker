@@ -22,6 +22,9 @@ import {
   SAVE_FAILED,
   toField,
   usePopupForm,
+  CASH_WHOLE,
+  cashWhole,
+  notWhole,
 } from "./popups/parts";
 import type { Settings } from "./types";
 
@@ -125,6 +128,7 @@ function WithdrawDialog({
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (notWhole(amount)) return setError(CASH_WHOLE);
     if (form.date < ctx.earliest || form.date > ctx.today)
       return setError("Pick a date from last cycle’s first day up to today.");
     const db = createClient();
@@ -161,14 +165,15 @@ function WithdrawDialog({
       eyebrow={now !== null ? `${inr(now)} in hand now` : "Bank → cash"}
       title="Withdraw cash"
       dirty={dirty}
-      error={error}
+      error={error ?? (notWhole(amount) ? CASH_WHOLE : null)}
       onSubmit={submit}
       busy={busy}
+      disabled={notWhole(amount)}
       submitLabel={
         busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : amount > 0 ? `Withdraw ${inr(amount)}` : "Withdraw"
       }
     >
-      <AmountField id="wd-amt" value={form.amount} onChange={(amount) => set({ amount })}>
+      <AmountField id="wd-amt" value={form.amount} onChange={(amount) => set({ amount })} whole={cashWhole()}>
         <div className="flex flex-wrap gap-2">
           {QUICK.map((q) => (
             <button
@@ -275,6 +280,7 @@ function CountDialog({
 
   const submit = () => {
     if (!has) return setError("Enter how much cash you have.");
+    if (notWhole(counted)) return setError(CASH_WHOLE);
     if (gap < 0 && !form.cat) return setError("Pick where the cash went.");
     save(
       () =>

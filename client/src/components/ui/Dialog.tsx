@@ -28,6 +28,8 @@ export type DialogProps = {
   submitLabel?: string;
   submitTone?: "primary" | "danger" | "ink";
   busy?: boolean;
+  /** The save button is off (e.g. a cash amount with decimals). */
+  disabled?: boolean;
   showCancel?: boolean;
   /** A named second button (e.g. "Not now") that stays beside the primary on phones too. */
   cancelLabel?: string;
@@ -57,6 +59,7 @@ export default function Dialog({
   submitLabel = "Save",
   submitTone = "primary",
   busy = false,
+  disabled = false,
   showCancel = true,
   cancelLabel,
   onCancel,
@@ -206,7 +209,7 @@ export default function Dialog({
             type="submit"
             variant={submitTone}
             size="xl"
-            disabled={busy}
+            disabled={busy || disabled}
             aria-busy={busy}
             className={clsx(
               "min-w-40",

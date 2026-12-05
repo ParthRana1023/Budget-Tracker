@@ -35,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { formatExact, inr } from "@/lib/money.mjs";
+import { formatExact, formatTrimmed, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
 import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
@@ -55,6 +55,9 @@ import { rateText } from "./popups/currency";
 import { useDragScroll } from "../ui/useDragScroll";
 import { CARD_H2, LINK_BUTTON, PILL_LIME, PILL_LINE, type Category, type CreditCard as Card, type Tx } from "./types";
 import { setPref } from "@/lib/consent.mjs";
+
+// Entries show their decimals when they have any ("₹249.50"); cycle summaries stay rounded.
+const exact = (minor: number) => formatTrimmed(minor);
 
 const OPEN_KEY = "sf-ledger-open";
 const EASE = "cubic-bezier(.2,.8,.2,1)";
@@ -495,10 +498,10 @@ export default function Ledger({
     if (t.type === "expense") {
       const others = Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
       return {
-        cat: [t.category?.name ?? cat?.name ?? "Uncategorised", others > 0 && `Yours ${inr(t.amount - others)}`]
+        cat: [t.category?.name ?? cat?.name ?? "Uncategorised", others > 0 && `Yours ${exact(t.amount - others)}`]
           .filter(Boolean)
           .join(" · "),
-        amt: `− ${inr(t.amount)}`,
+        amt: `− ${exact(t.amount)}`,
         color: "var(--ink)",
       };
     }
@@ -511,30 +514,31 @@ export default function Ledger({
         ]
           .filter(Boolean)
           .join(" · "),
-        amt: `+ ${inr(t.amount)}`,
+        amt: `+ ${exact(t.amount)}`,
         color: "var(--lime-text)",
       };
-    if (t.type === "savings_transfer") return { cat: "Savings", amt: `→ ${inr(t.amount)}`, color: "var(--lime-text)" };
+    if (t.type === "savings_transfer")
+      return { cat: "Savings", amt: `→ ${exact(t.amount)}`, color: "var(--lime-text)" };
     if (t.type === "card_payment") {
       const card = cardName.get(t.card_id ?? "");
       return {
         title: "Card bill paid",
         cat: [card, "Transfer", t.note].filter(Boolean).join(" · "),
-        amt: `⇄ ${inr(t.amount)}`,
+        amt: `⇄ ${exact(t.amount)}`,
         color: "var(--ink-2)",
       };
     }
     // Cash in hand (handoff v6 §4, §5): bank → cash, and a count that found more than expected.
     if (t.type === "cash_withdrawal")
-      return { cat: "Bank → Cash · Transfer", amt: `⇄ ${inr(t.amount)}`, color: "var(--ink-2)" };
+      return { cat: "Bank → Cash · Transfer", amt: `⇄ ${exact(t.amount)}`, color: "var(--ink-2)" };
     if (t.type === "cash_correction")
-      return { cat: "Cash count · not counted in safe to spend", amt: `+ ${inr(t.amount)}`, color: "var(--muted)" };
+      return { cat: "Cash count · not counted in safe to spend", amt: `+ ${exact(t.amount)}`, color: "var(--muted)" };
     // A trip friend paying you back (handoff v6 §7): not income.
     if (t.type === "repayment")
       return {
         title: `${t.payee} paid you back`,
         cat: ["Trip", t.payment_method === "cash" && "Cash", "not income"].filter(Boolean).join(" · "),
-        amt: `+ ${inr(t.amount)}`,
+        amt: `+ ${exact(t.amount)}`,
         color: "var(--ink-2)",
       };
     // A closed investment's (handoff v6 §8) or a trip's leftover (§7) money moved on.
@@ -542,7 +546,7 @@ export default function Ledger({
       return {
         title: t.source === "trip_leftover" ? (t.note ?? "Trip leftover").split(" · ")[0] : "Investment closed",
         cat: `${t.dest === "savings" ? "To savings" : t.dest === "goal" ? (t.note?.split(" · ")[1] ?? "To a goal").replace(/^to/, "To") : "To safe to spend"} · Transfer`,
-        amt: `⇄ ${inr(t.amount)}`,
+        amt: `⇄ ${exact(t.amount)}`,
         color: "var(--ink-2)",
       };
     // Last cycle's leftover (handoff v4.1 C), dated its last day, counted from this cycle's first.
@@ -550,10 +554,10 @@ export default function Ledger({
       return {
         title: `Carried from ${monthName(t.date)}`,
         cat: "Leftover · Transfer",
-        amt: `⇄ ${inr(t.amount)}`,
+        amt: `⇄ ${exact(t.amount)}`,
         color: "var(--ink-2)",
       };
-    return { cat: "Reserved", amt: `→ ${inr(t.amount)}`, color: "var(--muted)" };
+    return { cat: "Reserved", amt: `→ ${exact(t.amount)}`, color: "var(--muted)" };
   };
 
   return (
@@ -701,8 +705,8 @@ export default function Ledger({
               <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1.5 text-[13px] text-muted">
                 <span className="tabular">
                   {entriesWord(n)} · {filter.map(nameOf).join(", ")}
-                  {spent > 0 && ` · − ${inr(spent)}`}
-                  {earned > 0 && ` · + ${inr(earned)}`}
+                  {spent > 0 && ` · − ${exact(spent)}`}
+                  {earned > 0 && ` · + ${exact(earned)}`}
                 </span>
                 <button type="button" onClick={() => pick([])} className={LINK_BUTTON}>
                   Show all
@@ -867,7 +871,9 @@ export default function Ledger({
                                       {!!t.split?.length && (
                                         <span
                                           title={t.split
-                                            .map((p) => `${catName(p.category_id) ?? "Uncategorised"} ${inr(p.amount)}`)
+                                            .map(
+                                              (p) => `${catName(p.category_id) ?? "Uncategorised"} ${exact(p.amount)}`,
+                                            )
                                             .join(" · ")}
                                           className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2"
                                         >

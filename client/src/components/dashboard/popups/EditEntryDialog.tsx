@@ -25,6 +25,8 @@ import {
   SAVE_FAILED,
   toField,
   usePopupForm,
+  CASH_WHOLE,
+  notWhole,
 } from "./parts";
 import { rateText } from "./currency";
 
@@ -109,6 +111,7 @@ export default function EditEntryDialog({
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (form.date < ctx.earliest || form.date > today)
       return setError("Pick a date from last cycle’s first day up to today.");
     if (isExpense && form.method === "credit_card" && !cardId) return setCardMissing(true);

@@ -51,7 +51,7 @@ test("a USD expense: chip, list, rate line, ledger and Edit entry with bank fees
   await expect(dialog).toHaveCount(0);
 
   const row = () => page.locator("#ledger-body").getByRole("button", { name: /^Edit App subscription/ });
-  await expect(row()).toContainText("₹1,853");
+  await expect(row()).toContainText("₹1,852.67");
   await expect(row()).toContainText("$19.99");
 
   // Editing keeps the saved rate: $10 at 92.68 = ₹926.80.
@@ -62,7 +62,7 @@ test("a USD expense: chip, list, rate line, ledger and Edit entry with bank fees
   await edit.getByLabel("Amount").fill("10");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toHaveCount(0);
-  await expect(row()).toContainText("₹927");
+  await expect(row()).toContainText("₹926.80");
 
   // The bank charged a little more: the base amount can be typed over.
   await row().click();

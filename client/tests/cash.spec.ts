@@ -43,6 +43,9 @@ test("cash in hand: start, withdraw, cash spending and income, a short count, lo
   await expect(bank(page)).toContainText("₹10,000");
   await tile(page).getByRole("button", { name: "Withdraw" }).click();
   dialog = page.getByRole("dialog");
+  // Cash is whole rupees: the decimal point can't be typed.
+  await dialog.locator("#wd-amt").fill("500.50");
+  await expect(dialog.locator("#wd-amt")).toHaveValue("500");
   await dialog.getByRole("button", { name: "₹2,000" }).click();
   await expect(dialog).toContainText("Account balance ₹10,000 → ₹8,000 · Safe to spend stays the same");
   await expect(dialog.getByRole("status").filter({ hasText: "Cash in hand after" })).toContainText("₹3,500");
@@ -63,6 +66,10 @@ test("cash in hand: start, withdraw, cash spending and income, a short count, lo
   await dialog.getByLabel("Amount").fill("5000");
   await expect(box).toContainText("After this −₹1,500");
   await expect(box).toContainText("That’s ₹1,500 more than the cash you have.");
+  // Paise in a cash expense: Log stays off and says why.
+  await dialog.getByLabel("Amount").fill("1620.50");
+  await expect(dialog.getByRole("button", { name: /^Log ₹/ })).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toHaveText("Cash comes in whole amounts. Leave out the decimals.");
   await dialog.getByLabel("Amount").fill("1620");
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
   await expect(dialog).toHaveCount(0);

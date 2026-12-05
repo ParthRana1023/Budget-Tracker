@@ -27,6 +27,8 @@ import {
   type PreviewProps,
   useForeign,
   usePopupForm,
+  CASH_WHOLE,
+  notWhole,
 } from "./parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 
@@ -131,6 +133,7 @@ export default function IncomeDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (ctx.cash && form.cash && notWhole(amount)) return setError(CASH_WHOLE);
     const name = form.name.trim() || TYPES.find(([k]) => k === form.type)![1];
     const supabase = createClient();
     if (form.date < ctx.earliest || form.date > today)

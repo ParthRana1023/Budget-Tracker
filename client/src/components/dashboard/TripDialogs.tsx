@@ -28,6 +28,8 @@ import {
   toField,
   useForeign,
   usePopupForm,
+  CASH_WHOLE,
+  notWhole,
 } from "./popups/parts";
 import type { PopupContext } from "./popups/context";
 import type { Contribution, Goal, Trip, Tx } from "./types";
@@ -652,6 +654,7 @@ export function TripExpenseDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (!form.cat) return setError("Pick a category.");
     const note = form.note.trim();
     if (!note) return setError("Add a note so you know what it was.");

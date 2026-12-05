@@ -10,7 +10,18 @@ import Dialog from "../../ui/Dialog";
 import type { RecurringItem } from "../types";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
-import { FIELD, Labeled, MethodPicker, SAVE_FAILED, cleanDay, toField, useForeign, usePopupForm } from "./parts";
+import {
+  CASH_WHOLE,
+  FIELD,
+  Labeled,
+  notWhole,
+  MethodPicker,
+  SAVE_FAILED,
+  cleanDay,
+  toField,
+  useForeign,
+  usePopupForm,
+} from "./parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 
 export default function RecurringDialog({
@@ -48,6 +59,7 @@ export default function RecurringDialog({
     if (!name) return setError("Give it a name.");
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (day !== null && !(day >= 1 && day <= 28)) return setError("Pick a day from 1 to 28, or leave it blank.");
     if (isExpense && form.method === "credit_card" && !form.cardId) return setCardMissing(true);
     const db = createClient();

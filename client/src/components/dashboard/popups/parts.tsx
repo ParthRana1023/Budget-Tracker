@@ -19,10 +19,16 @@ import {
   CURRENCIES,
   currencySymbol,
   inr,
+  minorDigits,
   showTyped,
   toMajor,
   toMinor,
 } from "@/lib/money.mjs";
+
+/** Cash is notes and coins: with an INR base, cash amounts are whole rupees (no paise). */
+export const CASH_WHOLE = "Cash comes in whole amounts. Leave out the decimals.";
+export const cashWhole = () => baseCurrency() === "INR";
+export const notWhole = (minor: number) => cashWhole() && minor % 10 ** minorDigits(baseCurrency()) !== 0;
 import { convert, fetchRate } from "@/lib/fx.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
@@ -158,11 +164,14 @@ export function AmountField({
   onChange,
   currency,
   chip,
+  whole,
   children,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
+  /** No decimal point can be typed (cash withdrawals). */
+  whole?: boolean;
   /** Typed in this currency (symbol and decimals); defaults to the base currency. */
   currency?: string;
   /** The currency chip, at the end of the amount row (the number never moves). */
@@ -179,12 +188,15 @@ export function AmountField({
         <input
           id={id}
           type="text"
-          inputMode="decimal"
+          inputMode={whole ? "numeric" : "decimal"}
           autoComplete="off"
           autoFocus
           placeholder="0"
           value={showTyped(value)}
-          onChange={(e) => onChange(cleanTyped(e.target.value, undefined, currency))}
+          onChange={(e) => {
+            const v = cleanTyped(e.target.value, undefined, currency);
+            onChange(whole ? v.split(".")[0] : v);
+          }}
           className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 font-serif text-[clamp(48px,13vw,64px)] leading-[1.05] tracking-[-0.02em] text-ink outline-none focus-visible:outline-none"
         />
         {chip && <span className="flex-none self-center">{chip}</span>}

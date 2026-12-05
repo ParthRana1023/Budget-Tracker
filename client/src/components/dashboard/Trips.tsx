@@ -29,7 +29,7 @@ import DatePicker from "../ui/DatePicker";
 import { useToast } from "../ui/Toast";
 import MoneySplit, { type SplitGoal } from "../MoneySplit";
 import { AmountInput, goalLabel, placedText, savingsPlace, SPEND_PLACE, type Act } from "./Investments";
-import { paise, toField } from "./popups/parts";
+import { CASH_WHOLE, notWhole, paise, toField } from "./popups/parts";
 import type { PopupContext } from "./popups/context";
 import type { Contribution, Goal, Trip, Tx } from "./types";
 import { TripDialog, TripExpenseDialog } from "./TripDialogs";
@@ -764,6 +764,7 @@ function PaymentDialog({
   const save = async () => {
     if (!state) return;
     if (a <= 0) return setErr(`Enter an amount above ${inr(0)}.`);
+    if (how === "cash" && notWhole(a)) return setErr(CASH_WHOLE);
     if (a > left) return setErr(`${state.name} only owes ${inr(left)}.`);
     const rest = left - a;
     setBusy(true);

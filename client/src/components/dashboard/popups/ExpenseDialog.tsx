@@ -38,6 +38,8 @@ import {
   type PreviewProps,
   useForeign,
   usePopupForm,
+  CASH_WHOLE,
+  notWhole,
 } from "./parts";
 import { setPref } from "@/lib/consent.mjs";
 
@@ -121,6 +123,8 @@ export default function ExpenseDialog({
   const fx = useForeign(period.startStr);
   const typed = fx.toBase(form.amount);
   const amount = typed.amount;
+  // Cash with an INR base is whole rupees: Log stays off while the amount has paise.
+  const cashPaise = form.method === "cash" && notWhole(amount);
   const cat = form.categoryId ? model.byId.get(form.categoryId) : undefined;
   // Not for repeating entries: those keep one category.
   const canSplit = !form.itemId && !form.repeat;
@@ -224,6 +228,7 @@ export default function ExpenseDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
+    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (splitOn) {
       const problem = splitProblem(parts, amount, inr);
       if (problem) return setError(problem);
@@ -406,9 +411,10 @@ export default function ExpenseDialog({
       title="Log expense"
       size="lg"
       dirty={dirty}
-      error={error}
+      error={error ?? (cashPaise ? CASH_WHOLE : null)}
       onSubmit={submit}
       busy={busy}
+      disabled={cashPaise}
       submitLabel={
         busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : amount > 0 ? `Log ${inr(amount)}` : "Log expense"
       }

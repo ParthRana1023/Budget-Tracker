@@ -5,6 +5,7 @@ import {
   cleanTyped,
   CURRENCIES,
   formatExact,
+  formatTrimmed,
   formatMoney,
   inr,
   inrShort,
@@ -63,6 +64,8 @@ test("base currency: symbol, minor units and typing follow it", () => {
   assert.equal(formatMoney(150000, "international", "CHF"), "CHF 1,500", "letter codes get a space");
   assert.equal(formatExact(1999, "USD"), "$19.99", "formatExact keeps the decimals");
   assert.equal(formatExact(1200, "JPY"), "¥1,200");
+  assert.equal(formatTrimmed(50000, "USD"), "$500", "no .00 on a whole amount");
+  assert.equal(formatTrimmed(-24950, "USD"), "−$249.50", "decimals when there are some");
 });
 
 test("minor-unit digits: 0, 2 and 3 decimals, and the SQL list matches", () => {

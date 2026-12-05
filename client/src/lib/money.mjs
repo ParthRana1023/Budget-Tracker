@@ -135,6 +135,10 @@ export function formatExact(/** @type {number} */ minor, /** @type {string} */ c
   return `${minor < 0 ? "−" : ""}${prefix(code)}${n}`;
 }
 
+/** Decimals only when there are some: "₹500", "₹249.50". For entries and the bank balance. */
+export const formatTrimmed = (/** @type {number} */ minor, code = base) =>
+  Number(minor) % 10 ** minorDigits(code) ? formatExact(Number(minor), code) : formatMoney(Number(minor), null, code);
+
 /**
  * A typed amount kept as "1234.5" -> how its field shows it while typing:
  * "1,234.5" (Indian / international) or "1.234,5" (European).

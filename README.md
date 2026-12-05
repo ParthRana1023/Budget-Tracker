@@ -18,8 +18,9 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Effective-dated plan changes: schedule salary, payday, or savings (% or amount) adjustments for _This cycle_ or _Next cycle_.
   - Full audit history of plan changes with instant 15-minute undo capability.
 - **Income**: Salary or other income, counted once it reaches your bank. Bonuses are other income; what's left at payday is split by your leftover rule.
-- **Account Balance**: Your balance worked out from what you've logged (net since you started logging, or from an optional starting balance). Check it against your bank, and fix old entries to close a gap, with one Undo.
-- **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Expected interest for fixed-rate types, reminders when interest is due or an investment matures, interest split across savings, goals and spending, closing with a gain or loss, and delete. Only savings that aren't in goals can be invested.
+- **Account Balance**: Your balance worked out from what you've logged (net since you started logging, or from an optional starting balance), shown to the paisa. Check it against your bank, and fix old entries to close a gap, with one Undo.
+- **Cash in Hand**: Optional. Withdrawals move money from the bank to cash, cash spending and cash income come out of and go into it, and Count my cash fixes a short count. Cash stays off the bank balance, with a reminder when it runs low.
+- **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Expected interest for fixed-rate types, reminders when interest is due or an investment matures, interest split across savings, goals and spending, closing with a gain or loss, and delete. A status box shows what each one is worth and what's due next. Only savings that aren't in goals can be invested.
 - **Early Income Handling**: Income arriving 1–5 days before payday can optionally count toward the next cycle without skewing current safe-to-spend.
 - **Multiple Currencies**:
   - Pick a base currency from 30 (the ones the ECB publishes rates for). Before your first entry it changes at once; after that a new base starts with your next cycle (Keep cancels it), so a cycle never mixes two.
@@ -30,8 +31,10 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Payment Methods**: Tag expenses with how they were paid (card, UPI, cash and more), with defaults per recurring bill, a Ledger filter and a Reports breakdown.
 - **Credit Cards**: Several cards, each with its statement and due day. The Dashboard shows what you owe on each and when it's due, with reminders before the due date. Card spend counts toward safe to spend when you spend it, so paying the bill never counts twice.
 - **Cycle Review & Rollover**: Near payday, review the cycle and choose how its leftover is placed: carried into the next cycle, saved, or moved to goals, always the whole amount. A payday job applies your choice, along with any new category limits.
+- **Money Split**: One control to place an amount across savings, this cycle's safe to spend and goals, by amount, percentage or ratio. Used for the cycle-end leftover, investment interest and closing, and what's left after a trip.
+- **Trips**: Plan trips ahead; each one goes active on its start day, and open trips can't overlap. Pay for a trip from a goal (drawn as you spend) or with a limit from safe to spend. Bookings made before the trip can join it, an expense can be split with friends (only your share counts), and repayments are tracked per person. End trip places the leftover with Money Split and keeps Past trips; an upcoming trip can be cancelled, with Undo.
 - **Goals**: Sub-goals, goals with or without an end date, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
-- **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), and split one expense across up to 5 categories.
+- **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), split one expense across up to 5 categories, and reorder entries within a day by drag or arrow keys.
 - **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders and a weekly summary with what's safe to spend.
 - **Spending Habits & Analytics**:
   - Month-over-month comparisons, savings rate tracking, and spending pace curves.
@@ -47,7 +50,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Two-way CSV export and import with preview, deduplication, and row-level validation. Each exported entry carries the currency it was recorded in.
   - Complete permanent account deletion with automated avatar storage cleanup.
 - **Custom Preferences**:
-  - Number formatting: Indian (`1,00,000`), International (`100,000`), and European (`100.000`). Amounts show in whole units; exports and exchange rates keep the exact figure.
+  - Number formatting: Indian (`1,00,000`), International (`100,000`), and European (`100.000`). Amounts show in whole units (the account balance and bank check show decimals); exports and exchange rates keep the exact figure.
   - Weekday start preference (Monday or Sunday).
   - Dark, light, and system theme support.
   - Accessibility: reduce motion (or follow the device), larger text, higher contrast, underlined links and a stronger focus ring.
@@ -255,7 +258,8 @@ Budget-Tracker/
 │   │   │   ├── dashboard/      # Safe to spend, Until Payday, Ledger, Budgets
 │   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
-│   │   │   └── settings/       # Settings and Account management views
+│   │   │   ├── settings/       # Settings and Account management views
+│   │   │   └── trips/          # Trips page
 │   │   ├── components/         # React UI components & dialog popups
 │   │   ├── lib/                # Pure business logic (cycle, periods, money, reports, log)
 │   │   └── utils/supabase/     # Client, server, middleware, and admin Supabase instances
