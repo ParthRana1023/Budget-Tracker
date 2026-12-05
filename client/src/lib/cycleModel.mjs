@@ -12,7 +12,7 @@ import { categoryParts } from "./split.mjs";
  * @typedef {{ id: string, type: string, amount: number, date: string, category_id?: string | null,
  *   from_reserve?: boolean, from_goal?: string | null, source?: string | null, external_id?: string | null,
  *   split?: Array<{ category_id: string, amount: number }> | null, shares?: Record<string, number> | null,
- *   goal_cover?: number | null, dest?: string | null }} Tx
+ *   goal_cover?: number | null, dest?: string | null, trip_id?: string | null }} Tx
  */
 
 /**
@@ -50,13 +50,17 @@ export function buildCycleModel({
     windfallSaved = 0,
     reservedThisCycle = 0,
     flexSpent = 0,
+    // Trip expenses still cost this cycle's money but stay out of category budgets and the pace.
+    tripSpent = 0,
     carryIn = 0,
     // Savings moved into this cycle's safe to spend (money_move, e.g. a closed investment).
     movedIn = 0;
   for (const t of cycleTransactions) {
     // Paid from the reserve: outside safe to spend. What a goal paid, or others owe you, doesn't
     // count either (categoryParts gives only what counts, v6 D7, D8).
-    if (t.type === "expense" && !t.from_reserve) {
+    if (t.type === "expense" && !t.from_reserve && t.trip_id) {
+      for (const p of categoryParts(t)) tripSpent += p.amount;
+    } else if (t.type === "expense" && !t.from_reserve) {
       // A split expense counts each part in its own category.
       for (const p of categoryParts(t)) {
         const c = p.category_id ? byId.get(p.category_id) : undefined;
@@ -125,6 +129,7 @@ export function buildCycleModel({
     reservedThisCycle -
     fixedCommitted -
     flexSpent -
+    tripSpent -
     carryOut;
   // No income recorded (or carried in) this cycle yet: nothing is safe to spend (never a negative figure).
   const safe = income > 0 || carryIn > 0 || movedIn > 0 ? net + lastCycleChange : 0;
@@ -154,6 +159,7 @@ export function buildCycleModel({
     fixedCommitted,
     unpaidBills,
     flexSpent,
+    tripSpent,
     flexBudget,
     /** Income, carry and spending of this cycle's own entries, whether or not income has come in. */
     net,
@@ -164,7 +170,7 @@ export function buildCycleModel({
     bar: {
       savings: savingsSetAside + windfallSaved + reservedThisCycle,
       bills: fixedCommitted,
-      spent: flexSpent,
+      spent: flexSpent + tripSpent,
       safe,
     },
     /** Positive = under where an even spend of the flexible budget would be by today. */

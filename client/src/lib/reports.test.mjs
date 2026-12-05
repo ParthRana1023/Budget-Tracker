@@ -138,3 +138,33 @@ test("grouping: pay-day cycles or calendar months", () => {
   assert.deepEqual(reportSchedule([{ payDay: 25 }], "month"), [{ payDay: 1 }]);
   assert.deepEqual(reportSchedule([{ payDay: 25 }]), [{ payDay: 25 }]);
 });
+
+test("trip expenses stay out of everyday analysis: counted only in the cycle's trip total", () => {
+  const trip = {
+    id: "tx",
+    type: "expense",
+    trip_id: "tr1",
+    category_id: "dine",
+    amount: 5000 * R,
+    date: "2026-11-05",
+    payee: "Goa shack",
+  };
+  const base = {
+    transactions: DEMO.transactions,
+    categories: DEMO.categories,
+    schedule: [{ payDay: 1 }],
+    today: DEMO.today,
+    count: 1,
+  };
+  const [before] = cycleHistory(base);
+  const [after] = cycleHistory({ ...base, transactions: [...DEMO.transactions, trip] });
+  assert.equal(after.flex, before.flex);
+  assert.equal(after.fixed, before.fixed);
+  assert.deepEqual(after.daily, before.daily);
+  assert.deepEqual([...after.byCat], [...before.byCat]);
+  assert.equal(after.trip - before.trip, 5000 * R);
+  assert.equal(
+    topPayees(after, null, 50).some((p) => p.name === "Goa shack"),
+    false,
+  );
+});

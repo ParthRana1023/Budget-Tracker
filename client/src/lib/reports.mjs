@@ -70,6 +70,8 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
       income: 0,
       fixed: 0,
       flex: 0,
+      /** Trip expenses (your share): kept out of flex, daily and byCat, analysed on the Trips page. */
+      trip: 0,
       saved: 0,
       extraSaved: 0,
       byCat: new Map(),
@@ -85,6 +87,8 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
         if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") cy.extraSaved += amt(t);
         // earlier savings (or a closed investment) moved to a goal
         else if (t.source !== "held_savings" && t.source !== "investment_closed") cy.saved += amt(t);
+      } else if (t.type === "expense" && !t.from_reserve && t.trip_id) {
+        for (const p of categoryParts(t)) cy.trip += p.amount;
       } else if (t.type === "expense" && !t.from_reserve) {
         for (const p of categoryParts(t)) {
           const c = byId.get(p.category_id);
@@ -112,7 +116,7 @@ export function topPayees(current, previous, limit = 5) {
   const group = (cy) => {
     const g = new Map();
     for (const t of cy?.entries ?? []) {
-      if (t.type !== "expense" || t.from_reserve || counted(t) <= 0) continue;
+      if (t.type !== "expense" || t.from_reserve || t.trip_id || counted(t) <= 0) continue;
       const name = (t.payee || (t.note ?? "").split(/[,·]| - | at | from /i)[0] || "Other").trim().replace(/\s+/g, " ");
       const key = name.toLowerCase();
       const row = g.get(key) ?? { name, amount: 0, count: 0, entries: [] };

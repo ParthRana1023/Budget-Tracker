@@ -206,6 +206,84 @@ export function perDay(trip, tx, today) {
 }
 
 /**
+ * Budget burn: your share spent so far, day by day. Day 0 is the bookings made before the trip; each
+ * trip day adds its spend. Days not reached yet carry on at the trip's average a day (projected).
+ * `pace` spreads what the bookings left of the budget evenly over the trip days.
+ * @param {ReturnType<typeof summarize>} sm @param {string} today
+ * @returns {{ budget: number, points: Array<{ date: string | null, day: number, spent: number, pace: number,
+ *   when: "past" | "today" | "future" }> }}
+ */
+export function burn(sm, today) {
+  const room = Math.max(0, sm.budget - sm.pre);
+  const pace = (/** @type {number} */ d) => Math.round(sm.pre + (room * d) / sm.len);
+  let run = sm.pre;
+  const points = perDay(sm.trip, sm.tx, today).map((d) => {
+    run += d.when === "future" ? sm.perDay : d.amount;
+    return { date: d.date, day: d.day, spent: Math.round(run), pace: pace(d.day), when: d.when };
+  });
+  /** @type {"past" | "today" | "future"} */
+  const before = today >= sm.trip.start_date ? "past" : "today";
+  return { budget: sm.budget, points: [{ date: null, day: 0, spent: sm.pre, pace: sm.pre, when: before }, ...points] };
+}
+
+/**
+ * All trips compared (Trips page "All trips"): every trip that has started, oldest first, with its
+ * cost, cost a day and budget result; totals; and the category mix across them. Cost a day is the
+ * trip's whole cost (bookings too) over its days, or over the days so far while it runs.
+ * @param {Trip[]} trips @param {Entry[]} entries @param {string} today
+ * @param {(trip: Trip) => number} [held] what a goal trip's goal holds now (goalHeld), for open goal trips
+ */
+export function allTrips(trips, entries, today, held = () => 0) {
+  const rows = trips
+    .filter((t) => t.start_date <= today)
+    .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))
+    .map((t) => {
+      const sm = summarize(t, entries, { today, goalHeld: held(t) });
+      const days = t.ended_at || sm.done ? sm.len : Math.max(1, sm.dayN);
+      return {
+        trip: t,
+        spent: sm.spent,
+        pre: sm.pre,
+        during: sm.during,
+        budget: sm.budget,
+        /** Budget minus spent: below 0 is over. */
+        diff: sm.budget - sm.spent,
+        days,
+        perDay: Math.round(sm.spent / days),
+        cats: byCategory(sm.tx),
+      };
+    });
+  const spent = rows.reduce((s, r) => s + r.spent, 0);
+  const days = rows.reduce((s, r) => s + r.days, 0);
+  /** @type {Map<string | null, Record<string, number>>} */
+  const mix = new Map();
+  for (const r of rows)
+    for (const c of r.cats) mix.set(c.category_id, { ...mix.get(c.category_id), [r.trip.id]: c.amount });
+  const categories = [...mix.entries()]
+    .map(([category_id, byTrip]) => {
+      const total = Object.values(byTrip).reduce((a, b) => a + b, 0);
+      return { category_id, total, pct: spent ? Math.round((total / spent) * 100) : 0, byTrip };
+    })
+    .sort((a, b) => b.total - a.total);
+  const priciest = rows.reduce(
+    (m, r) => (!m || r.spent > m.spent ? r : m),
+    /** @type {(typeof rows)[number] | null} */ (null),
+  );
+  return {
+    rows,
+    categories,
+    totals: {
+      count: rows.length,
+      spent,
+      days,
+      avgPerTrip: rows.length ? Math.round(spent / rows.length) : 0,
+      avgPerDay: days ? Math.round(spent / days) : 0,
+      priciest: priciest?.trip.id ?? null,
+    },
+  };
+}
+
+/**
  * Expenses that can be added to the trip (§7 "Add a booking"): not on a trip, dated from the booking
  * start to the trip's last day (one logged from the Dashboard mid-trip too), and not paid from a goal
  * or the reserve (tag_trip refuses those).

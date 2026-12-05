@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  allTrips,
+  burn,
   byCategory,
   bookable,
   goalHeld,
@@ -246,4 +248,93 @@ test("savingsPool: a trip leftover back to savings raises it; goal → goal and 
   const before = savingsPool({ ...args, transactions: [income], contributions: contributions.slice(0, 2) });
   const after = savingsPool({ ...args, transactions: [income, ...moves], contributions });
   assert.equal(after.free - before.free, 100000, "only the ₹1,000 sent to savings is free again");
+});
+
+test("burn: bookings first, each day adds its spend, days ahead carry on at the average", () => {
+  const s = summarize(goa, entries, { today, goalHeld: 36000 * R });
+  const b = burn(s, today);
+  assert.equal(b.budget, 36000 * R);
+  assert.deepEqual(
+    b.points.map((p) => [p.day, p.spent, p.when]),
+    [
+      [0, 1460000, "past"],
+      [1, 1782000, "past"],
+      [2, 1970400, "past"],
+      [3, 2300400, "past"],
+      [4, 2491400, "today"],
+      [5, 2749250, "future"],
+      [6, 3007100, "future"],
+    ],
+  );
+  assert.equal(b.points.at(-1).spent, Math.round(s.projected));
+  assert.equal(b.points[0].pace, s.pre);
+  assert.equal(b.points.at(-1).pace, s.budget, "even pace ends on the budget");
+});
+
+test("allTrips: started trips oldest first, cost a day, totals and the category mix", () => {
+  const sept = {
+    id: "tr2",
+    name: "Pune",
+    start_date: "2026-09-05",
+    end_date: "2026-09-06",
+    pre_from: "2026-08-06",
+    fund: /** @type {const} */ ("safe"),
+    trip_limit: 5000 * R,
+    ended_at: "2026-09-07",
+  };
+  const later = { ...sept, id: "tr3", name: "Later", start_date: "2026-12-20", end_date: "2026-12-22", ended_at: null };
+  const all = [
+    ...entries,
+    { id: "p1", type: "expense", trip_id: "tr2", date: "2026-09-05", category_id: "dining", amount: 1000 * R },
+    { id: "p2", type: "expense", trip_id: "tr2", date: "2026-09-05", category_id: "travel", amount: 3000 * R },
+  ];
+  const a = allTrips([goa, later, sept], all, today, (t) => (t.id === "tr1" ? 36000 * R : 0));
+  assert.deepEqual(
+    a.rows.map((r) => [r.trip.id, r.spent / R, r.days, r.perDay, r.diff / R]),
+    [
+      ["tr2", 4000, 2, 2000 * R, 1000],
+      ["tr1", 24914, 4, 622850, 36000 - 24914],
+    ],
+    "a planned trip isn't compared; Goa runs 4 days so far",
+  );
+  assert.deepEqual(a.totals, {
+    count: 2,
+    spent: 28914 * R,
+    days: 6,
+    avgPerTrip: 14457 * R,
+    avgPerDay: 481900,
+    priciest: "tr1",
+  });
+  assert.equal(a.categories[0].category_id, "travel");
+  assert.deepEqual(a.categories[0].byTrip, { tr1: 13980 * R, tr2: 3000 * R });
+  assert.equal(
+    a.categories.reduce((t, c) => t + c.total, 0),
+    a.totals.spent,
+  );
+});
+
+test("trip spend costs safe to spend but stays out of category budgets and the everyday pace", () => {
+  const DEMO = demoAccount();
+  const base = buildCycleModel(DEMO);
+  const t = buildCycleModel({
+    ...DEMO,
+    transactions: [
+      ...DEMO.transactions,
+      {
+        id: "t",
+        type: "expense",
+        trip_id: "tr1",
+        category_id: "groc",
+        amount: 1000 * R,
+        date: "2026-11-10",
+        shares: { Meera: 400 * R },
+      },
+    ],
+  });
+  assert.equal(base.safe - t.safe, 600 * R);
+  assert.equal(t.spentByCat.get("groc"), base.spentByCat.get("groc"));
+  assert.equal(t.flexSpent, base.flexSpent);
+  assert.equal(t.paceDiff, base.paceDiff);
+  assert.equal(t.tripSpent - base.tripSpent, 600 * R);
+  assert.equal(t.bar.spent - base.bar.spent, 600 * R);
 });
