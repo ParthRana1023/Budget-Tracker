@@ -70,11 +70,15 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
     .filter({ hasText: "Rohan" })
     .getByRole("button", { name: "Record payment" })
     .click();
-  const pay = page.getByRole("dialog", { name: "From Rohan" });
+  const pay = page.getByRole("dialog", { name: "Record reimbursement" });
   await expect(pay.getByLabel("Amount received")).toHaveValue("1,000");
+  await expect(pay.getByRole("radio", { name: /^Rohan/ })).toHaveAttribute("aria-checked", "true");
+  // More than Rohan owes spills onto the next person; more than everyone owes is refused.
   await pay.getByLabel("Amount received").fill("1500");
-  await pay.getByRole("button", { name: "Record ₹1,500" }).click();
-  await expect(pay.getByRole("alert")).toHaveText("Rohan only owes ₹1,000.");
+  await expect(pay.getByRole("radio", { name: /^Meera/ })).toContainText("−₹500");
+  await pay.getByLabel("Amount received").fill("2500");
+  await pay.getByRole("button", { name: "Record ₹2,500" }).click();
+  await expect(pay.getByRole("alert")).toHaveText("That’s ₹500 more than everyone owes you together (₹2,000).");
   await pay.getByLabel("Amount received").fill("1000");
   await pay.getByRole("button", { name: "Record ₹1,000" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Rohan is settled" })).toBeVisible();
@@ -90,9 +94,12 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   await end.getByRole("button", { name: "End trip · move ₹9,000" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Goa ended · ₹9,000 to savings" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No trip right now");
+  const trips = page.getByRole("navigation", { name: "Your trips" });
+  await trips.getByRole("button", { name: /^Past · 1/ }).click();
+  await trips.getByRole("button", { name: /Goa/ }).click();
   const past = page.getByTestId("past-trip");
-  await expect(past).toContainText("from Goa trip · ₹1,000 still owed to you");
-  await expect(past).toContainText("₹9,000 under");
+  await expect(past).toContainText("₹9,000 under budget");
+  await expect(page.getByRole("region", { name: "Owed to you" })).toContainText("₹1,000 to get back");
 
   // A goal's ⋯ menu plans the next trip with it.
   await page.getByRole("button", { name: "Dashboard" }).first().click();
@@ -193,7 +200,9 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
   expect(error).toBeNull();
 
   await page.goto("/trips");
-  const chips = page.getByRole("navigation", { name: "Open trips" }).getByRole("button");
+  const nav = page.getByRole("navigation", { name: "Your trips" });
+  await expect(nav.getByRole("button", { name: /^All trips/ })).toContainText("2 trips");
+  const chips = nav.getByRole("button", { name: /^(Pune|Goa)/ });
   await expect(chips).toHaveCount(2);
   await expect(chips.nth(0)).toHaveAttribute("aria-current", "true");
   await expect(chips.nth(0)).toContainText("Active now");
@@ -222,7 +231,7 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
     .getByRole("status")
     .filter({ hasText: "Goa cancelled · 1 booking moved back to regular spending" });
   await expect(toast).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Open trips" })).toHaveCount(0);
+  await expect(chips).toHaveCount(1);
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(chips).toHaveCount(2);
   await chips.nth(1).click();
@@ -240,4 +249,44 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
   // The Dashboard tile shows the active one and counts the planned one.
   await page.goto("/dashboard");
   await expect(page.getByRole("region", { name: /^Trip · Pune · day 1 of 3 · \+1 planned/ })).toBeVisible();
+});
+
+// Handoff §8–§10: someone else paid; only your share counts, and Pay back settles it.
+test("trips: someone else paid, then pay them back; Reports leaves trips out", async ({ page }) => {
+  await setUpAccount(page);
+  await page.goto("/trips");
+  await page.getByRole("button", { name: "New trip" }).click();
+  const form = page.getByRole("dialog", { name: "Where are you going?" });
+  await form.getByLabel("Trip name").fill("Pune");
+  await form.getByLabel("Trip limit").fill("5000");
+  await form.getByRole("button", { name: "Add trip" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Pune added" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const ex = page.getByRole("dialog", { name: "Add expense" });
+  await ex.getByLabel("Amount").fill("2000");
+  await ex.getByRole("radio", { name: "Stay" }).click();
+  await ex.getByLabel("Note").fill("Hostel");
+  await ex.getByRole("radio", { name: "Someone else paid" }).click();
+  await ex.getByLabel("Add a person").fill("Kabir");
+  await ex.getByRole("button", { name: "Add", exact: true }).click();
+  await ex.getByRole("button", { name: "Half" }).click();
+  await expect(ex).toContainText("You owe Kabir ₹1,000.");
+  await ex.getByRole("button", { name: "Add ₹2,000" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Added ₹1,000 to Pune · you owe Kabir ₹1,000" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("trip-hero")).toContainText("₹1,000 of ₹5,000");
+
+  const owe = page.getByTestId("owe-row").filter({ hasText: "Kabir" });
+  await expect(owe).toContainText("₹1,000 to pay");
+  await owe.getByRole("button", { name: "Pay back" }).click();
+  const pay = page.getByRole("dialog", { name: "Record reimbursement" });
+  await expect(pay.getByLabel("Amount you paid")).toHaveValue("1,000");
+  await pay.getByRole("button", { name: "Record ₹1,000 paid" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Paid Kabir ₹1,000 · all square" })).toBeVisible();
+  await expect(page.getByTestId("owe-row").filter({ hasText: "Kabir" })).toContainText("Paid back");
+
+  await page.goto("/dashboard?view=reports");
+  await expect(page.getByRole("switch", { name: "Include trips" })).toHaveAttribute("aria-checked", "false");
 });

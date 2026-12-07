@@ -60,7 +60,7 @@ export default function EditEntryDialog({
     date: entry.date,
     note: entry.note ?? "",
     payee: entry.payee ?? "",
-    method: entry.payment_method ?? null,
+    method: entry.payment_method === "offset" ? null : (entry.payment_method ?? null),
     cardId: entry.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
   });
   const cardId = form.method === "credit_card" ? form.cardId : null;

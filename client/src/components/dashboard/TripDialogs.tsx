@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { goalHeld, overlapOf, peopleShares, YOU } from "@/lib/trips.mjs";
+import { tripCharge } from "@/lib/cycleModel.mjs";
 import { check, init, plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
@@ -147,6 +148,16 @@ export function TripDialog({
     gSaved: "",
   });
   const newGoal = form.fund === "goal" && form.goal === NEW_GOAL;
+  // Decision C: a safe-to-spend trip sets its limit aside in the cycle it starts. Starting this
+  // cycle, warn when the limit is more than this cycle's safe to spend (less what this trip holds now).
+  const { period } = ctx;
+  const thisCycle = form.start >= period.startStr && form.start <= period.endStr;
+  const freeNow =
+    ctx.model.safe +
+    (edit?.fund === "safe" && edit.trip_limit && edit.start_date >= period.startStr
+      ? tripCharge(edit, ctx.transactions, period, period.startStr)
+      : 0);
+  const overSafe = form.fund === "safe" && thisCycle ? paise(form.limit) - Math.max(0, freeNow) : 0;
   const tripMonth = form.start.slice(0, 7);
   const gBy = form.gBy || (tripMonth > nextMonth(today) ? tripMonth : nextMonth(today));
   const gTarget = paise(form.gTarget),
@@ -475,6 +486,25 @@ export function TripDialog({
               className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
             />
           </span>
+          {overSafe > 0 && (
+            <span
+              role="status"
+              className="flex flex-col items-start gap-2 rounded-[14px] bg-warn-soft px-4 py-3 text-sm text-pretty"
+            >
+              <span className="tabular">
+                That’s {inr(overSafe)} more than the {inr(Math.max(0, freeNow))} safe to spend this cycle. The limit is
+                set aside when the trip starts, so safe to spend would go below {inr(0)} until payday. Nothing is taken
+                from your savings.
+              </span>
+              <button
+                type="button"
+                onClick={() => set({ fund: "goal" })}
+                className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-ink-2"
+              >
+                Pay from a goal instead
+              </button>
+            </span>
+          )}
         </Labeled>
       )}
       {newGoal && (
@@ -609,7 +639,13 @@ export function TripExpenseDialog({
     method: (tx?.payment_method ?? null) as PaymentMethod | null,
     cardId: tx?.card_id ?? liveCards[0]?.id ?? null,
     splitOn: picked0.length > 0,
-    people: [...new Set([...trip.people, ...picked0])],
+    // Who paid (§10): someone else paid → no method or split; your share is myShare.
+    who: (tx?.paid_by ? "other" : "me") as "me" | "other",
+    paidBy: tx?.paid_by ?? "",
+    myShare: tx?.paid_by
+      ? toField(foreignRow ? Math.round(Number(tx.my_share) / foreignRow.rate) : Number(tx.my_share))
+      : "",
+    people: [...new Set([...trip.people, ...picked0, ...(tx?.paid_by ? [tx.paid_by] : [])])],
     split: init("split", withYou(picked0), {
       smode: tx?.split_mode ?? "equal",
       vals:
@@ -628,6 +664,8 @@ export function TripExpenseDialog({
   const sum = Object.values(P).reduce((a, b) => a + b, 0);
   const sp = peopleShares(v, amount);
   const offBy = custom && Math.abs(sum - amount) > toMinor(1);
+  const other = form.who === "other";
+  const myShare = fx.toBase(form.myShare).amount;
   const putSplit = (nv: SplitValue) => set({ split: nv.smode === "custom" ? rebalance(nv, amount) : nv });
 
   // A new total re-spreads the custom rows that weren't set by hand.
@@ -654,21 +692,26 @@ export function TripExpenseDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
+    if (!other && form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (!form.cat) return setError("Pick a category.");
     const note = form.note.trim();
     if (!note) return setError("Add a note so you know what it was.");
     if (form.date < min || form.date > trip.end_date)
       return setError(`Pick a day from ${shortDate(min)} to ${shortDate(trip.end_date)}.`);
-    if (form.splitOn) {
+    const paidBy = form.paidBy.trim();
+    if (other) {
+      if (!paidBy) return setError("Pick who paid.");
+      if (!(myShare > 0)) return setError("Enter your share of it.");
+      if (myShare > amount) return setError(`Your share can’t be more than ${inr(amount)}.`);
+    } else if (form.splitOn) {
       if (!picked.length) return setError("Pick who you paid for, or turn off “I paid for others”.");
       const why = check(v, amount);
       if (why) return setError(why);
       if (sp.mine < 0) return setError(`Their shares add up to more than ${inr(amount)}.`);
     }
-    const card_id = form.method === "credit_card" ? form.cardId : null;
-    if (form.method === "credit_card" && !card_id) return setCardMissing(true);
-    const shares = form.splitOn ? sp.shares : null;
+    const card_id = !other && form.method === "credit_card" ? form.cardId : null;
+    if (!other && form.method === "credit_card" && !card_id) return setCardMissing(true);
+    const shares = !other && form.splitOn ? sp.shares : null;
     const others = shares ? Object.values(shares).reduce((a, b) => a + b, 0) : 0;
     const db = createClient();
     save(
@@ -692,8 +735,10 @@ export function TripExpenseDialog({
             category_id,
             note,
             payee: form.payee.trim() || null,
-            payment_method: form.method,
+            payment_method: other ? null : form.method,
             card_id,
+            paid_by: other ? paidBy : null,
+            my_share: other ? myShare : null,
             ...fx.toBase(form.amount).original,
             shares,
             split_mode: shares ? v.smode : null,
@@ -707,8 +752,11 @@ export function TripExpenseDialog({
       async (id) => {
         onClose();
         if (tx) return ctx.saved("Expense updated");
-        await ctx.saved(`Added ${inr(amount)} to ${trip.name}${others ? ` · ${inr(others)} to get back` : ""}`, () =>
-          db.rpc("bulk_delete", { p_ids: [id as string] }),
+        await ctx.saved(
+          other
+            ? `Added ${inr(myShare)} to ${trip.name} · you owe ${paidBy} ${inr(myShare)}`
+            : `Added ${inr(amount)} to ${trip.name}${others ? ` · ${inr(others)} to get back` : ""}`,
+          () => db.rpc("bulk_delete", { p_ids: [id as string] }),
         );
       },
     );
@@ -839,165 +887,278 @@ export function TripExpenseDialog({
         </span>
       </div>
 
-      <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />
-      {form.method === "credit_card" && (
-        <CardBox
-          ctx={ctx}
-          id="tx-card"
-          where="expense"
-          value={form.cardId}
-          onChange={(cardId) => set({ cardId })}
-          missing={cardMissing}
-          exceptId={tx?.id}
-        />
-      )}
-      {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
-
-      <SwitchRow
-        title="I paid for others too"
-        sub="Only your share counts toward the trip. Track what the others owe you."
-        on={form.splitOn}
-        onToggle={() => set({ splitOn: !form.splitOn })}
-      >
-        <div className="flex flex-col gap-3 pt-3.5">
-          <div className="flex flex-wrap gap-1.5">
-            {form.people.map((p) => {
-              const on = picked.includes(p);
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    putSplit({
-                      ...v,
-                      dests: withYou(on ? picked.filter((x) => x !== p) : [...picked, p]),
-                      locked: (v.locked ?? []).filter((x) => x !== p),
-                    })
-                  }
-                  className={CHIP}
-                  style={pill(on)}
-                >
-                  {on ? "✓ " : ""}
-                  {p}
-                </button>
-              );
-            })}
-          </div>
-          <AddName
-            id="tx-ppl"
-            small
-            onAdd={(n) => {
-              if (n.toLowerCase() === YOU.toLowerCase()) return;
-              const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
-              const nv = { ...v, dests: withYou([...new Set([...picked, known])]) };
-              set({
-                people: form.people.includes(known) ? form.people : [...form.people, known],
-                split: custom ? rebalance(nv, amount) : nv,
-              });
-            }}
-          />
-          <div
-            role="radiogroup"
-            aria-label="How to split it"
-            className="flex gap-0.5 rounded-full border border-line p-[3px]"
-          >
-            {(
-              [
-                ["equal", "Equally"],
-                ["custom", "Custom amounts"],
-                ["ratio", "By ratio"],
-              ] as const
-            ).map(([k, l]) => {
-              const on = v.smode === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() =>
-                    set({
-                      split: k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, amount) : { ...v, smode: k },
-                    })
-                  }
-                  className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
-                  style={{ background: on ? "var(--ink)" : "transparent", color: on ? "var(--bg)" : "var(--muted)" }}
-                >
-                  {l}
-                </button>
-              );
-            })}
-          </div>
-          {picked.length > 0 && (
-            <div className="flex flex-col border-t border-line">
-              {[YOU, ...picked].map((k, i) => {
-                const rid = `tx-r${i}`;
+      <div className="flex flex-col gap-2">
+        <span id="tx-who" className="eyebrow">
+          Who paid
+        </span>
+        <div role="radiogroup" aria-labelledby="tx-who" className={SEG}>
+          {(
+            [
+              ["me", "I paid"],
+              ["other", "Someone else paid"],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={form.who === k}
+              onClick={() => set({ who: k })}
+              className="min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 text-sm font-semibold transition-[background,color] duration-200"
+              style={segBtn(form.who === k)}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {other ? (
+        <div className="flex flex-col gap-3.5 rounded-[14px] border border-line-2 p-4">
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-semibold">Who paid for it?</span>
+            <div className="flex flex-wrap gap-1.5">
+              {form.people.map((p) => {
+                const on = form.paidBy === p;
                 return (
-                  <div key={k} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5">
-                    <span className="flex min-w-0 flex-[1_1_120px] flex-col">
-                      <label
-                        htmlFor={custom || v.smode === "ratio" ? rid : undefined}
-                        className="text-sm font-semibold"
-                      >
-                        {k}
-                      </label>
-                      {custom && (
-                        <span className="text-xs text-muted">
-                          {(v.locked ?? []).includes(k) ? "Set by you" : "Adjusts automatically"}
-                        </span>
-                      )}
-                    </span>
-                    {v.smode === "ratio" && (
-                      <span className="flex h-10 w-[100px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
-                        <input
-                          id={rid}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          placeholder="1"
-                          value={v.ratios?.[k] ?? "1"}
-                          onChange={(e) =>
-                            set({
-                              split: { ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } },
-                            })
-                          }
-                          className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-[15px] font-semibold text-ink outline-none"
-                        />
-                        <span className="text-xs text-muted">parts</span>
-                      </span>
-                    )}
-                    {custom ? (
-                      <span className="flex h-10 w-[130px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
-                        <span className="text-muted">{currencySymbol()}</span>
-                        <input
-                          id={rid}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          placeholder="0"
-                          value={showTyped(v.vals?.[k] ?? "")}
-                          onChange={(e) => set({ split: rebalance(v, amount, k, cleanAmount(e.target.value)) })}
-                          className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] font-semibold text-ink outline-none"
-                        />
-                      </span>
-                    ) : (
-                      <span className="tabular min-w-[84px] text-right text-[15px] font-bold">
-                        {inr(k === YOU ? sp.mine : (sp.shares[k] ?? 0))}
-                      </span>
-                    )}
-                  </div>
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => set({ paidBy: p })}
+                    className={CHIP}
+                    style={pill(on)}
+                  >
+                    {on ? "✓ " : ""}
+                    {p}
+                  </button>
                 );
               })}
             </div>
-          )}
-          <span
-            role="status"
-            className="tabular text-[13px] font-semibold text-pretty"
-            style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
-          >
-            {status}
-          </span>
+            <AddName
+              id="tx-payer"
+              small
+              onAdd={(n) => {
+                if (n.toLowerCase() === YOU.toLowerCase()) return;
+                const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
+                set({ paidBy: known, people: form.people.includes(known) ? form.people : [...form.people, known] });
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="tx-share" className="text-sm font-semibold">
+              Your share
+            </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["Half", 2],
+                  ["A third", 3],
+                  ["All of it", 1],
+                ] as const
+              ).map(([l, n]) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => set({ myShare: String(Math.round(((parseFloat(form.amount) || 0) / n) * 100) / 100) })}
+                  className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold text-ink hover:border-ink-2"
+                >
+                  {l}
+                </button>
+              ))}
+              <span className="flex h-10 w-[130px] items-center gap-1 rounded-xl border border-line-2 bg-tile-2 px-3 focus-within:border-lime">
+                <span className="text-muted">{currencySymbol(fx.currency)}</span>
+                <input
+                  id="tx-share"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={showTyped(form.myShare)}
+                  onChange={(e) => set({ myShare: cleanAmount(e.target.value) })}
+                  placeholder="0"
+                  className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
+                />
+              </span>
+            </div>
+            {form.paidBy && myShare > 0 && (
+              <span
+                className="tabular text-[13px] text-pretty"
+                style={{ color: myShare > amount ? "var(--danger)" : "var(--ink-2)" }}
+              >
+                You owe {form.paidBy} {inr(myShare)}. Only your share counts toward the trip; paying it back later
+                doesn’t count again.
+              </span>
+            )}
+          </div>
         </div>
-      </SwitchRow>
+      ) : (
+        <>
+          <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />
+          {form.method === "credit_card" && (
+            <CardBox
+              ctx={ctx}
+              id="tx-card"
+              where="expense"
+              value={form.cardId}
+              onChange={(cardId) => set({ cardId })}
+              missing={cardMissing}
+              exceptId={tx?.id}
+            />
+          )}
+          {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
+
+          <SwitchRow
+            title="I paid for others too"
+            sub="Only your share counts toward the trip. Track what the others owe you."
+            on={form.splitOn}
+            onToggle={() => set({ splitOn: !form.splitOn })}
+          >
+            <div className="flex flex-col gap-3 pt-3.5">
+              <div className="flex flex-wrap gap-1.5">
+                {form.people.map((p) => {
+                  const on = picked.includes(p);
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        putSplit({
+                          ...v,
+                          dests: withYou(on ? picked.filter((x) => x !== p) : [...picked, p]),
+                          locked: (v.locked ?? []).filter((x) => x !== p),
+                        })
+                      }
+                      className={CHIP}
+                      style={pill(on)}
+                    >
+                      {on ? "✓ " : ""}
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+              <AddName
+                id="tx-ppl"
+                small
+                onAdd={(n) => {
+                  if (n.toLowerCase() === YOU.toLowerCase()) return;
+                  const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
+                  const nv = { ...v, dests: withYou([...new Set([...picked, known])]) };
+                  set({
+                    people: form.people.includes(known) ? form.people : [...form.people, known],
+                    split: custom ? rebalance(nv, amount) : nv,
+                  });
+                }}
+              />
+              <div
+                role="radiogroup"
+                aria-label="How to split it"
+                className="flex gap-0.5 rounded-full border border-line p-[3px]"
+              >
+                {(
+                  [
+                    ["equal", "Equally"],
+                    ["custom", "Custom amounts"],
+                    ["ratio", "By ratio"],
+                  ] as const
+                ).map(([k, l]) => {
+                  const on = v.smode === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() =>
+                        set({
+                          split:
+                            k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, amount) : { ...v, smode: k },
+                        })
+                      }
+                      className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
+                      style={{
+                        background: on ? "var(--ink)" : "transparent",
+                        color: on ? "var(--bg)" : "var(--muted)",
+                      }}
+                    >
+                      {l}
+                    </button>
+                  );
+                })}
+              </div>
+              {picked.length > 0 && (
+                <div className="flex flex-col border-t border-line">
+                  {[YOU, ...picked].map((k, i) => {
+                    const rid = `tx-r${i}`;
+                    return (
+                      <div
+                        key={k}
+                        className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5"
+                      >
+                        <span className="flex min-w-0 flex-[1_1_120px] flex-col">
+                          <label
+                            htmlFor={custom || v.smode === "ratio" ? rid : undefined}
+                            className="text-sm font-semibold"
+                          >
+                            {k}
+                          </label>
+                          {custom && (
+                            <span className="text-xs text-muted">
+                              {(v.locked ?? []).includes(k) ? "Set by you" : "Adjusts automatically"}
+                            </span>
+                          )}
+                        </span>
+                        {v.smode === "ratio" && (
+                          <span className="flex h-10 w-[100px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
+                            <input
+                              id={rid}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="1"
+                              value={v.ratios?.[k] ?? "1"}
+                              onChange={(e) =>
+                                set({
+                                  split: { ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } },
+                                })
+                              }
+                              className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-[15px] font-semibold text-ink outline-none"
+                            />
+                            <span className="text-xs text-muted">parts</span>
+                          </span>
+                        )}
+                        {custom ? (
+                          <span className="flex h-10 w-[130px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
+                            <span className="text-muted">{currencySymbol()}</span>
+                            <input
+                              id={rid}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="0"
+                              value={showTyped(v.vals?.[k] ?? "")}
+                              onChange={(e) => set({ split: rebalance(v, amount, k, cleanAmount(e.target.value)) })}
+                              className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] font-semibold text-ink outline-none"
+                            />
+                          </span>
+                        ) : (
+                          <span className="tabular min-w-[84px] text-right text-[15px] font-bold">
+                            {inr(k === YOU ? sp.mine : (sp.shares[k] ?? 0))}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <span
+                role="status"
+                className="tabular text-[13px] font-semibold text-pretty"
+                style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
+              >
+                {status}
+              </span>
+            </div>
+          </SwitchRow>
+        </>
+      )}
 
       {tx && (
         <button

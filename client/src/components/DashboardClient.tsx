@@ -1045,6 +1045,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     goals={goals}
                     contributions={contribs}
                     today={today}
+                    setAside={model.tripHeld}
                     onOpen={() => go("trips")}
                   />
                   <CardBills

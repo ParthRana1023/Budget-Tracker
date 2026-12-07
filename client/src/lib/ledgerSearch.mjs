@@ -19,7 +19,7 @@ export function ledgerMatch(t, query, catName) {
     t.type === "card_payment" && "card bill paid",
     t.type === "cash_withdrawal" && "cash withdrawal",
     t.type === "cash_correction" && "cash correction",
-    t.type === "repayment" && "paid back",
+    (t.type === "repayment" || t.type === "settlement") && "paid back",
     t.source === "trip_leftover" && "trip leftover",
     ...(t.split ?? []).map((p) => catName(p.category_id)),
   ]

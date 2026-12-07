@@ -23,6 +23,7 @@ export interface Tx {
   /** money_move: savings moved into this cycle's safe to spend (a closed investment's money). */
   /** cash_withdrawal: bank → cash; cash_correction: a cash count found more than expected (lib/cash.mjs). */
   /** repayment: a friend paying you back for a trip (payee); raises the balance, isn't income (lib/trips.mjs). */
+  /** settlement: you paying back someone who paid for you (payee); lowers the balance, isn't spending. */
   type:
     | "expense"
     | "income"
@@ -33,7 +34,8 @@ export interface Tx {
     | "money_move"
     | "cash_withdrawal"
     | "cash_correction"
-    | "repayment";
+    | "repayment"
+    | "settlement";
   amount: number;
   date: string;
   note: string | null;
@@ -55,7 +57,14 @@ export interface Tx {
   dest?: "savings" | "goal" | null;
   payee?: string | null;
   /** How an expense was paid (lib/paymentMethods.mjs); null = not recorded. Tracking only. */
-  payment_method?: PaymentMethod | null;
+  payment_method?: PaymentMethod | "offset" | null;
+  /** Someone else paid this trip expense (v7); your share of it is my_share. */
+  paid_by?: string | null;
+  my_share?: number | null;
+  /** repayment / settlement: the expense it's for. */
+  repays?: string | null;
+  /** repayment / settlement: who handed the money over, when it isn't the payee. */
+  via?: string | null;
   /** The card on credit-card spend and card payments (credit_cards.id); null otherwise. */
   card_id?: string | null;
   /** A split expense (handoff v4 §7): base amounts per category; category_id is the first part's. */

@@ -537,8 +537,30 @@ export default function Ledger({
     if (t.type === "repayment")
       return {
         title: `${t.payee} paid you back`,
-        cat: ["Trip", t.payment_method === "cash" && "Cash", "not income"].filter(Boolean).join(" · "),
+        cat: [
+          "Trip",
+          t.via && `via ${t.via}`,
+          t.payment_method === "cash" && "Cash",
+          t.payment_method === "offset" ? "netted out, no money moved" : "not income",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         amt: `+ ${exact(t.amount)}`,
+        color: "var(--ink-2)",
+      };
+    // You paying back someone who paid for you on a trip (handoff v7 §8): not spending.
+    if (t.type === "settlement")
+      return {
+        title: `You paid ${t.payee} back`,
+        cat: [
+          "Trip",
+          t.via && `via ${t.via}`,
+          t.payment_method === "cash" && "Cash",
+          t.payment_method === "offset" ? "netted out, no money moved" : "not spending",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        amt: `− ${exact(t.amount)}`,
         color: "var(--ink-2)",
       };
     // A closed investment's (handoff v6 §8) or a trip's leftover (§7) money moved on.
@@ -901,7 +923,7 @@ export default function Ledger({
                                           Closed cycle
                                         </span>
                                       )}
-                                      {t.payment_method && (
+                                      {t.payment_method && t.payment_method !== "offset" && (
                                         <MethodChip
                                           method={t.payment_method}
                                           card={namedCards ? cardName.get(t.card_id ?? "") : undefined}

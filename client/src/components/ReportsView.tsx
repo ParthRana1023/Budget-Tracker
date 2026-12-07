@@ -144,6 +144,9 @@ export default function ReportsView({
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
   const [range, setRange] = useState(6);
+  // Decision B: averages, per day, categories and limits leave trips out unless this is on.
+  const [includeTrips, setIncludeTrips] = useState(false);
+  const hasTrips = transactions.some((t) => t.trip_id);
   const [calPrev, setCalPrev] = useState(false);
   const [drill, setDrill] = useState<{ title: string; sub: string; rows: DrillRow[] } | null>(null);
   const [decided, setDecided] = useState<Record<string, "kept" | { from: number; to: number }>>({});
@@ -154,8 +157,8 @@ export default function ReportsView({
     fixed = active.filter((c) => c.type === "fixed");
   const byId = new Map(categories.map((c) => [c.id, c]));
   const hist = useMemo(
-    () => cycleHistory({ transactions, categories, schedule, today, count: 12, grouping }),
-    [transactions, categories, schedule, today, grouping],
+    () => cycleHistory({ transactions, categories, schedule, today, count: 12, grouping, includeTrips }),
+    [transactions, categories, schedule, today, grouping, includeTrips],
   );
   const cur = hist[hist.length - 1],
     prev: Cycle | undefined = hist[hist.length - 2];
@@ -190,7 +193,7 @@ export default function ReportsView({
   // A split expense shows as one row per part, each in its own category.
   const flexEntries = (cy: Cycle, filter: (t: Tx) => boolean = () => true) =>
     (cy.entries as Tx[])
-      .filter((t) => t.type === "expense" && !t.from_reserve && !t.trip_id)
+      .filter((t) => t.type === "expense" && !t.from_reserve && (includeTrips || !t.trip_id))
       .flatMap((t) =>
         categoryParts(t)
           .filter((p) => p.amount > 0)
@@ -586,9 +589,9 @@ export default function ReportsView({
       wkMax = Math.max(1, ...wk);
     const weekday = (wk[0] + wk[1] + wk[2] + wk[3] + wk[4]) / 5,
       weekend = (wk[5] + wk[6]) / 2;
-    const payees = topPayees(cur, prev),
+    const payees = topPayees(cur, prev, 5, includeTrips),
       payMax = Math.max(1, ...payees.map((p) => Math.max(p.amount, p.previous ?? 0)));
-    const methods = spendByMethod((cur.entries as Tx[]).filter((t) => !t.trip_id)),
+    const methods = spendByMethod((cur.entries as Tx[]).filter((t) => includeTrips || !t.trip_id)),
       methodTotal = methods.reduce((s, m) => s + m.amount, 0) || 1;
     const dayRows = (cy: Cycle, k: number) =>
       rowsOf(flexEntries(cy, (t) => t.date === addDaysStr(cy.period.startStr, k - 1)));
@@ -1376,22 +1379,46 @@ export default function ReportsView({
             Reports &amp; <em>analysis</em>
           </h1>
         </div>
-        <div role="group" aria-label="Range" className="flex gap-0.5 rounded-full border border-line p-[3px]">
-          {[3, 6, 12].map((r) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {hasTrips && (
             <button
-              key={r}
               type="button"
-              aria-pressed={range === r}
-              onClick={() => setRange(r)}
-              className="h-[30px] cursor-pointer rounded-full border-0 px-3.5 text-[13px] font-semibold"
-              style={{
-                background: range === r ? "var(--tile-2)" : "transparent",
-                color: range === r ? "var(--ink)" : "var(--muted)",
-              }}
+              role="switch"
+              aria-checked={includeTrips}
+              onClick={() => setIncludeTrips(!includeTrips)}
+              title="Trips always count in each cycle’s totals. This adds them to averages, categories and limits too."
+              className="flex h-[38px] cursor-pointer items-center gap-2 rounded-full border border-line bg-transparent pr-3.5 pl-[5px] text-[13px] font-semibold text-ink-2 hover:text-ink"
             >
-              {r}M
+              <span
+                aria-hidden
+                className="relative h-[26px] w-11 flex-none rounded-full transition-[background] duration-[250ms] motion-reduce:transition-none"
+                style={{ background: includeTrips ? "var(--lime)" : "var(--line-2)" }}
+              >
+                <span
+                  className="absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg transition-transform duration-[250ms] ease-[cubic-bezier(.3,1.4,.5,1)] motion-reduce:transition-none"
+                  style={{ transform: `translateX(${includeTrips ? 18 : 0}px)` }}
+                />
+              </span>
+              Include trips
             </button>
-          ))}
+          )}
+          <div role="group" aria-label="Range" className="flex gap-0.5 rounded-full border border-line p-[3px]">
+            {[3, 6, 12].map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={range === r}
+                onClick={() => setRange(r)}
+                className="h-[30px] cursor-pointer rounded-full border-0 px-3.5 text-[13px] font-semibold"
+                style={{
+                  background: range === r ? "var(--tile-2)" : "transparent",
+                  color: range === r ? "var(--ink)" : "var(--muted)",
+                }}
+              >
+                {r}M
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       <nav role="tablist" aria-label="Report sections" className="flex flex-wrap gap-1.5 pb-1" onKeyDown={onTabKey}>
