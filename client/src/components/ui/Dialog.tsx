@@ -160,7 +160,7 @@ export default function Dialog({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-[26px] pt-[22px] pb-6 max-[640px]:gap-5 max-[640px]:px-[18px] max-[640px]:pt-[18px] max-[640px]:pb-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden *:shrink-0 overflow-y-auto overscroll-contain px-[26px] pt-[22px] pb-6 max-[640px]:gap-5 max-[640px]:px-[18px] max-[640px]:pt-[18px] max-[640px]:pb-5">
           {children}
         </div>
 

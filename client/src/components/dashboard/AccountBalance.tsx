@@ -578,7 +578,8 @@ function FixDialog({
           </span>
         )}
       </div>
-      <div className="sticky bottom-0 -mx-1 flex flex-col gap-1.5 border-t border-line bg-tile px-1 pt-3">
+      {/* Sticks into the dialog body's bottom padding (pb-6, pb-5 on phones) so no rows show beneath it. */}
+      <div className="sticky -bottom-6 -mx-1 -mb-6 flex flex-col gap-1.5 border-t border-line bg-tile px-1 pt-3 pb-6 max-[640px]:-bottom-5 max-[640px]:-mb-5 max-[640px]:pb-5">
         <div role="status" aria-live="polite" className="tabular flex items-baseline justify-between gap-3">
           <span className="text-sm text-ink-2">{left === 0 ? "Matches your bank" : "Still to fix"}</span>
           <strong className="text-lg" style={{ color: left === 0 ? "var(--lime-text)" : "var(--ink)" }}>
