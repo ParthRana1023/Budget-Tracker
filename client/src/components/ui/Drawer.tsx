@@ -4,7 +4,7 @@ import { useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { X } from "lucide-react";
-import { useModalBehavior } from "./useModalBehavior";
+import { useModalBehavior, useScrimClose } from "./useModalBehavior";
 
 export type DrawerProps = {
   open: boolean;
@@ -20,12 +20,13 @@ export type DrawerProps = {
 export default function Drawer({ open, onClose, eyebrow, title, footer, children }: DrawerProps) {
   const titleId = useId();
   const { ref, mounted, shown } = useModalBehavior<HTMLElement>(open, onClose);
+  const scrim = useScrimClose(onClose);
   if (!mounted) return null;
 
   return createPortal(
     <>
       <div
-        onClick={onClose}
+        {...scrim}
         className={clsx(
           "fixed inset-0 z-55 bg-scrim transition-opacity duration-[250ms]",
           shown ? "opacity-100" : "opacity-0",

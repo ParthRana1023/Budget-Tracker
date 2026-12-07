@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { Check, CircleAlert, X } from "lucide-react";
 import Button from "./Button";
-import { useModalBehavior } from "./useModalBehavior";
+import { useModalBehavior, useScrimClose } from "./useModalBehavior";
 import { useKeyboardInset } from "./useKeyboardInset";
 
 const WIDTHS = { sm: "max-w-[440px]", md: "max-w-[540px]", lg: "max-w-[620px]" } as const;
@@ -71,6 +71,7 @@ export default function Dialog({
   const [discard, setDiscard] = useState(false);
   const requestClose = () => (dirty && !discard ? setDiscard(true) : onClose());
   const { ref, mounted, shown } = useModalBehavior<HTMLFormElement>(open, requestClose);
+  const scrim = useScrimClose(requestClose);
   const keyboard = useKeyboardInset();
   const [dragY, setDragY] = useState<number | null>(null);
   const dragFrom = useRef<number | null>(null);
@@ -97,7 +98,7 @@ export default function Dialog({
 
   return createPortal(
     <div
-      onClick={(e) => e.target === e.currentTarget && requestClose()}
+      {...scrim}
       className={clsx(
         "fixed inset-0 z-60 flex items-center justify-center bg-scrim p-6 transition-opacity duration-[220ms] max-[640px]:items-end max-[640px]:p-0",
         shown ? "opacity-100" : "opacity-0",

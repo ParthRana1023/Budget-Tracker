@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Plus, Repeat, ShieldCheck } from "lucide-react";
 import SiteHeader from "./SiteHeader";
+import AppHeader, { type HeaderAccount } from "./AppHeader";
 import DemoSplit, { Legend } from "./DemoSplit";
 import Reveal from "./ui/Reveal";
 import CountUp from "./ui/CountUp";
@@ -96,7 +97,7 @@ const FAQ: Array<[string, string]> = [
   ["Is it free?", "Yes. Create an account with your email and start your first cycle today."],
 ];
 
-export default function Landing() {
+export default function Landing({ account = null }: { account?: HeaderAccount | null }) {
   const [tap, setTap] = useState(0);
   const [faq, setFaq] = useState(0);
   useEffect(() => {
@@ -105,8 +106,24 @@ export default function Landing() {
   }, []);
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip">
-      <SiteHeader nav />
+    <div id="top" className="min-h-screen w-full overflow-x-clip">
+      {account ? (
+        <div className="sticky top-0 z-50 bg-bg">
+          <div className="mx-auto max-w-[1200px] px-6 pt-[18px] max-[480px]:px-4">
+            <AppHeader account={account} home="#top" signOutTo="/">
+              <Link
+                href="/dashboard"
+                className="flex h-[38px] items-center gap-2 rounded-full bg-lime px-4 text-sm font-bold text-lime-ink transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:text-lime-ink hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96] max-[559px]:hidden"
+              >
+                Open dashboard
+                <ArrowRight size={16} />
+              </Link>
+            </AppHeader>
+          </div>
+        </div>
+      ) : (
+        <SiteHeader nav />
+      )}
 
       {/* Hero */}
       <section className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 pt-[72px] pb-24">
@@ -120,16 +137,18 @@ export default function Landing() {
             number you can trust.
           </p>
           <div className="flex flex-wrap gap-2.5">
-            <Link href="/signup" className={PRIMARY}>
-              Create free account
+            <Link href={account ? "/dashboard" : "/signup"} className={PRIMARY}>
+              {account ? "Open dashboard" : "Create free account"}
               <ArrowRight size={16} />
             </Link>
-            <Link
-              href="/login"
-              className="flex h-[50px] items-center rounded-full border border-line-2 px-[22px] text-[15px] font-semibold text-ink transition-colors hover:border-ink-2 hover:text-ink active:scale-[.97]"
-            >
-              Sign in
-            </Link>
+            {!account && (
+              <Link
+                href="/login"
+                className="flex h-[50px] items-center rounded-full border border-line-2 px-[22px] text-[15px] font-semibold text-ink transition-colors hover:border-ink-2 hover:text-ink active:scale-[.97]"
+              >
+                Sign in
+              </Link>
+            )}
           </div>
           <span className="flex items-center gap-2 text-[13px] text-muted">
             <ShieldCheck size={14} className="text-lime-text" />
@@ -532,10 +551,10 @@ export default function Landing() {
             Start this month with your savings <em>already set aside.</em>
           </h2>
           <Link
-            href="/signup"
+            href={account ? "/dashboard" : "/signup"}
             className="flex min-h-[54px] items-center gap-2.5 rounded-full bg-[#0b0b0c] px-[26px] text-base font-bold text-[#f2f2ee] transition-transform duration-150 hover:-translate-y-0.5 hover:text-[#f2f2ee] active:scale-[.97]"
           >
-            Create free account
+            {account ? "Open dashboard" : "Create free account"}
             <ArrowRight size={16} />
           </Link>
         </Reveal>
@@ -546,12 +565,20 @@ export default function Landing() {
           <Logo size={24} />
           <span>Savings-first budgeting for a monthly salary.</span>
           <span className="ml-auto flex flex-wrap gap-x-5 gap-y-2">
-            <Link href="/login" className="text-muted hover:text-ink">
-              Sign in
-            </Link>
-            <Link href="/signup" className="text-muted hover:text-ink">
-              Create account
-            </Link>
+            {account ? (
+              <Link href="/dashboard" className="text-muted hover:text-ink">
+                Open dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" className="text-muted hover:text-ink">
+                  Sign in
+                </Link>
+                <Link href="/signup" className="text-muted hover:text-ink">
+                  Create account
+                </Link>
+              </>
+            )}
             <span>© 2026</span>
           </span>
         </div>

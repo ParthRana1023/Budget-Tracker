@@ -35,12 +35,18 @@ export default function AppHeader({
   current = null,
   onTab,
   inAccount = false,
+  home = "/dashboard",
+  signOutTo = "/login",
   children,
 }: {
   account: HeaderAccount;
   current?: Tab | null;
   onTab?: (tab: Tab) => void;
   inAccount?: boolean;
+  /** Where the logo goes (the landing page keeps you on it). */
+  home?: string;
+  /** Where Sign out lands. */
+  signOutTo?: string;
   children?: ReactNode;
 }) {
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -71,8 +77,8 @@ export default function AppHeader({
         className={`sticky top-0 z-50 -mt-[18px] flex flex-wrap items-center gap-x-6 gap-y-3 bg-bg pt-[calc(20px+env(safe-area-inset-top))] max-[559px]:gap-2 ${inAccount ? "border-b border-line pb-3.5" : "pb-2.5"}`}
       >
         <Link
-          href="/dashboard"
-          aria-label="SaveFirst, go to Dashboard"
+          href={home}
+          aria-label={home === "/dashboard" ? "SaveFirst, go to Dashboard" : "SaveFirst, go to the top"}
           className="flex min-w-max flex-[1_1_0] self-center text-ink hover:text-ink"
         >
           <Logo wordClassName="max-[559px]:hidden" />
@@ -90,17 +96,17 @@ export default function AppHeader({
           <AccountMenu account={account} inAccount={inAccount} onSignOut={() => setSignOutOpen(true)} />
         </div>
       </header>
-      <SignOutDialog open={signOutOpen} onClose={() => setSignOutOpen(false)} />
+      <SignOutDialog open={signOutOpen} onClose={() => setSignOutOpen(false)} to={signOutTo} />
     </>
   );
 }
 
 /** "Sign out?" confirm, shared by the account menu and the phone More page. */
-export function SignOutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SignOutDialog({ open, onClose, to = "/login" }: { open: boolean; onClose: () => void; to?: string }) {
   const signOut = async () => {
     await clearDeviceOnSignOut(createClient());
     await fetch("/auth/signout", { method: "POST" });
-    window.location.href = "/login";
+    window.location.href = to;
   };
   return (
     <>

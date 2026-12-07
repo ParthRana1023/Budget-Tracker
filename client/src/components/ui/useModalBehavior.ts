@@ -3,6 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "@/lib/a11y";
 
+/**
+ * Scrim handlers: close only when both the press and the release land on the scrim itself, so a
+ * text selection or slider drag that starts inside the popup and ends outside it doesn't close it.
+ */
+export function useScrimClose(close: () => void) {
+  const pressed = useRef(false);
+  return {
+    onMouseDown: (e: { target: EventTarget; currentTarget: EventTarget }) => {
+      pressed.current = e.target === e.currentTarget;
+    },
+    onClick: (e: { target: EventTarget; currentTarget: EventTarget }) => {
+      if (pressed.current && e.target === e.currentTarget) close();
+      pressed.current = false;
+    },
+  };
+}
+
 const FOCUSABLE =
   'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const EXIT_MS = 240;

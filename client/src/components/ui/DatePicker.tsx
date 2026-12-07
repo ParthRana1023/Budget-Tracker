@@ -5,6 +5,7 @@
 // 'YYYY-MM-DD' strings; maths in lib/datePicker.mjs.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useScrimClose } from "./useModalBehavior";
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, History, X } from "lucide-react";
 import {
   MON,
@@ -161,6 +162,7 @@ export default function DatePicker(p: DatePickerProps) {
     setView("days");
     if (ret) btnRef.current?.focus({ preventScroll: true });
   };
+  const scrim = useScrimClose(() => close(true));
   const select = (s: string) => {
     emit(s);
     setErr("");
@@ -762,7 +764,7 @@ export default function DatePicker(p: DatePickerProps) {
       </span>
       {open && sheet && (
         <div
-          onClick={() => close(true)}
+          {...scrim}
           className="fixed inset-0 z-[120] flex items-end justify-center bg-scrim transition-opacity duration-200 motion-reduce:transition-none"
           style={{ opacity: entered ? 1 : 0 }}
         >
