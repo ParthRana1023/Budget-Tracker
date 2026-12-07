@@ -12,7 +12,7 @@
 export function cashSign(t) {
   if (t.type === "cash_withdrawal" || t.type === "cash_correction") return 1;
   if (t.payment_method !== "cash") return 0;
-  return t.type === "income" || t.type === "repayment" ? 1 : t.type === "expense" ? -1 : 0;
+  return t.type === "income" || t.type === "repayment" ? 1 : t.type === "expense" || t.type === "settlement" ? -1 : 0;
 }
 
 /** True once a first count has been saved. @param {CashSettings | null | undefined} s */

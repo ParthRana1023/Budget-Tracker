@@ -102,7 +102,7 @@ export default function SafeToSpend({
               ["var(--lime)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
               ...(invested > 0 ? [["var(--invested)", "Invested", inr(invested)] as [string, string, string]] : []),
               ["var(--fixed)", "Bills", inr(model.fixedCommitted)],
-              ["var(--flex)", "Spent", inr(model.flexSpent + model.tripSpent)],
+              ["var(--flex)", "Spent", inr(model.flexSpent + model.tripSpent + model.tripHeld)],
               ["var(--ink)", "Safe", inr(model.safe)],
             ]}
           />

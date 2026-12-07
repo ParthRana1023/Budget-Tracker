@@ -5,11 +5,18 @@
 /**
  * @typedef {{ amount: number | string, category_id?: string | null,
  *   split?: Array<{ category_id: string, amount: number | string }> | null,
- *   shares?: Record<string, number> | null, from_goal?: string | null, goal_cover?: number | string | null }} Spend
+ *   shares?: Record<string, number> | null, from_goal?: string | null, goal_cover?: number | string | null,
+ *   paid_by?: string | null, my_share?: number | string | null }} Spend
  */
 
-/** What others owe you for an expense (v6 D7: shares { name: amount }). */
-export const othersOwe = (/** @type {Spend} */ t) => Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
+/**
+ * The part of an expense that isn't yours: what others owe you (v6 D7: shares { name: amount }), or,
+ * when someone else paid (v7 paid_by), everything but my_share.
+ */
+export const othersOwe = (/** @type {Spend} */ t) =>
+  t.paid_by
+    ? Number(t.amount) - Number(t.my_share ?? 0)
+    : Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
 
 /**
  * What of an expense is your spending from this cycle: your share (v6 D7), less what a goal paid

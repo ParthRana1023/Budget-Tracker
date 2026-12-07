@@ -7,7 +7,7 @@
 // in the cron job; shared with send-notifications).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { addDays, inTodaysBase, localParts } from "../send-notifications/logic.mjs";
+import { addDays, inTodaysBase, localParts, withTripEntries } from "../send-notifications/logic.mjs";
 import { endedCycle, planRollover } from "./logic.mjs";
 import { cycleBefore } from "../_shared/budget/rollover.mjs";
 
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       // Early pay (counts_from) and carry are dated up to 6 days before a cycle. The cycle before
       // this one is read too, with its payday snapshot: what changed in it since moves this leftover.
       const earlier = cycleBefore(period, s);
-      const [cats, items, txs, reviews, goals, contribs, earlierPayday] = await Promise.all([
+      const [cats, items, txs, trips, tripTx, reviews, goals, contribs, earlierPayday] = await Promise.all([
         db.from("categories").select("*").eq("user_id", s.user_id),
         db.from("recurring_items").select("*").eq("user_id", s.user_id),
         db
@@ -58,6 +58,13 @@ Deno.serve(async (req) => {
           .eq("user_id", s.user_id)
           .gte("date", addDays(earlier.startStr, -6))
           .lte("date", period.endStr),
+        // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
+        db
+          .from("trips")
+          .select("id, start_date, fund, trip_limit, ended_at")
+          .eq("user_id", s.user_id)
+          .eq("fund", "safe"),
+        db.from("transactions").select("*").eq("user_id", s.user_id).eq("type", "expense").not("trip_id", "is", null),
         db.from("cycle_reviews").select("cycle_end, rule, limits").eq("user_id", s.user_id),
         db.from("savings_goals").select("id, target_amount, saved_before, parent_id").eq("user_id", s.user_id),
         db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id),
@@ -68,7 +75,9 @@ Deno.serve(async (req) => {
           .eq("cycle_end", earlier.endStr)
           .maybeSingle(),
       ]);
-      const failedRead = [cats, items, txs, reviews, goals, contribs, earlierPayday].find((r) => r.error);
+      const failedRead = [cats, items, txs, trips, tripTx, reviews, goals, contribs, earlierPayday].find(
+        (r) => r.error,
+      );
       if (failedRead) throw failedRead.error;
 
       // Entries from before a base switch, in today's base.
@@ -79,7 +88,8 @@ Deno.serve(async (req) => {
         period,
         categories: cats.data ?? [],
         recurringItems: items.data ?? [],
-        transactions: inTodaysBase(txs.data ?? [], s.currency, priced),
+        transactions: inTodaysBase(withTripEntries(txs.data ?? [], tripTx.data ?? []), s.currency, priced),
+        trips: trips.data ?? [],
         earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, priced) : null,
         reviews: reviews.data ?? [],
         goals: goals.data ?? [],

@@ -98,13 +98,29 @@ export function suggestLimit(limit, spent, period, step) {
  * Both entry lists must already be in today's base (baseSwitch.mjs inTodaysBase).
  * @param {{ settings: any, categories: any[], recurringItems: any[],
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
- *   transactions: any[], atPayday: any[] | null | undefined }} input period: the earlier cycle
+ *   transactions: any[], atPayday: any[] | null | undefined, trips?: any[] }} input period: the earlier
+ *   cycle; trips: as in buildCycleModel (the safe-to-spend trip hold)
  */
-export function lastCycleChange({ settings, categories, recurringItems, period, transactions, atPayday }) {
+export function lastCycleChange({ settings, categories, recurringItems, period, transactions, atPayday, trips = [] }) {
   if (!atPayday) return 0;
+  const then = withEarlierTripEntries(atPayday, transactions, period);
   const net = (/** @type {any[]} */ txs) =>
-    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr }).net;
-  return net(transactions) - net(atPayday);
+    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr, trips })
+      .net;
+  return net(transactions) - net(then);
+}
+
+/**
+ * The payday snapshot holds only its cycle's entries; a trip's hold also needs the trip's bookings
+ * from before that cycle, which can't have changed since, so they're added from today's entries.
+ * @param {any[]} atPayday @param {any[]} transactions @param {{ startStr: string }} period
+ */
+function withEarlierTripEntries(atPayday, transactions, period) {
+  const has = new Set(atPayday.map((t) => t.id));
+  return [
+    ...atPayday,
+    ...transactions.filter((t) => t.trip_id && !has.has(t.id) && (t.counts_from ?? t.date) < period.startStr),
+  ];
 }
 
 /**
@@ -128,10 +144,12 @@ const MONEY_FIELDS = ["type", "amount", "date", "counts_from", "category_id", "s
  * @param {Parameters<typeof lastCycleChange>[0]} input
  * @returns {Array<{ id: string, what: "Added" | "Edited" | "Deleted", before: any | null, after: any | null, delta: number }>}
  */
-export function lastCycleChanges({ settings, categories, recurringItems, period, transactions, atPayday }) {
+export function lastCycleChanges({ settings, categories, recurringItems, period, transactions, atPayday, trips = [] }) {
   if (!atPayday) return [];
+  atPayday = withEarlierTripEntries(atPayday, transactions, period);
   const net = (/** @type {any[]} */ txs) =>
-    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr }).net;
+    buildCycleModel({ settings, categories, recurringItems, period, transactions: txs, today: period.endStr, trips })
+      .net;
   const inCycle = (/** @type {any} */ t) => {
     const d = t.counts_from ?? t.date;
     return d >= period.startStr && d <= period.endStr;

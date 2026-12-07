@@ -5,7 +5,7 @@ import { dayLabel } from "./cycle.mjs";
 
 /**
  * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null,
- *   recorded_currency?: string, created_at?: string }} Entry
+ *   recorded_currency?: string, created_at?: string, paid_by?: string | null }} Entry
  * @typedef {{ balance_amount?: number | null, balance_as_of?: string | null, bank_amount?: number | null,
  *   bank_date?: string | null, bank_checked_at?: string | null }} BalanceSettings
  */
@@ -18,7 +18,10 @@ import { dayLabel } from "./cycle.mjs";
  * @param {Entry} t @returns {-1 | 0 | 1}
  */
 export function bankSign(t) {
+  // Netted (offset) or paid by someone else: no money moved (v7).
+  if (t.payment_method === "offset" || t.paid_by) return 0;
   if (t.type === "income" || t.type === "repayment") return 1;
+  if (t.type === "settlement") return -1;
   if (t.type === "card_payment" || t.type === "cash_withdrawal") return -1;
   if (t.type === "expense" && t.payment_method !== "credit_card") return -1;
   return 0;

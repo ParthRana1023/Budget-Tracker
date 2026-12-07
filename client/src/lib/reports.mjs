@@ -43,9 +43,19 @@ export const reportSchedule = (schedule, grouping = "cycle") => (grouping === "m
  * The last `count` periods (pay-day cycles or calendar months), oldest first; the last one
  * is the current (partial) period. In cycle mode an entry counts in the cycle of
  * counts_from ?? date (early income); in month mode by its real date, as on a bank statement.
- * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], today: string, count: number, grouping?: Grouping }} input
+ * Trip expenses always count in `trip` and `spent` (the cycle's total, v7 decision B); in flex,
+ * fixed, daily and byCat (averages, categories, forecast) only with includeTrips (Reports' switch).
+ * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], today: string, count: number, grouping?: Grouping, includeTrips?: boolean }} input
  */
-export function cycleHistory({ transactions, categories, schedule, today, count, grouping = "cycle" }) {
+export function cycleHistory({
+  transactions,
+  categories,
+  schedule,
+  today,
+  count,
+  grouping = "cycle",
+  includeTrips = false,
+}) {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const placeOn = grouping === "month" ? (t) => t.date : effectiveDate;
   const periodSchedule = reportSchedule(schedule, grouping);
@@ -70,8 +80,10 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
       income: 0,
       fixed: 0,
       flex: 0,
-      /** Trip expenses (your share): kept out of flex, daily and byCat, analysed on the Trips page. */
+      /** Trip expenses (your share); in flex, fixed, daily and byCat too only with includeTrips. */
       trip: 0,
+      /** Everything spent in the period: fixed + flex + trips. */
+      spent: 0,
       saved: 0,
       extraSaved: 0,
       byCat: new Map(),
@@ -87,10 +99,10 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
         if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") cy.extraSaved += amt(t);
         // earlier savings (or a closed investment) moved to a goal
         else if (t.source !== "held_savings" && t.source !== "investment_closed") cy.saved += amt(t);
-      } else if (t.type === "expense" && !t.from_reserve && t.trip_id) {
-        for (const p of categoryParts(t)) cy.trip += p.amount;
       } else if (t.type === "expense" && !t.from_reserve) {
         for (const p of categoryParts(t)) {
+          if (t.trip_id) cy.trip += p.amount;
+          if (t.trip_id && !includeTrips) continue;
           const c = byId.get(p.category_id);
           if (c?.type === "fixed") cy.fixed += p.amount;
           else {
@@ -102,6 +114,7 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
         }
       }
     }
+    cy.spent = cy.fixed + cy.flex + (includeTrips ? 0 : cy.trip);
     cy.rate = cy.income > 0 ? ((cy.saved + cy.extraSaved) / cy.income) * 100 : null;
     out.push(cy);
   }
@@ -112,11 +125,11 @@ export function cycleHistory({ transactions, categories, schedule, today, count,
 export const flexByDay = (cy, day) => cy.daily.slice(0, day).reduce((a, b) => a + b, 0);
 
 /** Biggest payees in a cycle: the payee field, or a name guessed from the note. */
-export function topPayees(current, previous, limit = 5) {
+export function topPayees(current, previous, limit = 5, includeTrips = false) {
   const group = (cy) => {
     const g = new Map();
     for (const t of cy?.entries ?? []) {
-      if (t.type !== "expense" || t.from_reserve || t.trip_id || counted(t) <= 0) continue;
+      if (t.type !== "expense" || t.from_reserve || (t.trip_id && !includeTrips) || counted(t) <= 0) continue;
       const name = (t.payee || (t.note ?? "").split(/[,·]| - | at | from /i)[0] || "Other").trim().replace(/\s+/g, " ");
       const key = name.toLowerCase();
       const row = g.get(key) ?? { name, amount: 0, count: 0, entries: [] };

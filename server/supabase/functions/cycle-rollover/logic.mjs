@@ -38,9 +38,10 @@ export function endedCycle(settings, today) {
  * @param {{ settings: any, period: any,
  *   categories: any[], transactions: any[], recurringItems: any[],
  *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[] }>,
- *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null }} input
+ *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null, trips?: any[] }} input
  *   transactions: from the cycle before's first day - 6; earlierAtPayday: that cycle's
- *   cycle_rollovers.entries (null when it had no payday), in today's base
+ *   cycle_rollovers.entries (null when it had no payday), in today's base; trips: every trip, with
+ *   all entries of its safe-to-spend ones in `transactions` (the trip hold, v7 decision C)
  */
 export function planRollover({
   settings,
@@ -52,6 +53,7 @@ export function planRollover({
   goals,
   contributions,
   earlierAtPayday = null,
+  trips = [],
 }) {
   const change = lastCycleChange({
     settings,
@@ -60,6 +62,7 @@ export function planRollover({
     period: cycleBefore(period, settings),
     transactions,
     atPayday: earlierAtPayday,
+    trips,
   });
   const model = buildCycleModel({
     settings,
@@ -69,6 +72,7 @@ export function planRollover({
     period,
     today: period.endStr,
     lastCycleChange: change,
+    trips,
   });
   const leftover = leftoverAt(model);
   const own = reviews.find((r) => r.cycle_end === period.endStr);

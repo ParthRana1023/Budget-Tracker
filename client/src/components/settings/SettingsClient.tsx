@@ -20,7 +20,7 @@ import { useToast } from "../ui/Toast";
 import CategoriesDialog from "../dashboard/popups/CategoriesDialog";
 import RecurringListDialog from "../dashboard/popups/RecurringListDialog";
 import type { PopupContext } from "../dashboard/popups/context";
-import type { Category, CreditCard, RecurringItem, Settings, Tx } from "../dashboard/types";
+import type { Category, CreditCard, RecurringItem, Settings, Trip, Tx } from "../dashboard/types";
 import PlanSection from "./PlanSection";
 import PrefsSection from "./PrefsSection";
 import ProfileSection, { type AccountUser } from "./ProfileSection";
@@ -41,6 +41,8 @@ export type SettingsPageData = {
   recurringItems: RecurringItem[];
   transactions: Tx[];
   cards: CreditCard[];
+  /** Safe-to-spend trips, for the trip hold in safe to spend. */
+  trips: Pick<Trip, "id" | "start_date" | "fund" | "trip_limit" | "ended_at">[];
 };
 
 type View = "settings" | "account";
@@ -155,8 +157,17 @@ export default function SettingsClient({
   const schedule = useMemo(() => paySchedule(settings), [settings]);
   const period = useMemo(() => cycleFor(new Date(), schedule), [schedule]);
   const model = useMemo(
-    () => buildCycleModel({ settings, categories, transactions: data.transactions, recurringItems, period, today }),
-    [settings, categories, data.transactions, recurringItems, period, today],
+    () =>
+      buildCycleModel({
+        settings,
+        categories,
+        transactions: data.transactions,
+        recurringItems,
+        period,
+        today,
+        trips: data.trips,
+      }),
+    [settings, categories, data.transactions, recurringItems, period, today, data.trips],
   );
   const money = (p: number) => formatMoney(p, settings.number_format);
   const live = categories.filter((c) => c.is_active !== false);

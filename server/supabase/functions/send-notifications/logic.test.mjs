@@ -13,6 +13,7 @@ import {
   money,
   safeNow,
   weeklyPush,
+  withTripEntries,
 } from "./logic.mjs";
 
 test("local date, hour and weekday in the user's time zone", () => {
@@ -239,4 +240,12 @@ test("safeNow: a change to last cycle after its payday comes off this cycle (v5 
     earlierAtPayday: october,
   });
   assert.equal(plain.safe - moved.safe, 30000);
+});
+
+test("withTripEntries: older trip bookings join the recent entries once", () => {
+  const recent = [{ id: "a" }, { id: "b" }];
+  assert.deepEqual(
+    withTripEntries(recent, [{ id: "b" }, { id: "old" }]).map((t) => t.id),
+    ["a", "b", "old"],
+  );
 });

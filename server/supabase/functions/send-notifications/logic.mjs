@@ -212,6 +212,15 @@ export const cardPush = (r, currency = "INR") => ({
   actions: [{ action: "paid", title: "Mark paid" }],
 });
 
+/**
+ * Recent entries plus trip expenses from further back (a trip's earlier bookings, for its hold),
+ * each once. @template {{ id: string }} T @param {T[]} recent @param {T[]} tripEntries @returns {T[]}
+ */
+export function withTripEntries(recent, tripEntries) {
+  const has = new Set(recent.map((t) => t.id));
+  return [...recent, ...tripEntries.filter((t) => !has.has(t.id))];
+}
+
 /** The cycle `today` ('YYYY-MM-DD') falls in. @param {any} settings @param {string} today */
 export function cycleOf(settings, today) {
   const [y, m, d] = today.split("-").map(Number);
@@ -223,10 +232,18 @@ export function cycleOf(settings, today) {
  * with what changed in the cycle before since its payday (`earlierAtPayday`: that cycle's
  * cycle_rollovers.entries, or null).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
- *   earlierAtPayday?: any[] | null }} input
+ *   earlierAtPayday?: any[] | null, trips?: any[] }} input trips: as in buildCycleModel
  * @returns {{ safe: number, cycleEnd: string, cycleStart: string }}
  */
-export function safeNow({ settings, categories, transactions, recurringItems, today, earlierAtPayday = null }) {
+export function safeNow({
+  settings,
+  categories,
+  transactions,
+  recurringItems,
+  today,
+  earlierAtPayday = null,
+  trips = [],
+}) {
   const period = cycleOf(settings, today);
   const change = lastCycleChange({
     settings,
@@ -235,6 +252,7 @@ export function safeNow({ settings, categories, transactions, recurringItems, to
     period: cycleBefore(period, settings),
     transactions,
     atPayday: earlierAtPayday,
+    trips,
   });
   const model = buildCycleModel({
     settings,
@@ -244,6 +262,7 @@ export function safeNow({ settings, categories, transactions, recurringItems, to
     period,
     today,
     lastCycleChange: change,
+    trips,
   });
   return { safe: model.safe, cycleEnd: period.endStr, cycleStart: period.startStr };
 }

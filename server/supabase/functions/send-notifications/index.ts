@@ -26,6 +26,7 @@ import {
   safeNow,
   WEEKLY_HOUR,
   weeklyPush,
+  withTripEntries,
 } from "./logic.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -168,10 +169,22 @@ Deno.serve(async (req) => {
         if (await claim("weekly", local.date)) {
           // A cycle is at most about two months (pay-day changes), so this covers it, the cycle
           // before (whose changes since its payday count here) and last week.
-          const [cats, items, txs, paydays] = await Promise.all([
+          const [cats, items, txs, trips, tripTx, paydays] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
             db.from("transactions").select("*").eq("user_id", s.user_id).gte("date", addDays(local.date, -140)),
+            // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
+            db
+              .from("trips")
+              .select("id, start_date, fund, trip_limit, ended_at")
+              .eq("user_id", s.user_id)
+              .eq("fund", "safe"),
+            db
+              .from("transactions")
+              .select("*")
+              .eq("user_id", s.user_id)
+              .eq("type", "expense")
+              .not("trip_id", "is", null),
             db
               .from("cycle_rollovers")
               .select("cycle_end, entries")
@@ -179,10 +192,13 @@ Deno.serve(async (req) => {
               .order("cycle_end", { ascending: false })
               .limit(2),
           ]);
-          const failedRead = [cats, items, txs, paydays].find((r) => r.error);
+          const failedRead = [cats, items, txs, trips, tripTx, paydays].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           // Entries from before a base switch, in today's base.
-          const entries = inTodaysBase(txs.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
+          const entries = inTodaysBase(withTripEntries(txs.data ?? [], tripTx.data ?? []), s.currency, [
+            ...(cats.data ?? []),
+            ...(items.data ?? []),
+          ]);
           const spent = entries.filter(
             (t) => t.type === "expense" && t.date >= addDays(local.date, -7) && t.date < local.date,
           );
@@ -206,6 +222,7 @@ Deno.serve(async (req) => {
               transactions: entries,
               recurringItems: items.data ?? [],
               today: local.date,
+              trips: trips.data ?? [],
               earlierAtPayday: snapshot
                 ? inTodaysBase(snapshot, s.currency, [...(cats.data ?? []), ...(items.data ?? [])])
                 : null,

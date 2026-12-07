@@ -380,8 +380,12 @@ export default function DashboardClient(props: DashboardClientProps) {
       period: cycleBefore(period, settings),
       transactions: list,
       atPayday: lastPayday,
+      trips,
     });
-  const changeToLast = useMemo(() => changeFor(txs), [settings, categories, recurringItems, period, txs, lastPayday]);
+  const changeToLast = useMemo(
+    () => changeFor(txs),
+    [settings, categories, recurringItems, period, txs, lastPayday, trips],
+  );
   // The same change, entry by entry, for the hero's dialog and the ledger's tags (handoff v5 §3).
   const lastChanges = useMemo(
     () =>
@@ -392,8 +396,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         period: cycleBefore(period, settings),
         transactions: txs,
         atPayday: lastPayday,
+        trips,
       }) as LastCycleChange[],
-    [settings, categories, recurringItems, period, txs, lastPayday],
+    [settings, categories, recurringItems, period, txs, lastPayday, trips],
   );
   const changeTags = useMemo(
     () => new Map(lastChanges.filter((c) => c.what !== "Deleted").map((c) => [c.id, c.what as "Added" | "Edited"])),
@@ -413,8 +418,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         period,
         today,
         lastCycleChange: changeToLast,
+        trips,
       }),
-    [settings, categories, txs, recurringItems, period, today, changeToLast],
+    [settings, categories, txs, recurringItems, period, today, changeToLast, trips],
   );
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
   const due = recurringItems
@@ -819,6 +825,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         today,
         transactions: list,
         lastCycleChange: changeFor(list),
+        trips,
       }).safe;
     },
     saved: async (message, undo) => {

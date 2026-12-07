@@ -15,7 +15,7 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
 
   // Entries only feed the Categories popup ("spent this cycle"); a cycle is at most ~2 months.
   const since = addDaysStr(toLocalDateString(), -70);
-  const [settings, categories, recurring, transactions, cards] = await Promise.all([
+  const [settings, categories, recurring, transactions, cards, trips, tripTx] = await Promise.all([
     supabase.from("user_settings").select(SETTINGS_SELECT).eq("user_id", user.id).maybeSingle(),
     supabase.from("categories").select("*").eq("user_id", user.id).order("name"),
     supabase.from("recurring_items").select("*").eq("user_id", user.id).order("created_at"),
@@ -26,8 +26,20 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
       .gte("date", since)
       .order("date", { ascending: false }),
     supabase.from("credit_cards").select("*").eq("user_id", user.id).order("created_at"),
+    // Safe-to-spend trips and all their expenses, for the trip hold in safe to spend (v7).
+    supabase
+      .from("trips")
+      .select("id, start_date, fund, trip_limit, ended_at")
+      .eq("user_id", user.id)
+      .eq("fund", "safe"),
+    supabase
+      .from("transactions")
+      .select("*, category:categories(name, type)")
+      .eq("user_id", user.id)
+      .eq("type", "expense")
+      .not("trip_id", "is", null),
   ]);
-  const failed = [settings, categories, recurring, transactions, cards].find((r) => r.error);
+  const failed = [settings, categories, recurring, transactions, cards, trips, tripTx].find((r) => r.error);
   if (failed) throw new Error(`Could not load your settings: ${failed.error!.message}`);
   // No plan yet: set one up first. Same rule as the Dashboard (app/dashboard/page.tsx).
   const s = settings.data;
@@ -44,8 +56,12 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
     settings: settings.data,
     categories: categories.data ?? [],
     recurringItems: recurring.data ?? [],
-    transactions: transactions.data ?? [],
+    transactions: [
+      ...(transactions.data ?? []),
+      ...(tripTx.data ?? []).filter((t) => !(transactions.data ?? []).some((x) => x.id === t.id)),
+    ],
     cards: cards.data ?? [],
+    trips: trips.data ?? [],
   };
 }
 
