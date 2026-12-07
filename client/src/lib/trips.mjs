@@ -5,6 +5,8 @@
 
 import { othersOwe } from "./split.mjs";
 import { plan } from "./moneySplit.mjs";
+import { addDaysStr } from "./cycle.mjs";
+import { inr } from "./money.mjs";
 
 /**
  * @typedef {{ id: string, name: string, start_date: string, end_date: string, pre_from: string,
@@ -13,7 +15,8 @@ import { plan } from "./moneySplit.mjs";
  * @typedef {{ id: string, type: string, amount: number, date: string, trip_id?: string | null,
  *   category_id?: string | null, payee?: string | null, shares?: Record<string, number> | null,
  *   goal_cover?: number | null, from_goal?: string | null, from_reserve?: boolean | null,
- *   source?: string | null, created_at?: string }} Entry
+ *   source?: string | null, created_at?: string, paid_by?: string | null, my_share?: number | null,
+ *   repays?: string | null, via?: string | null, payment_method?: string | null }} Entry
  */
 
 /** The split row for you; the others are names. */
@@ -88,6 +91,232 @@ export function owedBy(trip, entries) {
 }
 
 /**
+ * What you owe people who paid for you on the trip (paid_by expenses, your my_share) and what
+ * you've paid them back (settlements, netted ones too). Paid-up people last.
+ * @param {Trip} trip @param {Entry[]} entries
+ * @returns {Array<{ name: string, owe: number, paid: number, left: number, items: number }>}
+ */
+export function iOwe(trip, entries) {
+  /** @type {Map<string, { name: string, owe: number, paid: number, left: number, items: number }>} */
+  const people = new Map();
+  const row = (/** @type {string} */ name) => {
+    if (!people.has(name)) people.set(name, { name, owe: 0, paid: 0, left: 0, items: 0 });
+    return /** @type {{ name: string, owe: number, paid: number, left: number, items: number }} */ (people.get(name));
+  };
+  for (const t of entries) {
+    if (t.trip_id !== trip.id) continue;
+    if (t.type === "expense" && t.paid_by) {
+      const p = row(t.paid_by);
+      p.owe += Number(t.my_share ?? 0);
+      p.items++;
+    } else if (t.type === "settlement" && t.payee) row(t.payee).paid += Number(t.amount);
+  }
+  const list = [...people.values()].map((p) => ({ ...p, left: Math.max(0, p.owe - p.paid) }));
+  return list.sort((a, b) => Number(a.left === 0) - Number(b.left === 0));
+}
+
+/**
+ * Payments spread over expenses. One linked to an expense (repays) lands there first; anything
+ * unlinked, or past that share, fills the person's oldest open shares (trips-data.js alloc).
+ * @param {Entry[]} txs @param {(x: Entry, person: string) => number | null} shareOf
+ * @param {Entry[]} recs payments, payee = whose share they're for
+ * @returns {{ back: Record<string, Record<string, number>>, last: Record<string, Entry> }}
+ *   back[expense id][person]: paid so far; last[`${expense id}|${person}`]: the latest payment on it
+ */
+function alloc(txs, shareOf, recs) {
+  const sorted = [...txs].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  /** @type {Record<string, Record<string, number>>} */
+  const back = Object.fromEntries(sorted.map((x) => [x.id, {}]));
+  /** @type {Record<string, Entry>} */
+  const last = {};
+  const put = (/** @type {Entry} */ x, /** @type {string} */ p, /** @type {number} */ use, /** @type {Entry} */ r) => {
+    back[x.id][p] = (back[x.id][p] ?? 0) + use;
+    last[`${x.id}|${p}`] = r;
+  };
+  /** @type {Array<{ r: Entry, amount: number }>} */
+  const pool = [];
+  for (const r of [...recs].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    const p = /** @type {string} */ (r.payee);
+    const x = r.repays ? sorted.find((y) => y.id === r.repays) : undefined;
+    const sh = x ? shareOf(x, p) : null;
+    if (x && sh != null) {
+      const use = Math.max(0, Math.min(sh - (back[x.id][p] ?? 0), Number(r.amount)));
+      if (use > 0) put(x, p, use, r);
+      if (Number(r.amount) - use > 0) pool.push({ r, amount: Number(r.amount) - use });
+    } else pool.push({ r, amount: Number(r.amount) });
+  }
+  for (const { r, amount } of pool) {
+    const p = /** @type {string} */ (r.payee);
+    let left = amount;
+    for (const x of sorted) {
+      const sh = shareOf(x, p);
+      if (left <= 0 || sh == null) continue;
+      const use = Math.min(sh - (back[x.id][p] ?? 0), left);
+      if (use > 0) {
+        put(x, p, use, r);
+        left -= use;
+      }
+    }
+  }
+  return { back, last };
+}
+
+/** What others paid you back, per expense you paid for them. @param {Trip} trip @param {Entry[]} entries */
+export const backByTx = (trip, entries) =>
+  alloc(
+    entries.filter((x) => x.trip_id === trip.id && x.type === "expense" && x.shares && Object.keys(x.shares).length),
+    (x, p) => (x.shares?.[p] != null ? Number(x.shares[p]) : null),
+    entries.filter((r) => r.trip_id === trip.id && r.type === "repayment" && r.payee),
+  );
+
+/** What you paid back, per expense someone else paid for you. @param {Trip} trip @param {Entry[]} entries */
+export const outByTx = (trip, entries) =>
+  alloc(
+    entries.filter((x) => x.trip_id === trip.id && x.type === "expense" && x.paid_by),
+    (x, p) => (x.paid_by === p ? Number(x.my_share ?? 0) : null),
+    entries.filter((r) => r.trip_id === trip.id && r.type === "settlement" && r.payee),
+  );
+
+/**
+ * Everyone on the trip, both ways: owed/back/left (they owe you), owe/paid/oLeft (you owe them).
+ * The trip's people first, then anyone else in its entries.
+ * @param {Trip} trip @param {Entry[]} entries
+ */
+export function tripPeople(trip, entries) {
+  const ob = new Map(owedBy(trip, entries).map((p) => [p.name, p]));
+  const io = new Map(iOwe(trip, entries).map((p) => [p.name, p]));
+  const names = [...new Set([...(trip.people ?? []), ...ob.keys(), ...io.keys()])];
+  return names.map((name) => {
+    const o = ob.get(name);
+    const w = io.get(name);
+    return {
+      name,
+      owed: o?.owed ?? 0,
+      back: o?.back ?? 0,
+      left: o?.left ?? 0,
+      items: o?.items ?? 0,
+      owe: w?.owe ?? 0,
+      paid: w?.paid ?? 0,
+      oLeft: w?.left ?? 0,
+      oItems: w?.items ?? 0,
+    };
+  });
+}
+
+/**
+ * @typedef {{ type: "repayment" | "settlement", payee: string, amount: number, payment_method: string,
+ *   via?: string, repays?: string }} ReimbRow
+ */
+
+/**
+ * Record reimbursement (Trips.dc.html savePay): the rows to add, or what's wrong.
+ * "in": `person` paid you back. With `auto`, past their own share it covers others who owe you
+ * (via: person). Without it, it's for `person` alone (and `repays`, if given).
+ * "out": you paid `person` back. `offset` first nets what they owe you against it (a settlement
+ * and a repayment, both `offset`, moving nothing). With `auto` and no `repays`, past what you owe
+ * them it covers others you owe (via: person).
+ * Callers add trip_id, date, note.
+ * @param {Trip} trip @param {Entry[]} entries
+ * @param {{ dir: "in" | "out", person: string, amount: number, how: string, auto?: boolean,
+ *   repays?: string | null, offset?: boolean }} f amount: minor units, besides any netting
+ * @returns {{ error: string } | { error?: undefined, rows: ReimbRow[], parts: Array<[string, number]>,
+ *   netted: number, rest: number }}
+ *   parts: who each paid amount covers; rest: still owed between you and `person` that way after this
+ */
+export function reimburse(trip, entries, f) {
+  const ps = tripPeople(trip, entries);
+  const me = ps.find((p) => p.name === f.person);
+  if (!me) return { error: f.dir === "out" ? "Pick who you paid." : "Pick who paid you back." };
+  const a = Math.round(f.amount);
+  const via = (/** @type {string} */ p) => (p !== f.person ? { via: f.person } : {});
+  const link = f.repays ? { repays: f.repays } : {};
+  if (f.dir === "out") {
+    const x = f.repays ? entries.find((t) => t.id === f.repays) : undefined;
+    const base = x
+      ? Math.max(0, Number(x.my_share ?? 0) - (outByTx(trip, entries).back[x.id]?.[f.person] ?? 0))
+      : me.oLeft;
+    const off = f.offset ? Math.min(me.left, base) : 0;
+    if (a + off <= 0) return { error: `Enter an amount above ${inr(0)}.` };
+    /** @type {ReimbRow[]} */
+    const net = off
+      ? [
+          { type: "settlement", payee: f.person, amount: off, payment_method: "offset", ...link },
+          { type: "repayment", payee: f.person, amount: off, payment_method: "offset" },
+        ]
+      : [];
+    if (f.auto && !x) {
+      // Them first, then everyone else you still owe.
+      const order = [me, ...ps.filter((p) => p.name !== f.person && p.oLeft > 0)];
+      const cap = (/** @type {typeof me} */ p) => Math.max(0, p.oLeft - (p === me ? off : 0));
+      const all = order.reduce((s, p) => s + cap(p), 0);
+      if (a > all) return { error: `That’s ${inr(a - all)} more than you owe everyone together (${inr(all)}).` };
+      /** @type {Array<[string, number]>} */
+      const parts = [];
+      let rem = a;
+      for (const p of order) {
+        const v = Math.min(cap(p), rem);
+        if (v > 0) parts.push([p.name, v]);
+        rem -= v;
+      }
+      const own = parts.find((q) => q[0] === f.person)?.[1] ?? 0;
+      return {
+        rows: [
+          ...net,
+          ...parts.map(
+            ([p, v]) =>
+              /** @type {ReimbRow} */ ({ type: "settlement", payee: p, amount: v, payment_method: f.how, ...via(p) }),
+          ),
+        ],
+        parts,
+        netted: off,
+        rest: me.oLeft - off - own,
+      };
+    }
+    if (a + off > me.oLeft)
+      return {
+        error: `You only owe ${f.person} ${inr(me.oLeft)}${off ? `, and ${inr(off)} of it is already netted out.` : "."}`,
+      };
+    /** @type {ReimbRow[]} */
+    const paid = a ? [{ type: "settlement", payee: f.person, amount: a, payment_method: f.how, ...link }] : [];
+    return { rows: [...net, ...paid], parts: a ? [[f.person, a]] : [], netted: off, rest: me.oLeft - a - off };
+  }
+  if (!(a > 0)) return { error: `Enter an amount above ${inr(0)}.` };
+  /** @type {Array<[string, number]>} */
+  const parts = [];
+  if (f.auto) {
+    const order = [me, ...ps.filter((p) => p.name !== f.person)].filter((p) => p.left > 0);
+    const all = order.reduce((s, p) => s + p.left, 0);
+    if (a > all) return { error: `That’s ${inr(a - all)} more than everyone owes you together (${inr(all)}).` };
+    let rem = a;
+    for (const p of order) {
+      const v = Math.min(p.left, rem);
+      if (v > 0) parts.push([p.name, v]);
+      rem -= v;
+    }
+  } else {
+    if (a > me.left) return { error: `${f.person} only owes ${inr(me.left)}.` };
+    parts.push([f.person, a]);
+  }
+  const single = parts.length === 1 && parts[0][0] === f.person;
+  return {
+    rows: parts.map(
+      ([p, v]) =>
+        /** @type {ReimbRow} */ ({
+          type: "repayment",
+          payee: p,
+          amount: v,
+          payment_method: f.how,
+          ...(single ? link : {}),
+          ...via(p),
+        }),
+    ),
+    parts,
+    netted: 0,
+    rest: me.left - (parts.find((q) => q[0] === f.person)?.[1] ?? 0),
+  };
+}
+
+/**
  * The trip's figures (§7 hero, cards, End trip).
  * @param {Trip} trip
  * @param {Entry[]} entries every entry (the trip's are picked out)
@@ -100,9 +329,11 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
   const tx = own.filter((t) => t.type === "expense");
   const pre = tx.filter((t) => t.date < trip.start_date).reduce((s, t) => s + mine(t), 0);
   const during = tx.reduce((s, t) => s + mine(t), 0) - pre;
-  const paid = tx.reduce((s, t) => s + Number(t.amount), 0);
+  // Someone else paid those: you paid nothing yet, you owe your share (iOwe).
+  const paid = tx.reduce((s, t) => s + (t.paid_by ? 0 : Number(t.amount)), 0);
   const spent = pre + during;
   const people = owedBy(trip, entries);
+  const owing = iOwe(trip, entries);
   const drawn = tx.reduce((s, t) => s + (t.from_goal ? Number(t.goal_cover ?? 0) : 0), 0);
   const movedOn = own.reduce(
     (s, t) => s + (t.type === "money_move" && t.source === "trip_leftover" ? Number(t.amount) : 0),
@@ -128,11 +359,15 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
     spent,
     paid,
     /** Paid for others. */
-    forOthers: paid - spent,
+    forOthers: tx.reduce((s, t) => s + (t.paid_by ? 0 : othersOwe(t)), 0),
     people,
     owedTotal: people.reduce((s, p) => s + p.owed, 0),
     backTotal: people.reduce((s, p) => s + p.back, 0),
     outstanding: people.reduce((s, p) => s + p.left, 0),
+    /** People who paid for you: what you owe them and have paid back. */
+    owing,
+    oweTotal: owing.reduce((s, p) => s + p.owe, 0),
+    oweLeft: owing.reduce((s, p) => s + p.left, 0),
     drawn,
     budget,
     left: Math.max(0, budget - spent),
@@ -206,80 +441,121 @@ export function perDay(trip, tx, today) {
 }
 
 /**
- * Budget burn: your share spent so far, day by day. Day 0 is the bookings made before the trip; each
- * trip day adds its spend. Days not reached yet carry on at the trip's average a day (projected).
- * `pace` spreads what the bookings left of the budget evenly over the trip days.
- * @param {ReturnType<typeof summarize>} sm @param {string} today
- * @returns {{ budget: number, points: Array<{ date: string | null, day: number, spent: number, pace: number,
- *   when: "past" | "today" | "future" }> }}
+ * One trip's analysis (handoff v7 tripStats; decision E), from summarize. `daily`: your share spent
+ * on each trip day (bookings excluded), null for days not reached yet; per day = trip-day spend ÷
+ * days so far. `running`: the running total by date from the first booking (or the booking start)
+ * to the trip's last day, up to today; `projected` carries an active trip on at its pace a day.
+ * @param {Trip} trip @param {Entry[]} entries @param {{ today: string, goalHeld?: number | null }} opts
  */
-export function burn(sm, today) {
-  const room = Math.max(0, sm.budget - sm.pre);
-  const pace = (/** @type {number} */ d) => Math.round(sm.pre + (room * d) / sm.len);
-  let run = sm.pre;
-  const points = perDay(sm.trip, sm.tx, today).map((d) => {
-    run += d.when === "future" ? sm.perDay : d.amount;
-    return { date: d.date, day: d.day, spent: Math.round(run), pace: pace(d.day), when: d.when };
+export function tripStats(trip, entries, opts) {
+  const { today } = opts;
+  const sm = summarize(trip, entries, opts);
+  const status = statusOf(trip, today);
+  /** @type {Map<string, number>} */
+  const byDate = new Map();
+  for (const t of sm.tx) byDate.set(t.date, (byDate.get(t.date) ?? 0) + mine(t));
+  const daily = Array.from({ length: sm.len }, (_, i) => {
+    const date = addDaysStr(trip.start_date, i);
+    return { date, amount: date > today ? null : (byDate.get(date) ?? 0) };
   });
-  /** @type {"past" | "today" | "future"} */
-  const before = today >= sm.trip.start_date ? "past" : "today";
-  return { budget: sm.budget, points: [{ date: null, day: 0, spent: sm.pre, pace: sm.pre, when: before }, ...points] };
+  const dayN = daily.filter((d) => d.amount !== null).length;
+  const perDay = dayN ? sm.during / dayN : 0;
+  const biggest = daily.reduce(
+    (m, d) => (d.amount !== null && d.amount > (m?.amount ?? 0) ? { date: d.date, amount: d.amount } : m),
+    /** @type {{ date: string, amount: number } | null} */ (null),
+  );
+  const from = [trip.pre_from || trip.start_date, trip.start_date, ...byDate.keys()].sort()[0];
+  const n = daysBetween(from, trip.end_date) + 1;
+  const reached = Math.min(n, daysBetween(from, today) + 1);
+  let total = 0;
+  const running = Array.from({ length: Math.max(0, reached) }, (_, i) => {
+    const date = addDaysStr(from, i);
+    total += byDate.get(date) ?? 0;
+    return { date, total };
+  });
+  const projected = status === "active" && perDay > 0 && reached < n ? total + perDay * (n - reached) : 0;
+  return {
+    ...sm,
+    status,
+    byCat: byCategory(sm.tx),
+    daily,
+    dayN,
+    perDay,
+    biggest,
+    /** Share of the trip's cost booked before it started, %. */
+    bookedPct: Math.round((sm.pre / Math.max(1, sm.spent)) * 100),
+    /** Nights, for "stay ₹X a night". */
+    nights: Math.max(1, sm.len - 1),
+    running: { from, startIndex: daysBetween(from, trip.start_date), days: n, points: running, projected },
+  };
 }
 
 /**
- * All trips compared (Trips page "All trips"): every trip that has started, oldest first, with its
- * cost, cost a day and budget result; totals; and the category mix across them. Cost a day is the
- * trip's whole cost (bookings too) over its days, or over the days so far while it runs.
+ * "Against your other trips": this trip's per day against the average a day on every other trip
+ * that has started (their trip-day spend over their days so far). Null until both have days.
+ * @param {ReturnType<typeof tripStats>} st @param {Array<ReturnType<typeof tripStats>>} all every trip's stats
+ * @returns {{ pct: number, avg: number } | null} pct: above (+) or below (−) the others' average
+ */
+export function vsOthers(st, all) {
+  const others = all.filter((x) => x.trip.id !== st.trip.id && x.dayN > 0);
+  const days = others.reduce((s, x) => s + x.dayN, 0);
+  const avg = days ? others.reduce((s, x) => s + x.during, 0) / days : 0;
+  return st.dayN && avg ? { pct: Math.round((st.perDay / avg - 1) * 100), avg } : null;
+}
+
+/**
+ * All trips (handoff v7 "All trips"; decision E): every trip's stats, newest first, planned trips'
+ * bookings included. Average trip over finished ones (past, or past their end); per day away over
+ * every trip day so far; within budget over finished trips that had one; categories across trips;
+ * trip money by month, from the first month with any to this month (24 at most).
  * @param {Trip[]} trips @param {Entry[]} entries @param {string} today
  * @param {(trip: Trip) => number} [held] what a goal trip's goal holds now (goalHeld), for open goal trips
  */
-export function allTrips(trips, entries, today, held = () => 0) {
-  const rows = trips
-    .filter((t) => t.start_date <= today)
-    .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))
-    .map((t) => {
-      const sm = summarize(t, entries, { today, goalHeld: held(t) });
-      const days = t.ended_at || sm.done ? sm.len : Math.max(1, sm.dayN);
-      return {
-        trip: t,
-        spent: sm.spent,
-        pre: sm.pre,
-        during: sm.during,
-        budget: sm.budget,
-        /** Budget minus spent: below 0 is over. */
-        diff: sm.budget - sm.spent,
-        days,
-        perDay: Math.round(sm.spent / days),
-        cats: byCategory(sm.tx),
-      };
-    });
-  const spent = rows.reduce((s, r) => s + r.spent, 0);
-  const days = rows.reduce((s, r) => s + r.days, 0);
-  /** @type {Map<string | null, Record<string, number>>} */
-  const mix = new Map();
-  for (const r of rows)
-    for (const c of r.cats) mix.set(c.category_id, { ...mix.get(c.category_id), [r.trip.id]: c.amount });
-  const categories = [...mix.entries()]
-    .map(([category_id, byTrip]) => {
-      const total = Object.values(byTrip).reduce((a, b) => a + b, 0);
-      return { category_id, total, pct: spent ? Math.round((total / spent) * 100) : 0, byTrip };
-    })
-    .sort((a, b) => b.total - a.total);
-  const priciest = rows.reduce(
-    (m, r) => (!m || r.spent > m.spent ? r : m),
-    /** @type {(typeof rows)[number] | null} */ (null),
-  );
+export function allTripsStats(trips, entries, today, held = () => 0) {
+  const all = [...trips]
+    .sort((a, b) => (a.start_date < b.start_date ? 1 : -1))
+    .map((t) => tripStats(t, entries, { today, goalHeld: held(t) }));
+  const taken = all.filter((x) => x.dayN > 0);
+  const done = all.filter((x) => x.status === "past" || x.status === "finished");
+  const judged = done.filter((x) => x.budget > 0);
+  const total = all.reduce((s, x) => s + x.spent, 0);
+  const days = taken.reduce((s, x) => s + x.dayN, 0);
+  /** @type {Map<string | null, number>} */
+  const cats = new Map();
+  /** @type {Map<string, { total: number, byTrip: Record<string, number> }>} */
+  const mon = new Map();
+  for (const x of all) {
+    for (const c of x.byCat) cats.set(c.category_id, (cats.get(c.category_id) ?? 0) + c.amount);
+    for (const t of x.tx) {
+      const m = mon.get(t.date.slice(0, 7)) ?? { total: 0, byTrip: {} };
+      m.total += mine(t);
+      m.byTrip[x.trip.id] = (m.byTrip[x.trip.id] ?? 0) + mine(t);
+      mon.set(t.date.slice(0, 7), m);
+    }
+  }
+  const keys = [...mon.keys(), today.slice(0, 7)].sort();
+  /** @type {Array<{ month: string, total: number, byTrip: Record<string, number> }>} */
+  const months = [];
+  for (let k = keys[0]; k <= keys[keys.length - 1] && months.length < 24;) {
+    months.push({ month: k, ...(mon.get(k) ?? { total: 0, byTrip: {} }) });
+    const [y, m] = k.split("-").map(Number);
+    k = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  }
   return {
-    rows,
-    categories,
-    totals: {
-      count: rows.length,
-      spent,
-      days,
-      avgPerTrip: rows.length ? Math.round(spent / rows.length) : 0,
-      avgPerDay: days ? Math.round(spent / days) : 0,
-      priciest: priciest?.trip.id ?? null,
-    },
+    trips: all,
+    total,
+    days,
+    avgDay: days ? taken.reduce((s, x) => s + x.during, 0) / days : 0,
+    finished: done.length,
+    avgTrip: done.length ? done.reduce((s, x) => s + x.spent, 0) / done.length : 0,
+    bookedPct: Math.round((all.reduce((s, x) => s + x.pre, 0) / Math.max(1, total)) * 100),
+    judged: judged.length,
+    within: judged.filter((x) => x.spent <= x.budget).length,
+    categories: [...cats.entries()]
+      .map(([category_id, amount]) => ({ category_id, amount, pct: Math.round((amount / Math.max(1, total)) * 100) }))
+      .filter((c) => c.amount > 0)
+      .sort((a, b) => b.amount - a.amount),
+    months,
   };
 }
 

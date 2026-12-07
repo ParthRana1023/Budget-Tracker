@@ -1,18 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  allTrips,
-  burn,
+  allTripsStats,
+  backByTx,
   byCategory,
   bookable,
   goalHeld,
+  iOwe,
   openTrips,
+  outByTx,
   overlapOf,
   owedBy,
   peopleShares,
   perDay,
+  reimburse,
   statusOf,
   summarize,
+  tripPeople,
+  tripStats,
+  vsOthers,
 } from "./trips.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
 import { savingsPool } from "./savings.mjs";
@@ -250,28 +256,28 @@ test("savingsPool: a trip leftover back to savings raises it; goal → goal and 
   assert.equal(after.free - before.free, 100000, "only the ₹1,000 sent to savings is free again");
 });
 
-test("burn: bookings first, each day adds its spend, days ahead carry on at the average", () => {
-  const s = summarize(goa, entries, { today, goalHeld: 36000 * R });
-  const b = burn(s, today);
-  assert.equal(b.budget, 36000 * R);
+// v7 (decision E): the handoff's analysis numbers.
+test("tripStats: trip days only in per day, running total from the booking start, booked-before share", () => {
+  const st = tripStats(goa, entries, { today, goalHeld: 36000 * R });
   assert.deepEqual(
-    b.points.map((p) => [p.day, p.spent, p.when]),
-    [
-      [0, 1460000, "past"],
-      [1, 1782000, "past"],
-      [2, 1970400, "past"],
-      [3, 2300400, "past"],
-      [4, 2491400, "today"],
-      [5, 2749250, "future"],
-      [6, 3007100, "future"],
-    ],
+    st.daily.map((d) => (d.amount === null ? null : d.amount / R)),
+    [3220, 1884, 3300, 1910, null, null],
   );
-  assert.equal(b.points.at(-1).spent, Math.round(s.projected));
-  assert.equal(b.points[0].pace, s.pre);
-  assert.equal(b.points.at(-1).pace, s.budget, "even pace ends on the budget");
+  assert.equal(st.dayN, 4);
+  assert.equal(st.perDay, (10314 * R) / 4);
+  assert.deepEqual(st.biggest, { date: "2026-11-15", amount: 3300 * R });
+  assert.equal(st.bookedPct, 59, "₹14,600 of ₹24,914");
+  assert.equal(st.nights, 5);
+  assert.equal(st.running.from, "2026-10-14");
+  assert.equal(st.running.startIndex, 30);
+  assert.equal(st.running.days, 36);
+  assert.equal(st.running.points.length, 34, "up to today");
+  assert.equal(st.running.points.at(-1).total, st.spent);
+  assert.equal(st.running.projected, st.spent + st.perDay * 2);
+  assert.equal(st.byCat[0].category_id, "travel");
 });
 
-test("allTrips: started trips oldest first, cost a day, totals and the category mix", () => {
+test("allTripsStats and vsOthers: finished trips average, days away, within budget, months", () => {
   const sept = {
     id: "tr2",
     name: "Pune",
@@ -286,30 +292,138 @@ test("allTrips: started trips oldest first, cost a day, totals and the category 
   const all = [
     ...entries,
     { id: "p1", type: "expense", trip_id: "tr2", date: "2026-09-05", category_id: "dining", amount: 1000 * R },
-    { id: "p2", type: "expense", trip_id: "tr2", date: "2026-09-05", category_id: "travel", amount: 3000 * R },
+    { id: "p2", type: "expense", trip_id: "tr2", date: "2026-09-06", category_id: "travel", amount: 3000 * R },
+    { id: "l1", type: "expense", trip_id: "tr3", date: "2026-11-10", category_id: "stay", amount: 2000 * R },
   ];
-  const a = allTrips([goa, later, sept], all, today, (t) => (t.id === "tr1" ? 36000 * R : 0));
+  const a = allTripsStats([goa, later, sept], all, today, (t) => (t.id === "tr1" ? 36000 * R : 0));
   assert.deepEqual(
-    a.rows.map((r) => [r.trip.id, r.spent / R, r.days, r.perDay, r.diff / R]),
-    [
-      ["tr2", 4000, 2, 2000 * R, 1000],
-      ["tr1", 24914, 4, 622850, 36000 - 24914],
-    ],
-    "a planned trip isn't compared; Goa runs 4 days so far",
+    a.trips.map((x) => x.trip.id),
+    ["tr3", "tr1", "tr2"],
   );
-  assert.deepEqual(a.totals, {
-    count: 2,
-    spent: 28914 * R,
-    days: 6,
-    avgPerTrip: 14457 * R,
-    avgPerDay: 481900,
-    priciest: "tr1",
-  });
-  assert.equal(a.categories[0].category_id, "travel");
-  assert.deepEqual(a.categories[0].byTrip, { tr1: 13980 * R, tr2: 3000 * R });
+  assert.equal(a.total, (24914 + 4000 + 2000) * R, "planned trips' bookings count");
+  assert.equal(a.days, 6);
+  assert.equal(a.avgDay, ((10314 + 4000) * R) / 6);
+  assert.equal(a.finished, 1);
+  assert.equal(a.avgTrip, 4000 * R);
+  assert.deepEqual([a.within, a.judged], [1, 1]);
+  assert.equal(a.bookedPct, Math.round((16600 / 30914) * 100));
   assert.equal(
-    a.categories.reduce((t, c) => t + c.total, 0),
-    a.totals.spent,
+    a.categories.reduce((s, c) => s + c.amount, 0),
+    a.total,
+  );
+  assert.deepEqual(
+    a.months.map((m) => [m.month, m.total / R]),
+    [
+      ["2026-09", 4000],
+      ["2026-10", 11400],
+      ["2026-11", 13514 + 2000],
+      ["2026-12", 0],
+    ].filter(([k]) => k <= "2026-11"),
+    "first month to this month",
+  );
+  assert.deepEqual(a.months[2].byTrip, { tr3: 2000 * R, tr1: 13514 * R });
+  const goaSt = a.trips[1];
+  const vs = vsOthers(goaSt, a.trips);
+  assert.equal(vs.avg, 2000 * R, "Pune: ₹4,000 over 2 days");
+  assert.equal(vs.pct, Math.round((goaSt.perDay / (2000 * R) - 1) * 100));
+  assert.equal(vsOthers(a.trips[0], a.trips), null, "a planned trip has no days yet");
+});
+
+// v7: someone else paid, and reimbursements both ways (Trips.dc.html savePay).
+const owedGoa = [
+  ...entries,
+  { ...x("x12", "2026-11-15", "dining", 3600), paid_by: "Meera", my_share: 1200 * R },
+  { ...x("x13", "2026-11-16", "activities", 4000), paid_by: "Rohan", my_share: 2000 * R },
+];
+
+test("someone else paid: your share counts, you paid none of it, and you owe it", () => {
+  const s = summarize(goa, owedGoa, { today, goalHeld: 36000 * R });
+  assert.equal(s.spent, (24914 + 3200) * R);
+  assert.equal(s.paid, 33380 * R, "unchanged: Meera and Rohan paid those");
+  assert.equal(s.forOthers, 8466 * R);
+  assert.equal(s.oweTotal, 3200 * R);
+  assert.equal(s.oweLeft, 3200 * R);
+  assert.deepEqual(
+    iOwe(goa, owedGoa).map((p) => [p.name, p.owe / R, p.items]),
+    [
+      ["Meera", 1200, 1],
+      ["Rohan", 2000, 1],
+    ],
+  );
+});
+
+test("backByTx / outByTx: a linked payment lands on its expense, the rest fills the oldest shares", () => {
+  const more = [
+    ...owedGoa,
+    { id: "r2", type: "repayment", trip_id: "tr1", payee: "Meera", amount: 1000 * R, date: "2026-11-15", repays: "x5" },
+    {
+      id: "s1",
+      type: "settlement",
+      trip_id: "tr1",
+      payee: "Rohan",
+      amount: 500 * R,
+      date: "2026-11-16",
+      repays: "x13",
+    },
+  ];
+  const back = backByTx(goa, more);
+  assert.equal(back.back.b2.Rohan, 3200 * R, "Rohan's unlinked ₹3,200 fills his oldest share");
+  assert.equal(back.back.x5.Meera, 600 * R, "Meera's ₹1,000 settles the dinner…");
+  assert.equal(back.back.b2.Meera, 400 * R, "…and the other ₹400 goes on her oldest share");
+  assert.equal(back.last["x5|Meera"].id, "r2");
+  assert.equal(outByTx(goa, more).back.x13.Rohan, 500 * R);
+});
+
+test("reimburse in: one person, or past their share onto others who owe you (via them)", () => {
+  const people = Object.fromEntries(tripPeople(goa, owedGoa).map((p) => [p.name, p]));
+  assert.equal(people.Meera.left, 4533 * R);
+  assert.equal(people.Rohan.left, 733 * R);
+  assert.equal(people.Meera.oLeft, 1200 * R);
+  const one = reimburse(goa, owedGoa, { dir: "in", person: "Meera", amount: 5000 * R, how: "upi" });
+  assert.match(one.error ?? "", /Meera only owes/);
+  const auto = reimburse(goa, owedGoa, { dir: "in", person: "Meera", amount: 5000 * R, how: "upi", auto: true });
+  assert.deepEqual(auto.parts, [
+    ["Meera", 4533 * R],
+    ["Rohan", 467 * R],
+  ]);
+  assert.deepEqual(auto.rows[1], {
+    type: "repayment",
+    payee: "Rohan",
+    amount: 467 * R,
+    payment_method: "upi",
+    via: "Meera",
+  });
+  assert.equal(auto.rest, 0);
+  const tooMuch = reimburse(goa, owedGoa, { dir: "in", person: "Meera", amount: 6000 * R, how: "upi", auto: true });
+  assert.match(tooMuch.error ?? "", /more than everyone owes you together/);
+  const linked = reimburse(goa, owedGoa, { dir: "in", person: "Meera", amount: 600 * R, how: "cash", repays: "x5" });
+  assert.equal(linked.rows[0].repays, "x5");
+});
+
+test("reimburse out: netting first, then money; auto spreads past them onto others you owe", () => {
+  const net = reimburse(goa, owedGoa, { dir: "out", person: "Meera", amount: 0, how: "upi", offset: true });
+  assert.deepEqual(net.rows, [
+    { type: "settlement", payee: "Meera", amount: 1200 * R, payment_method: "offset" },
+    { type: "repayment", payee: "Meera", amount: 1200 * R, payment_method: "offset" },
+  ]);
+  assert.equal(net.rest, 0);
+  const after = [...owedGoa, ...net.rows.map((r, i) => ({ ...r, id: `n${i}`, trip_id: "tr1", date: today }))];
+  const meera = tripPeople(goa, after).find((p) => p.name === "Meera");
+  assert.deepEqual([meera.left, meera.oLeft], [3333 * R, 0], "she owes ₹1,200 less, you owe her nothing");
+  assert.equal(bankSign(after.at(-1)), 0, "netting moves no money");
+  const auto = reimburse(goa, owedGoa, { dir: "out", person: "Rohan", amount: 3000 * R, how: "upi", auto: true });
+  assert.deepEqual(auto.parts, [
+    ["Rohan", 2000 * R],
+    ["Meera", 1000 * R],
+  ]);
+  assert.equal(auto.rows[1].via, "Rohan");
+  const over = reimburse(goa, owedGoa, { dir: "out", person: "Rohan", amount: 4000 * R, how: "upi", auto: true });
+  assert.match(over.error ?? "", /more than you owe everyone together/);
+  const plain = reimburse(goa, owedGoa, { dir: "out", person: "Rohan", amount: 2500 * R, how: "upi" });
+  assert.match(plain.error ?? "", /You only owe Rohan/);
+  assert.match(
+    reimburse(goa, owedGoa, { dir: "out", person: "Nobody", amount: 1, how: "upi" }).error ?? "",
+    /Pick who/,
   );
 });
 
