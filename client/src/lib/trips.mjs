@@ -129,8 +129,10 @@ export function iOwe(trip, entries) {
  * unlinked, or past that share, fills the person's oldest open shares (trips-data.js alloc).
  * @param {Entry[]} txs @param {(x: Entry, person: string) => number | null} shareOf
  * @param {Entry[]} recs payments, payee = whose share they're for
- * @returns {{ back: Record<string, Record<string, number>>, last: Record<string, Entry> }}
- *   back[expense id][person]: paid so far; last[`${expense id}|${person}`]: the latest payment on it
+ * @returns {{ back: Record<string, Record<string, number>>, last: Record<string, Entry>,
+ *   uses: Record<string, Record<string, number>> }}
+ *   back[expense id][person]: paid so far; last[`${expense id}|${person}`]: the latest payment on it;
+ *   uses[payment id][expense id]: how much of that payment went to that expense
  */
 function alloc(txs, shareOf, recs) {
   const sorted = [...txs].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -138,8 +140,11 @@ function alloc(txs, shareOf, recs) {
   const back = Object.fromEntries(sorted.map((x) => [x.id, {}]));
   /** @type {Record<string, Entry>} */
   const last = {};
+  /** @type {Record<string, Record<string, number>>} */
+  const uses = {};
   const put = (/** @type {Entry} */ x, /** @type {string} */ p, /** @type {number} */ use, /** @type {Entry} */ r) => {
     back[x.id][p] = (back[x.id][p] ?? 0) + use;
+    (uses[r.id] ??= {})[x.id] = (uses[r.id]?.[x.id] ?? 0) + use;
     // The latest payment by date, then by when it was saved (not the order it was spread in).
     const k = `${x.id}|${p}`,
       was = last[k];
@@ -170,7 +175,7 @@ function alloc(txs, shareOf, recs) {
       }
     }
   }
-  return { back, last };
+  return { back, last, uses };
 }
 
 /** What others paid you back, per expense you paid for them. @param {Trip} trip @param {Entry[]} entries */
@@ -188,6 +193,62 @@ export const outByTx = (trip, entries) =>
     (x, p) => (x.paid_by === p ? Number(x.my_share ?? 0) : null),
     entries.filter((r) => on(r, trip) && r.type === "settlement" && r.payee),
   );
+
+/**
+ * What deleting the expenses `ids` takes with it, as if they had never been logged: a payment that
+ * only went to them goes too; one that also went to other expenses (or wasn't fully placed) keeps
+ * the rest. A netted payment's other half (same person, day and amount, offset) changes with it.
+ * @param {string[]} ids @param {Entry[]} entries
+ * @returns {{ drop: string[], shrink: Array<{ id: string, amount: number }> }}
+ */
+export function paymentsFor(ids, entries) {
+  const gone = new Set(ids);
+  /** @type {Map<string, number>} */
+  const cut = new Map();
+  const trips = new Set(entries.filter((t) => gone.has(t.id)).map((t) => t.trip_id ?? null));
+  for (const id of trips) {
+    const trip = /** @type {Trip} */ (/** @type {unknown} */ ({ id, people: [] }));
+    for (const { uses } of [backByTx(trip, entries), outByTx(trip, entries)])
+      for (const [pid, by] of Object.entries(uses)) {
+        const n = Object.entries(by).reduce((s, [x, v]) => s + (gone.has(x) ? v : 0), 0);
+        if (n > 0) cut.set(pid, (cut.get(pid) ?? 0) + n);
+      }
+  }
+  for (const [pid, n] of [...cut]) {
+    const r = entries.find((t) => t.id === pid);
+    if (r?.payment_method !== "offset") continue;
+    const twin = entries.find(
+      (t) =>
+        t.id !== pid &&
+        !cut.has(t.id) &&
+        t.payment_method === "offset" &&
+        t.type === (r.type === "repayment" ? "settlement" : "repayment") &&
+        t.payee === r.payee &&
+        t.date === r.date &&
+        Number(t.amount) === Number(r.amount),
+    );
+    if (twin) cut.set(twin.id, n);
+  }
+  /** @type {string[]} */
+  const drop = [];
+  /** @type {Array<{ id: string, amount: number }>} */
+  const shrink = [];
+  for (const [pid, n] of cut) {
+    const left = Number(entries.find((t) => t.id === pid)?.amount ?? 0) - n;
+    if (left > 0) shrink.push({ id: pid, amount: left });
+    else drop.push(pid);
+  }
+  return { drop, shrink };
+}
+
+/**
+ * bulk_delete's arguments for deleting `ids` with the payments that go with them (paymentsFor).
+ * @param {string[]} ids @param {Entry[]} entries
+ */
+export function deleteArgs(ids, entries) {
+  const { drop, shrink } = paymentsFor(ids, entries);
+  return { p_ids: [...new Set([...ids, ...drop])], p_shrink: shrink.filter((x) => !ids.includes(x.id)) };
+}
 
 /**
  * Everyone on the trip, both ways: owed/back/left (they owe you), owe/paid/oLeft (you owe them).

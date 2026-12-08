@@ -8,7 +8,7 @@ import { ChevronRight, Trash2, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
-import { backByTx, goalHeld, overlapOf, YOU } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, goalHeld, overlapOf, YOU } from "@/lib/trips.mjs";
 import { tripCharge } from "@/lib/cycleModel.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
@@ -701,7 +701,7 @@ export function TripExpenseDialog({
     if (!tx) return;
     const db = createClient();
     save(
-      () => db.rpc("bulk_delete", { p_ids: [tx.id] }),
+      () => db.rpc("bulk_delete", deleteArgs([tx.id], ctx.transactions)),
       async (snapshot) => {
         onClose();
         await ctx.saved(`${tx.note || "Expense"} deleted`, () => db.rpc("restore_rows", { p_rows: snapshot }));

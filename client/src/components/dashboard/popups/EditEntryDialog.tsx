@@ -12,7 +12,7 @@ import { convert } from "@/lib/fx.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Trip, Tx } from "../types";
-import { backByTx, EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, EVERYDAY, owedBy } from "@/lib/trips.mjs";
 import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
@@ -207,7 +207,7 @@ export default function EditEntryDialog({
   const remove = () => {
     const db = createClient();
     save(
-      () => db.rpc("bulk_delete", { p_ids: [entry.id] }),
+      () => db.rpc("bulk_delete", deleteArgs([entry.id], ctx.transactions)),
       async (snapshot) => {
         onClose();
         await ctx.saved(`Deleted ${entry.note || label}`, () => db.rpc("restore_rows", { p_rows: snapshot }));

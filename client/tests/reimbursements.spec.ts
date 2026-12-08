@@ -1,12 +1,15 @@
 import { test, expect } from "@playwright/test";
-import { openLogExpense, setUpAccount, show } from "./helpers";
+import { asAdmin, openLogExpense, setUpAccount, show } from "./helpers";
 
 // v7 handoff update (Dashboard: money others owe you): an everyday expense split with people, its
 // repayments under it in the Ledger (not rows of their own), Record reimbursement spilling past one
 // person's share, Undo, and Edit keeping a share at least what was paid back.
 
 test("everyday expense others owe part of: record, spill over, undo, edit", async ({ page }) => {
-  await setUpAccount(page);
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const repayments = async () =>
+    (await admin.from("transactions").select("id").eq("user_id", userId).eq("type", "repayment")).data?.length;
   await openLogExpense(page);
   const ex = page.getByRole("dialog", { name: "Log expense" });
   await ex.getByLabel("Amount").fill("2400");
@@ -65,7 +68,21 @@ test("everyday expense others owe part of: record, spill over, undo, edit", asyn
   await ed.getByRole("textbox", { name: "Riya", exact: true }).fill("500");
   await expect(ed).toContainText("Riya already paid back ₹800, so their share can’t be less.");
   await ed.getByRole("textbox", { name: "Riya", exact: true }).fill("1000");
+  // Arjun's share adjusts automatically to what's left.
   await ed.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Entry updated" })).toBeVisible();
   await expect(sub.filter({ hasText: "Riya" })).toContainText("₹800 of ₹1,000 back");
+
+  // Deleting the expense takes its repayments with it; Undo brings both back.
+  await page.getByRole("button", { name: /^Edit Dinner, − ₹2,400/ }).click();
+  await page.getByRole("dialog", { name: "Edit entry" }).getByRole("button", { name: "Delete this entry" }).click();
+  const toast = page.getByRole("status").filter({ hasText: "Deleted Dinner" });
+  await expect(toast).toBeVisible();
+  await expect(sub).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Record reimbursement/ })).toHaveCount(0);
+  await expect.poll(repayments).toBe(0);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(sub.filter({ hasText: "Riya" })).toContainText("₹800 of ₹1,000 back");
+  await expect(sub.filter({ hasText: "Arjun" })).toContainText("₹200 of ₹700 back");
+  await expect.poll(repayments).toBe(2);
 });

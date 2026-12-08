@@ -12,6 +12,7 @@ import {
   outByTx,
   overlapOf,
   owedBy,
+  paymentsFor,
   peopleShares,
   perDay,
   reimburse,
@@ -485,4 +486,46 @@ test("EVERYDAY: money others owe you on expenses outside trips, trip entries lef
     ["Arjun", 60000],
   ]);
   assert.equal(r.rows[1].via, "Riya");
+});
+
+test("paymentsFor: deleting an expense takes the payments only for it and the part of others for it", () => {
+  const entries = [
+    { id: "e1", type: "expense", amount: 300000, date: "2026-12-01", shares: { Riya: 100000, Arjun: 100000 } },
+    { id: "e2", type: "expense", amount: 90000, date: "2026-12-03", shares: { Riya: 30000 } },
+    // Linked to e1 and all of it there; unlinked, ₹1,000 on e1 and ₹300 on e2; via Riya for Arjun.
+    { id: "r1", type: "repayment", amount: 50000, date: "2026-12-04", payee: "Riya", repays: "e1" },
+    { id: "r2", type: "repayment", amount: 80000, date: "2026-12-05", payee: "Riya" },
+    { id: "r3", type: "repayment", amount: 20000, date: "2026-12-05", payee: "Arjun", via: "Riya" },
+    {
+      id: "t1",
+      type: "expense",
+      amount: 40000,
+      date: "2026-12-02",
+      trip_id: "trip",
+      paid_by: "Kabir",
+      my_share: 20000,
+    },
+    {
+      id: "s1",
+      type: "settlement",
+      amount: 20000,
+      date: "2026-12-06",
+      trip_id: "trip",
+      payee: "Kabir",
+      payment_method: "offset",
+    },
+    {
+      id: "s2",
+      type: "repayment",
+      amount: 20000,
+      date: "2026-12-06",
+      trip_id: "trip",
+      payee: "Kabir",
+      payment_method: "offset",
+    },
+  ];
+  assert.deepEqual(paymentsFor(["e1"], entries), { drop: ["r1", "r3"], shrink: [{ id: "r2", amount: 30000 }] });
+  assert.deepEqual(paymentsFor(["e2"], entries), { drop: [], shrink: [{ id: "r2", amount: 50000 }] });
+  // A netted pair goes together.
+  assert.deepEqual(paymentsFor(["t1"], entries), { drop: ["s1", "s2"], shrink: [] });
 });

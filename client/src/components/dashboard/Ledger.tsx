@@ -40,7 +40,7 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, formatTrimmed, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
-import { backByTx, EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, EVERYDAY, owedBy } from "@/lib/trips.mjs";
 import type { ReimburseOpen } from "./TripReimburse";
 import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
@@ -267,7 +267,8 @@ export default function Ledger({
     const db = createClient();
     stopSelecting();
     void act?.(
-      () => db.rpc(rpc, { p_ids: sel, ...args }),
+      // Deleting takes the payments back that went with what's deleted (deleteArgs).
+      () => db.rpc(rpc, rpc === "bulk_delete" ? deleteArgs(sel, all) : { p_ids: sel, ...args }),
       message,
       "Couldn’t save. Check your connection and try again. Nothing was changed.",
       (data) => db.rpc(undoRpc, { p_rows: data }),
@@ -617,6 +618,8 @@ export default function Ledger({
           const back = bb.back[t.id]?.[p] ?? 0;
           const done = back >= sh;
           const last = bb.last[`${t.id}|${p}`] as Tx | undefined;
+          // Undo takes only the part of that payment that went to this expense.
+          const part = last ? (bb.uses[last.id]?.[t.id] ?? 0) : 0;
           const how =
             last &&
             ({ upi: "UPI", cash: "cash", other: "other" } as Record<string, string>)[last.payment_method ?? "upi"];
@@ -654,8 +657,14 @@ export default function Ledger({
                   onClick={() => {
                     const db = createClient();
                     void act(
-                      () => db.rpc("bulk_delete", { p_ids: [last.id] }),
-                      `Removed ${p}’s ${inr(Number(last.amount))} payment`,
+                      () =>
+                        db.rpc(
+                          "bulk_delete",
+                          part < Number(last.amount)
+                            ? { p_ids: [], p_shrink: [{ id: last.id, amount: Number(last.amount) - part }] }
+                            : { p_ids: [last.id] },
+                        ),
+                      `Removed ${p}’s ${inr(part)} payment`,
                       "Couldn’t remove it. Check your connection and try again.",
                       (snap) => db.rpc("restore_rows", { p_rows: snap }),
                     );
