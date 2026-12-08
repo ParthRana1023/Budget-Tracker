@@ -42,6 +42,9 @@ import {
   notWhole,
 } from "./parts";
 import { setPref } from "@/lib/consent.mjs";
+import { EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
+import type { Trip } from "../types";
 
 export type ExpensePrefill = {
   categoryId?: string;
@@ -118,6 +121,12 @@ export default function ExpenseDialog({
     cardId: startCard ?? liveCards[0]?.id ?? null,
     /** Split across categories (handoff v4 §7): rows of category and typed amount; null = one category. */
     split: null as Array<{ categoryId: string; amount: string }> | null,
+    /** Others owe me part of this (handoff update): chips start with everyone who owes you now. */
+    owe: false,
+    people: owedBy(EVERYDAY as unknown as Trip, ctx.transactions)
+      .filter((p) => p.left > 0)
+      .map((p) => p.name),
+    owed: splitFrom(),
   });
   // Typed in any supported currency; saved in the base currency at this cycle's rate.
   const fx = useForeign(period.startStr);
@@ -129,6 +138,12 @@ export default function ExpenseDialog({
   // Not for repeating entries: those keep one category.
   const canSplit = !form.itemId && !form.repeat;
   const goal = form.goal;
+  // A category split and a people split don't mix (the database keeps one per entry).
+  const oweOn = form.owe && !goal && !form.split;
+  const owed = splitState(form.owed, amount);
+  const shares = oweOn ? owed.sp.shares : null;
+  // Only your share counts toward safe to spend and the category (decision H).
+  const counted = oweOn ? Math.max(0, owed.sp.mine) : amount;
   const splitOn = canSplit && !!form.split;
   const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
   const splitLeft = amount - parts.reduce((t, x) => t + x.amount, 0);
@@ -192,13 +207,14 @@ export default function ExpenseDialog({
         date: form.date,
         category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
         split: splitOn && splitLeft === 0 ? parts : null,
+        shares,
       },
     ]);
     preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this");
     if (!splitOn && cat?.type === "flexible" && Number(cat.monthly_limit) > 0) {
       const limit = Number(cat.monthly_limit),
         b4 = spent(cat),
-        aft = b4 + amount;
+        aft = b4 + counted;
       if (aft > limit)
         preview.notes!.unshift({
           text: `Takes ${cat.name} ${inr(aft - limit)} over its monthly limit.`,
@@ -210,7 +226,7 @@ export default function ExpenseDialog({
           tone: "warn",
         });
     }
-    if (!splitOn && cat?.type === "fixed" && spent(cat) + amount <= Number(cat.monthly_limit)) {
+    if (!splitOn && cat?.type === "fixed" && spent(cat) + counted <= Number(cat.monthly_limit)) {
       preview = {
         ...preview,
         label: "Paid from reserved bills",
@@ -233,6 +249,15 @@ export default function ExpenseDialog({
       const problem = splitProblem(parts, amount, inr);
       if (problem) return setError(problem);
     } else if (!form.categoryId) return setError("Pick a category.");
+    if (oweOn && owed.problem) return setError(owed.problem);
+    const owedCols = {
+      shares,
+      split_mode: shares ? form.owed.smode : null,
+      split_ratios:
+        shares && form.owed.smode === "ratio"
+          ? Object.fromEntries(form.owed.dests.map((k) => [k, parseFloat(form.owed.ratios?.[k] ?? "1") || 0]))
+          : null,
+    };
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
@@ -283,6 +308,7 @@ export default function ExpenseDialog({
               payment_method: form.method,
               card_id,
               ...typed.original,
+              ...owedCols,
             })
             .select("id")
             .single()
@@ -301,7 +327,7 @@ export default function ExpenseDialog({
         });
         // The recurring path doesn't take these; set them on the new entry. With an item, the
         // method shown here (its default, changed or cleared) replaces the one the database copied.
-        if (!r.error && (payee || form.method || form.itemId || fx.foreign)) {
+        if (!r.error && (payee || form.method || form.itemId || fx.foreign || shares)) {
           const u = await supabase
             .from("transactions")
             .update({
@@ -309,6 +335,7 @@ export default function ExpenseDialog({
               payment_method: form.method,
               card_id,
               ...(fx.foreign && typed.original),
+              ...owedCols,
             })
             .eq("id", r.data);
           if (u.error) return { error: u.error, data: r.data };
@@ -339,8 +366,9 @@ export default function ExpenseDialog({
           return ctx.saved(`Paid ${inr(amount)} from ${goal.name} · safe to spend unchanged`, () =>
             supabase.from("transactions").delete().eq("id", txId),
           );
+        const back = shares ? Object.values(shares).reduce((a, b) => a + b, 0) : 0;
         await ctx.saved(
-          `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
+          `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${back ? ` · ${inr(back)} to get back` : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
           async () => {
             const { data: row } = await supabase.from("transactions").select("external_id").eq("id", txId).single();
             const del = await supabase.from("transactions").delete().eq("id", txId);
@@ -527,7 +555,7 @@ export default function ExpenseDialog({
           <span className="pt-1 font-serif text-[17px] text-ink-2 italic">Fixed bills</span>
           <div className={grid}>{model.fixed.map(tile)}</div>
         </div>
-        {canSplit && !splitOn && (
+        {canSplit && !splitOn && !oweOn && (
           <button
             type="button"
             onClick={() =>
@@ -684,6 +712,22 @@ export default function ExpenseDialog({
         </Labeled>
       </div>
 
+      {!goal && !splitOn && (
+        <SwitchRow
+          title="Others owe me part of this"
+          sub="Only your share counts toward your budget"
+          on={form.owe}
+          onToggle={() => set({ owe: !form.owe })}
+        >
+          <PeopleSplit
+            id="ex-owe"
+            amount={amount}
+            people={form.people}
+            value={form.owed}
+            onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { owed: c.value }) })}
+          />
+        </SwitchRow>
+      )}
       {!form.itemId && !goal && (
         <SwitchRow
           title="Repeat every month"

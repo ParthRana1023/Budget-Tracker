@@ -6,6 +6,9 @@
 // are read-only (guard_locked_entries); changes to last cycle after its payday are tagged (§3).
 // Payment-method filter (design handoff v3, Payment): multi-select chips with counts across all
 // entries, kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
+// Money others owe you (handoff update): a shared everyday expense lists each person's share under
+// it; their repayments live there only (not rows, not searched or selected) but still move the
+// balance on their day.
 
 import { monthName } from "./popups/ReviewDialog";
 import {
@@ -37,6 +40,8 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, formatTrimmed, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
+import { backByTx, EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import type { ReimburseOpen } from "./TripReimburse";
 import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
@@ -53,11 +58,21 @@ import {
 import Reveal from "../ui/Reveal";
 import { rateText } from "./popups/currency";
 import { useDragScroll } from "../ui/useDragScroll";
-import { CARD_H2, LINK_BUTTON, PILL_LIME, PILL_LINE, type Category, type CreditCard as Card, type Tx } from "./types";
+import {
+  CARD_H2,
+  LINK_BUTTON,
+  PILL_LIME,
+  PILL_LINE,
+  type Category,
+  type CreditCard as Card,
+  type Trip,
+  type Tx,
+} from "./types";
 import { setPref } from "@/lib/consent.mjs";
 
 // Entries show their decimals when they have any ("₹249.50"); cycle summaries stay rounded.
 const exact = (minor: number) => formatTrimmed(minor);
+const EVERYDAY_TRIP = EVERYDAY as unknown as Trip;
 
 const OPEN_KEY = "sf-ledger-open";
 const EASE = "cubic-bezier(.2,.8,.2,1)";
@@ -100,7 +115,7 @@ const emptyText = (f: string[]) => {
 };
 
 export default function Ledger({
-  entries,
+  entries: all,
   byId,
   cards = [],
   today,
@@ -113,7 +128,10 @@ export default function Ledger({
   schedule,
   lockedThrough = null,
   changeTags,
+  onReimburse,
 }: {
+  /** Record reimbursement for everyday expenses (header pill, a person's Record). */
+  onReimburse?: (s: ReimburseOpen) => void;
   /** Entries changed in last cycle after its payday (rollover.mjs lastCycleChanges). */
   changeTags?: Map<string, "Added" | "Edited">;
   /** Pay-day schedule, to split the history into cycles. */
@@ -140,6 +158,9 @@ export default function Ledger({
   /** The phone Ledger page: always expanded, no collapse button. */
   alwaysOpen?: boolean;
 }) {
+  const entries = useMemo(() => all.filter((t) => !(t.type === "repayment" && !t.trip_id)), [all]);
+  const bb = useMemo(() => backByTx(EVERYDAY, all), [all]);
+  const owedLeft = useMemo(() => owedBy(EVERYDAY, all).reduce((s, p) => s + p.left, 0), [all]);
   const [savedOpen, setOpen] = useState(true);
   const open = alwaysOpen || savedOpen;
   useEffect(() => {
@@ -498,10 +519,9 @@ export default function Ledger({
     if (t.type === "expense") {
       const others = Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
       return {
-        cat: [t.category?.name ?? cat?.name ?? "Uncategorised", others > 0 && `Yours ${exact(t.amount - others)}`]
-          .filter(Boolean)
-          .join(" · "),
+        cat: t.category?.name ?? cat?.name ?? "Uncategorised",
         amt: `− ${exact(t.amount)}`,
+        yours: others > 0 ? `Yours ${exact(t.amount - others)}` : "",
         color: "var(--ink)",
       };
     }
@@ -582,6 +602,86 @@ export default function Ledger({
     return { cat: "Reserved", amt: `→ ${exact(t.amount)}`, color: "var(--muted)" };
   };
 
+  // Under a shared everyday expense: each person's share, what's back, Undo and Record (handoff update).
+  const owedList = (t: Tx) => {
+    const names = Object.keys(t.shares ?? {});
+    if (!names.length || selecting) return null;
+    return (
+      <div
+        role="list"
+        aria-label={`Who owes you for ${t.note || "this expense"}`}
+        className="mb-1.5 ml-3 border-l border-line-2 pl-4"
+      >
+        {names.map((p) => {
+          const sh = Number(t.shares![p]);
+          const back = bb.back[t.id]?.[p] ?? 0;
+          const done = back >= sh;
+          const last = bb.last[`${t.id}|${p}`] as Tx | undefined;
+          const how =
+            last &&
+            ({ upi: "UPI", cash: "cash", other: "other" } as Record<string, string>)[last.payment_method ?? "upi"];
+          return (
+            <div
+              key={p}
+              role="listitem"
+              data-testid="owed-sub"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
+            >
+              <span
+                aria-hidden
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-tile-2 text-xs font-bold text-ink-2"
+              >
+                {p.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="flex min-w-0 flex-[1_1_160px] flex-col">
+                <span className="text-sm font-semibold">{p}</span>
+                <span className="tabular text-xs text-pretty text-muted">
+                  Share {inr(sh)}
+                  {last && back > 0 ? ` · last paid ${shortDate(last.date)}${how ? ` by ${how}` : ""}` : ""}
+                </span>
+              </span>
+              <span
+                className="tabular flex items-center gap-1 text-[13px] font-semibold"
+                style={{ color: done ? "var(--lime-text)" : back > 0 ? "var(--ink)" : "var(--ink-2)" }}
+              >
+                {done && <Check size={14} aria-hidden />}
+                {done ? `${inr(sh)} back` : back > 0 ? `${inr(back)} of ${inr(sh)} back` : `Owes ${inr(sh)}`}
+              </span>
+              {last && !locked(last) && act && (
+                <button
+                  type="button"
+                  aria-label={`Undo ${p}’s last payment`}
+                  onClick={() => {
+                    const db = createClient();
+                    void act(
+                      () => db.rpc("bulk_delete", { p_ids: [last.id] }),
+                      `Removed ${p}’s ${inr(Number(last.amount))} payment`,
+                      "Couldn’t remove it. Check your connection and try again.",
+                      (snap) => db.rpc("restore_rows", { p_rows: snap }),
+                    );
+                  }}
+                  className="h-9 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-[13px] font-semibold text-ink-2 underline underline-offset-2 hover:text-ink"
+                >
+                  Undo
+                </button>
+              )}
+              {!done && onReimburse && (
+                <button
+                  type="button"
+                  aria-label={`Record ${p}’s payment`}
+                  onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "in", person: p, tx: t })}
+                  className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:bg-tile-2"
+                >
+                  Record
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <Reveal className="flex flex-col rounded-[18px] border border-line bg-tile p-6" style={{ transitionDelay: ".04s" }}>
       <div
@@ -618,6 +718,15 @@ export default function Ledger({
           <button type="button" onClick={onExport} className={LINK_BUTTON}>
             Export CSV
           </button>
+          {owedLeft > 0 && onReimburse && (
+            <button
+              type="button"
+              onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "in" })}
+              className={`${PILL_LINE} ml-2 h-9 px-3.5 text-[13px] text-ink`}
+            >
+              Record reimbursement · <span className="tabular">{inr(owedLeft)}</span>
+            </button>
+          )}
         </span>
       </div>
       {open && (
@@ -945,6 +1054,11 @@ export default function Ledger({
                                             {formatExact(Number(t.original_amount), t.original_currency)}
                                           </span>
                                         )}
+                                        {"yours" in r && r.yours && (
+                                          <span className="tabular text-xs whitespace-nowrap text-muted">
+                                            {r.yours}
+                                          </span>
+                                        )}
                                         {!t.original_currency && t.recorded_currency && (
                                           <span className="tabular text-xs whitespace-nowrap text-muted">
                                             {formatExact(Number(t.recorded_amount), t.recorded_currency)}
@@ -966,6 +1080,7 @@ export default function Ledger({
                                       </button>
                                     )}
                                   </div>
+                                  {t.type === "expense" && !t.trip_id && owedList(t)}
                                   {roOpen === t.id && (
                                     <div
                                       role="status"

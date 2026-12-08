@@ -2,7 +2,8 @@
 
 // Record reimbursement (handoff v7 §9): both ways, one amount split across people
 // (lib/trips.mjs reimburse), netting with offset records. From an expense row it's linked to that
-// expense, without the direction switch, the total box or the people list.
+// expense, without the direction switch, the total box or the people list. With trip EVERYDAY
+// (lib/trips.mjs) it's the Ledger's: money others owe you on everyday expenses, paid back to you only.
 
 import { useState } from "react";
 import { createClient } from "@/utils/supabase/client";
@@ -142,7 +143,7 @@ export default function ReimburseDialog({
         })
       : null;
   const got = new Map<string, number>(plan && plan.error === undefined ? plan.parts : []);
-  const list = out ? ps.filter((p) => p.owe > 0) : ps;
+  const list = out ? ps.filter((p) => p.owe > 0) : trip.id ? ps : ps.filter((p) => p.owed > 0);
   const totalLeft = ps.reduce((s, p) => s + (out ? p.oLeft : p.left), 0);
   const totalDone = ps.reduce((s, p) => s + (out ? Math.min(p.paid, p.owe) : Math.min(p.back, p.owed)), 0);
   const owing = ps.filter((p) => (out ? p.oLeft : p.left) > 0).length;
@@ -211,14 +212,22 @@ export default function ReimburseDialog({
     <Dialog
       open
       onClose={onClose}
-      eyebrow={single ? `${trip.name} · ${tx.note || "expense"}` : `${trip.name} · reimbursements`}
+      eyebrow={
+        trip.id
+          ? single
+            ? `${trip.name} · ${tx.note || "expense"}`
+            : `${trip.name} · reimbursements`
+          : single
+            ? tx.note || "Expense"
+            : "Money others owe you"
+      }
       title={single ? (out ? `Pay back ${person}` : `From ${person}`) : "Record reimbursement"}
       onSubmit={() => void save()}
       submitLabel={out ? (a > 0 ? `Record ${inr(a)} paid` : "Net it out") : a > 0 ? `Record ${inr(a)}` : "Record"}
       busy={busy}
       hint=""
     >
-      {!single && (
+      {!single && trip.id && (
         <Segmented
           label="Direction"
           value={dir}

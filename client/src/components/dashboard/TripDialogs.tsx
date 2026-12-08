@@ -8,13 +8,13 @@ import { ChevronRight, Trash2, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
-import { goalHeld, overlapOf, peopleShares, YOU } from "@/lib/trips.mjs";
+import { backByTx, goalHeld, overlapOf, YOU } from "@/lib/trips.mjs";
 import { tripCharge } from "@/lib/cycleModel.mjs";
-import { check, init, plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
 import DatePicker from "../ui/DatePicker";
 import CardBox from "./popups/CardBox";
+import PeopleSplit, { AddName, CHIP, pill, splitFrom, splitState } from "./PeopleSplit";
 import { CashBox } from "./CashInHand";
 import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
 import {
@@ -43,12 +43,6 @@ const KINDS = [
   ["adventure", "Adventure"],
 ] as const;
 const TRIP_CATS = ["Travel", "Stay", "Dining out", "Activities"];
-const pill = (on: boolean) => ({
-  borderColor: on ? "var(--lime)" : "var(--line-2)",
-  background: on ? "var(--lime-soft)" : "transparent",
-});
-const CHIP =
-  "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200";
 const SEG = "flex h-12 gap-0.5 rounded-xl border border-line-2 p-[3px]";
 const segBtn = (on: boolean) => ({
   background: on ? "var(--ink)" : "transparent",
@@ -63,41 +57,6 @@ const nextMonth = (today: string) => {
   const [y, m] = today.split("-").map(Number);
   return `${m === 12 ? y + 1 : y}-${String((m % 12) + 1).padStart(2, "0")}`;
 };
-
-/** Names on a trip: an "Add a name" field and an Add button (Enter adds too). */
-function AddName({ id, onAdd, small }: { id: string; onAdd: (name: string) => void; small?: boolean }) {
-  const [v, setV] = useState("");
-  const add = () => {
-    if (v.trim()) onAdd(v.trim());
-    setV("");
-  };
-  return (
-    <div className="flex gap-1.5">
-      <input
-        id={id}
-        value={v}
-        maxLength={40}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          add();
-        }}
-        placeholder="Add a name"
-        autoComplete="off"
-        aria-label={small ? "Add a person" : undefined}
-        className={`${FIELD} ${small ? "h-10" : ""}`}
-      />
-      <button
-        type="button"
-        onClick={add}
-        className={`${small ? "h-10" : "h-12"} flex-none cursor-pointer rounded-xl border border-line-2 bg-transparent px-4 text-sm font-semibold text-ink hover:border-ink-2`}
-      >
-        Add
-      </button>
-    </div>
-  );
-}
 
 /** New trip / Edit trip. */
 export function TripDialog({
@@ -600,9 +559,6 @@ export function TripDialog({
   );
 }
 
-/** The split's rows: you, then the people picked (you take the rounding, so you're saved last). */
-const withYou = (picked: string[]) => [...picked, YOU];
-
 /** Add / Edit trip expense. */
 export function TripExpenseDialog({
   ctx,
@@ -627,9 +583,7 @@ export function TripExpenseDialog({
   }, []);
   const min = trip.pre_from > ctx.earliest ? trip.pre_from : ctx.earliest;
   const liveCards = ctx.cards.filter((c) => !c.archived_at);
-  const shares0 = tx?.shares ?? {};
-  const picked0 = Object.keys(shares0);
-  const mine0 = tx ? Number(tx.amount) - Object.values(shares0).reduce((a, b) => a + Number(b), 0) : 0;
+  const picked0 = Object.keys(tx?.shares ?? {});
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: tx ? toField(Number(foreignRow ? tx.original_amount : tx.amount)) : "",
     cat: tx?.category_id ?? "",
@@ -646,34 +600,17 @@ export function TripExpenseDialog({
       ? toField(foreignRow ? Math.round(Number(tx.my_share) / foreignRow.rate) : Number(tx.my_share))
       : "",
     people: [...new Set([...trip.people, ...picked0, ...(tx?.paid_by ? [tx.paid_by] : [])])],
-    split: init("split", withYou(picked0), {
-      smode: tx?.split_mode ?? "equal",
-      vals:
-        tx?.split_mode === "custom"
-          ? { ...Object.fromEntries(picked0.map((p) => [p, toField(Number(shares0[p]))])), [YOU]: toField(mine0) }
-          : {},
-      ratios: Object.fromEntries(Object.entries(tx?.split_ratios ?? {}).map(([k, v]) => [k, String(v)])),
-    }) as SplitValue,
+    split: splitFrom(tx ?? undefined),
   });
   const [cardMissing, setCardMissing] = useState(false);
   const amount = fx.toBase(form.amount).amount;
   const v = form.split;
-  const picked = v.dests.filter((d) => d !== YOU);
-  const custom = v.smode === "custom";
-  const P = plan(v, amount);
-  const sum = Object.values(P).reduce((a, b) => a + b, 0);
-  const sp = peopleShares(v, amount);
-  const offBy = custom && Math.abs(sum - amount) > toMinor(1);
+  // A share can't go below what that person already paid back on it.
+  const back = tx ? (backByTx(trip, ctx.transactions).back[tx.id] ?? {}) : {};
+  const sst = splitState(v, amount, (p) => back[p] ?? 0);
+  const sp = sst.sp;
   const other = form.who === "other";
   const myShare = fx.toBase(form.myShare).amount;
-  const putSplit = (nv: SplitValue) => set({ split: nv.smode === "custom" ? rebalance(nv, amount) : nv });
-
-  // A new total re-spreads the custom rows that weren't set by hand.
-  const prevAmount = useRef(amount);
-  useEffect(() => {
-    if (prevAmount.current !== amount && custom) set({ split: rebalance(v, amount) });
-    prevAmount.current = amount;
-  }, [amount]);
 
   // Trip categories first (made as flexible ones when missing), then the other flexible ones.
   const flex = model.flex;
@@ -704,10 +641,8 @@ export function TripExpenseDialog({
       if (!(myShare > 0)) return setError("Enter your share of it.");
       if (myShare > amount) return setError(`Your share can’t be more than ${inr(amount)}.`);
     } else if (form.splitOn) {
-      if (!picked.length) return setError("Pick who you paid for, or turn off “I paid for others”.");
-      const why = check(v, amount);
-      if (why) return setError(why);
-      if (sp.mine < 0) return setError(`Their shares add up to more than ${inr(amount)}.`);
+      if (!sst.picked.length) return setError("Pick who you paid for, or turn off “I paid for others”.");
+      if (sst.problem) return setError(sst.problem);
     }
     const card_id = !other && form.method === "credit_card" ? form.cardId : null;
     if (!other && form.method === "credit_card" && !card_id) return setCardMissing(true);
@@ -773,15 +708,6 @@ export function TripExpenseDialog({
       },
     );
   };
-
-  const status = !picked.length
-    ? "Pick who you paid for."
-    : offBy
-      ? `Shares add up to ${inr(sum)} of ${inr(amount)} · ${sum < amount ? `${inr(amount - sum)} unassigned` : `${inr(sum - amount)} too much`}`
-      : sp.mine < 0
-        ? `Their shares add up to more than ${inr(amount)}.`
-        : `Your share ${inr(sp.mine)} · ${picked.map((p) => `${p} ${inr(sp.shares[p] ?? 0)}`).join(" · ")}`;
-  const bad = !!picked.length && (offBy || sp.mine < 0);
 
   return (
     <Dialog
@@ -1011,151 +937,14 @@ export function TripExpenseDialog({
             on={form.splitOn}
             onToggle={() => set({ splitOn: !form.splitOn })}
           >
-            <div className="flex flex-col gap-3 pt-3.5">
-              <div className="flex flex-wrap gap-1.5">
-                {form.people.map((p) => {
-                  const on = picked.includes(p);
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() =>
-                        putSplit({
-                          ...v,
-                          dests: withYou(on ? picked.filter((x) => x !== p) : [...picked, p]),
-                          locked: (v.locked ?? []).filter((x) => x !== p),
-                        })
-                      }
-                      className={CHIP}
-                      style={pill(on)}
-                    >
-                      {on ? "✓ " : ""}
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-              <AddName
-                id="tx-ppl"
-                small
-                onAdd={(n) => {
-                  if (n.toLowerCase() === YOU.toLowerCase()) return;
-                  const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
-                  const nv = { ...v, dests: withYou([...new Set([...picked, known])]) };
-                  set({
-                    people: form.people.includes(known) ? form.people : [...form.people, known],
-                    split: custom ? rebalance(nv, amount) : nv,
-                  });
-                }}
-              />
-              <div
-                role="radiogroup"
-                aria-label="How to split it"
-                className="flex gap-0.5 rounded-full border border-line p-[3px]"
-              >
-                {(
-                  [
-                    ["equal", "Equally"],
-                    ["custom", "Custom amounts"],
-                    ["ratio", "By ratio"],
-                  ] as const
-                ).map(([k, l]) => {
-                  const on = v.smode === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() =>
-                        set({
-                          split:
-                            k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, amount) : { ...v, smode: k },
-                        })
-                      }
-                      className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
-                      style={{
-                        background: on ? "var(--ink)" : "transparent",
-                        color: on ? "var(--bg)" : "var(--muted)",
-                      }}
-                    >
-                      {l}
-                    </button>
-                  );
-                })}
-              </div>
-              {picked.length > 0 && (
-                <div className="flex flex-col border-t border-line">
-                  {[YOU, ...picked].map((k, i) => {
-                    const rid = `tx-r${i}`;
-                    return (
-                      <div
-                        key={k}
-                        className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5"
-                      >
-                        <span className="flex min-w-0 flex-[1_1_120px] flex-col">
-                          <label
-                            htmlFor={custom || v.smode === "ratio" ? rid : undefined}
-                            className="text-sm font-semibold"
-                          >
-                            {k}
-                          </label>
-                          {custom && (
-                            <span className="text-xs text-muted">
-                              {(v.locked ?? []).includes(k) ? "Set by you" : "Adjusts automatically"}
-                            </span>
-                          )}
-                        </span>
-                        {v.smode === "ratio" && (
-                          <span className="flex h-10 w-[100px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
-                            <input
-                              id={rid}
-                              inputMode="decimal"
-                              autoComplete="off"
-                              placeholder="1"
-                              value={v.ratios?.[k] ?? "1"}
-                              onChange={(e) =>
-                                set({
-                                  split: { ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } },
-                                })
-                              }
-                              className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-[15px] font-semibold text-ink outline-none"
-                            />
-                            <span className="text-xs text-muted">parts</span>
-                          </span>
-                        )}
-                        {custom ? (
-                          <span className="flex h-10 w-[130px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
-                            <span className="text-muted">{currencySymbol()}</span>
-                            <input
-                              id={rid}
-                              inputMode="decimal"
-                              autoComplete="off"
-                              placeholder="0"
-                              value={showTyped(v.vals?.[k] ?? "")}
-                              onChange={(e) => set({ split: rebalance(v, amount, k, cleanAmount(e.target.value)) })}
-                              className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] font-semibold text-ink outline-none"
-                            />
-                          </span>
-                        ) : (
-                          <span className="tabular min-w-[84px] text-right text-[15px] font-bold">
-                            {inr(k === YOU ? sp.mine : (sp.shares[k] ?? 0))}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <span
-                role="status"
-                className="tabular text-[13px] font-semibold text-pretty"
-                style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
-              >
-                {status}
-              </span>
-            </div>
+            <PeopleSplit
+              id="tx"
+              amount={amount}
+              people={form.people}
+              value={v}
+              onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { split: c.value }) })}
+              backOf={(p) => back[p] ?? 0}
+            />
           </SwitchRow>
         </>
       )}

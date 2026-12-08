@@ -5,6 +5,7 @@ import {
   backByTx,
   byCategory,
   bookable,
+  EVERYDAY,
   goalHeld,
   iOwe,
   openTrips,
@@ -451,4 +452,37 @@ test("trip spend costs safe to spend but stays out of category budgets and the e
   assert.equal(t.paceDiff, base.paceDiff);
   assert.equal(t.tripSpent - base.tripSpent, 600 * R);
   assert.equal(t.bar.spent - base.bar.spent, 600 * R);
+});
+
+test("EVERYDAY: money others owe you on expenses outside trips, trip entries left out", () => {
+  const entries = [
+    {
+      id: "e1",
+      type: "expense",
+      amount: 300000,
+      date: "2026-12-01",
+      trip_id: null,
+      shares: { Riya: 100000, Arjun: 100000 },
+    },
+    { id: "e2", type: "expense", amount: 90000, date: "2026-12-03", shares: { Riya: 30000 } },
+    { id: "t1", type: "expense", amount: 50000, date: "2026-12-02", trip_id: "trip", shares: { Riya: 25000 } },
+    { id: "r1", type: "repayment", amount: 40000, date: "2026-12-04", trip_id: null, payee: "Riya", repays: "e2" },
+    { id: "r2", type: "repayment", amount: 25000, date: "2026-12-04", trip_id: "trip", payee: "Riya" },
+  ];
+  assert.deepEqual(
+    owedBy(EVERYDAY, entries).map((p) => [p.name, p.owed, p.back, p.left]),
+    [
+      ["Riya", 130000, 40000, 90000],
+      ["Arjun", 100000, 0, 100000],
+    ],
+  );
+  // The linked payment fills e2 (30000); the 10000 past it goes to Riya's oldest open share.
+  assert.deepEqual(backByTx(EVERYDAY, entries).back, { e1: { Riya: 10000 }, e2: { Riya: 30000 } });
+  const r = reimburse(EVERYDAY, entries, { dir: "in", person: "Riya", amount: 150000, how: "upi", auto: true });
+  assert.ok(!r.error);
+  assert.deepEqual(r.parts, [
+    ["Riya", 90000],
+    ["Arjun", 60000],
+  ]);
+  assert.equal(r.rows[1].via, "Riya");
 });

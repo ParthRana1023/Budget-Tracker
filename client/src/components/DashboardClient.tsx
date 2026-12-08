@@ -60,6 +60,7 @@ import {
 import ExpenseDialog, { type ExpensePrefill } from "./dashboard/popups/ExpenseDialog";
 import IncomeDialog from "./dashboard/popups/IncomeDialog";
 import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
+import ReimburseDialog, { type ReimburseOpen } from "./dashboard/TripReimburse";
 import LastCycleDialog, { type LastCycleChange } from "./dashboard/popups/LastCycleDialog";
 import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
@@ -190,6 +191,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [income, setIncome] = useState<{ typed?: string } | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
+  // Record reimbursement for everyday expenses (Ledger).
+  const [reimb, setReimb] = useState<ReimburseOpen | null>(null);
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
   /** "Card bill paid": the card tapped, or null for the most urgent one. */
   const [payCard, setPayCard] = useState<{ cardId: string | null } | null>(null);
@@ -1144,6 +1147,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                   onExpense={() => openExpense()}
                   alwaysOpen={view === "ledger"}
                   act={act}
+                  onReimburse={setReimb}
                 />
               </div>
             )}
@@ -1185,6 +1189,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         />
       )}
       {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
+      <ReimburseDialog state={reimb} ctx={popupCtx} act={act} onClose={() => setReimb(null)} />
       <LastCycleDialog
         open={lastOpen}
         onClose={() => setLastOpen(false)}

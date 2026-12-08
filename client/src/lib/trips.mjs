@@ -61,6 +61,15 @@ export const overlapOf = (trips, start, end, exceptId = null) =>
     .filter((t) => !t.ended_at && t.id !== exceptId && t.start_date <= end && t.end_date >= start)
     .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))[0] ?? null;
 
+/**
+ * Everyday expenses (no trip) as one "trip": pass it to owedBy, backByTx, tripPeople and reimburse
+ * for money others owe you outside trips (handoff update, Dashboard: money others owe you).
+ * @type {Trip}
+ */
+export const EVERYDAY = /** @type {Trip} */ (/** @type {unknown} */ ({ id: null, people: [] }));
+/** Entry `t` is on `trip` (EVERYDAY: on none). @param {Entry} t @param {Trip} trip */
+const on = (t, trip) => (t.trip_id ?? null) === (trip.id ?? null);
+
 /** Your share of an expense (D7). @param {Entry} t */
 export const mine = (t) => Number(t.amount) - othersOwe(t);
 
@@ -77,7 +86,7 @@ export function owedBy(trip, entries) {
     return /** @type {{ name: string, owed: number, back: number, left: number, items: number }} */ (people.get(name));
   };
   for (const t of entries) {
-    if (t.trip_id !== trip.id) continue;
+    if (!on(t, trip)) continue;
     if (t.type === "expense")
       for (const [name, v] of Object.entries(t.shares ?? {})) {
         const p = row(name);
@@ -104,7 +113,7 @@ export function iOwe(trip, entries) {
     return /** @type {{ name: string, owe: number, paid: number, left: number, items: number }} */ (people.get(name));
   };
   for (const t of entries) {
-    if (t.trip_id !== trip.id) continue;
+    if (!on(t, trip)) continue;
     if (t.type === "expense" && t.paid_by) {
       const p = row(t.paid_by);
       p.owe += Number(t.my_share ?? 0);
@@ -131,7 +140,10 @@ function alloc(txs, shareOf, recs) {
   const last = {};
   const put = (/** @type {Entry} */ x, /** @type {string} */ p, /** @type {number} */ use, /** @type {Entry} */ r) => {
     back[x.id][p] = (back[x.id][p] ?? 0) + use;
-    last[`${x.id}|${p}`] = r;
+    // The latest payment by date, then by when it was saved (not the order it was spread in).
+    const k = `${x.id}|${p}`,
+      was = last[k];
+    if (!was || [r.date, r.created_at ?? ""].join() >= [was.date, was.created_at ?? ""].join()) last[k] = r;
   };
   /** @type {Array<{ r: Entry, amount: number }>} */
   const pool = [];
@@ -164,17 +176,17 @@ function alloc(txs, shareOf, recs) {
 /** What others paid you back, per expense you paid for them. @param {Trip} trip @param {Entry[]} entries */
 export const backByTx = (trip, entries) =>
   alloc(
-    entries.filter((x) => x.trip_id === trip.id && x.type === "expense" && x.shares && Object.keys(x.shares).length),
+    entries.filter((x) => on(x, trip) && x.type === "expense" && x.shares && Object.keys(x.shares).length),
     (x, p) => (x.shares?.[p] != null ? Number(x.shares[p]) : null),
-    entries.filter((r) => r.trip_id === trip.id && r.type === "repayment" && r.payee),
+    entries.filter((r) => on(r, trip) && r.type === "repayment" && r.payee),
   );
 
 /** What you paid back, per expense someone else paid for you. @param {Trip} trip @param {Entry[]} entries */
 export const outByTx = (trip, entries) =>
   alloc(
-    entries.filter((x) => x.trip_id === trip.id && x.type === "expense" && x.paid_by),
+    entries.filter((x) => on(x, trip) && x.type === "expense" && x.paid_by),
     (x, p) => (x.paid_by === p ? Number(x.my_share ?? 0) : null),
-    entries.filter((r) => r.trip_id === trip.id && r.type === "settlement" && r.payee),
+    entries.filter((r) => on(r, trip) && r.type === "settlement" && r.payee),
   );
 
 /**

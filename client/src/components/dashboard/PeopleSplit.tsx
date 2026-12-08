@@ -1,0 +1,271 @@
+"use client";
+
+// Splitting an expense with people (handoff v7 Trips §10, and the Dashboard's "Others owe me part
+// of this"): chips for the people, Add a name, Equally / Custom amounts / By ratio (Money Split),
+// a row for you and each person, and a status line. You come last, so you take the rounding.
+
+import { useEffect, useRef, useState } from "react";
+import { currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
+import { peopleShares, YOU } from "@/lib/trips.mjs";
+import { check, init, plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
+import { cleanAmount, FIELD, toField } from "./popups/parts";
+
+export const pill = (on: boolean) => ({
+  borderColor: on ? "var(--lime)" : "var(--line-2)",
+  background: on ? "var(--lime-soft)" : "transparent",
+});
+export const CHIP =
+  "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200";
+
+/** An "Add a name" field and an Add button (Enter adds too). */
+export function AddName({ id, onAdd, small }: { id: string; onAdd: (name: string) => void; small?: boolean }) {
+  const [v, setV] = useState("");
+  const add = () => {
+    if (v.trim()) onAdd(v.trim());
+    setV("");
+  };
+  return (
+    <div className="flex gap-1.5">
+      <input
+        id={id}
+        value={v}
+        maxLength={40}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          add();
+        }}
+        placeholder="Add a name"
+        autoComplete="off"
+        aria-label={small ? "Add a person" : undefined}
+        className={`${FIELD} ${small ? "h-10" : ""}`}
+      />
+      <button
+        type="button"
+        onClick={add}
+        className={`${small ? "h-10" : "h-12"} flex-none cursor-pointer rounded-xl border border-line-2 bg-transparent px-4 text-sm font-semibold text-ink hover:border-ink-2`}
+      >
+        Add
+      </button>
+    </div>
+  );
+}
+
+/** The split's rows: the people picked, then you. */
+const withYou = (picked: string[]) => [...picked, YOU];
+
+/** A saved expense's split, ready to edit (custom amounts are prefilled as saved). */
+export function splitFrom(tx?: {
+  amount: number | string;
+  shares?: Record<string, number> | null;
+  split_mode?: string | null;
+  split_ratios?: Record<string, number> | null;
+}): SplitValue {
+  const shares = tx?.shares ?? {};
+  const picked = Object.keys(shares);
+  const mine = tx ? Number(tx.amount) - Object.values(shares).reduce((a, b) => a + Number(b), 0) : 0;
+  return init("split", withYou(picked), {
+    smode: (tx?.split_mode ?? "equal") as SplitValue["smode"],
+    vals:
+      tx?.split_mode === "custom"
+        ? { ...Object.fromEntries(picked.map((p) => [p, toField(Number(shares[p]))])), [YOU]: toField(mine) }
+        : {},
+    ratios: Object.fromEntries(Object.entries(tx?.split_ratios ?? {}).map(([k, x]) => [k, String(x)])),
+  });
+}
+
+/**
+ * Where the split stands: the shares, the status line, and why it can't be saved ("" when it can).
+ * `backOf(person)`: what that person already paid back; their share can't go below it.
+ */
+export function splitState(v: SplitValue, amount: number, backOf: (p: string) => number = () => 0) {
+  const picked = v.dests.filter((d) => d !== YOU);
+  const P = plan(v, amount);
+  const sum = Object.values(P).reduce((a, b) => a + b, 0);
+  const sp = peopleShares(v, amount);
+  const offBy = v.smode === "custom" && Math.abs(sum - amount) > toMinor(1);
+  const under = picked.find((p) => (sp.shares[p] ?? 0) < backOf(p));
+  const status = !picked.length
+    ? "Pick who you paid for."
+    : offBy
+      ? `Shares add up to ${inr(sum)} of ${inr(amount)} · ${sum < amount ? `${inr(amount - sum)} unassigned` : `${inr(sum - amount)} too much`}`
+      : sp.mine < 0
+        ? `Their shares add up to more than ${inr(amount)}.`
+        : under
+          ? `${under} already paid back ${inr(backOf(under))}, so their share can’t be less.`
+          : `Your share ${inr(sp.mine)} · ${picked.map((p) => `${p} ${inr(sp.shares[p] ?? 0)}`).join(" · ")}`;
+  const bad = !!picked.length && (offBy || sp.mine < 0 || !!under);
+  const problem = !picked.length
+    ? "Pick who owes you part of it."
+    : check(v, amount) || (sp.mine < 0 || under ? status : "");
+  return { picked, sp, status, bad, problem };
+}
+
+export default function PeopleSplit({
+  id,
+  amount,
+  people,
+  value: v,
+  onChange,
+  backOf,
+}: {
+  id: string;
+  /** The total, in minor units of the base currency. */
+  amount: number;
+  /** Everyone offered as a chip. */
+  people: string[];
+  value: SplitValue;
+  onChange: (next: { people?: string[]; value?: SplitValue }) => void;
+  backOf?: (p: string) => number;
+}) {
+  const { picked, sp, status, bad } = splitState(v, amount, backOf);
+  const custom = v.smode === "custom";
+  const put = (nv: SplitValue) => onChange({ value: custom ? rebalance(nv, amount) : nv });
+  // A new total re-spreads the custom rows that weren't set by hand.
+  const prev = useRef(amount);
+  useEffect(() => {
+    if (prev.current !== amount && custom) onChange({ value: rebalance(v, amount) });
+    prev.current = amount;
+  }, [amount]);
+  return (
+    <div className="flex flex-col gap-3 pt-3.5">
+      <div className="flex flex-wrap gap-1.5">
+        {people.map((p) => {
+          const on = picked.includes(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={on}
+              onClick={() =>
+                put({
+                  ...v,
+                  dests: withYou(on ? picked.filter((x) => x !== p) : [...picked, p]),
+                  locked: (v.locked ?? []).filter((x) => x !== p),
+                })
+              }
+              className={CHIP}
+              style={pill(on)}
+            >
+              {on ? "✓ " : ""}
+              {p}
+            </button>
+          );
+        })}
+      </div>
+      <AddName
+        id={`${id}-ppl`}
+        small
+        onAdd={(n) => {
+          if (n.toLowerCase() === YOU.toLowerCase()) return;
+          const known = people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
+          const nv = { ...v, dests: withYou([...new Set([...picked, known])]) };
+          onChange({
+            people: people.includes(known) ? people : [...people, known],
+            value: custom ? rebalance(nv, amount) : nv,
+          });
+        }}
+      />
+      <div
+        role="radiogroup"
+        aria-label="How to split it"
+        className="flex gap-0.5 rounded-full border border-line p-[3px]"
+      >
+        {(
+          [
+            ["equal", "Equally"],
+            ["custom", "Custom amounts"],
+            ["ratio", "By ratio"],
+          ] as const
+        ).map(([k, l]) => {
+          const on = v.smode === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() =>
+                onChange({
+                  value: k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, amount) : { ...v, smode: k },
+                })
+              }
+              className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
+              style={{
+                background: on ? "var(--ink)" : "transparent",
+                color: on ? "var(--bg)" : "var(--muted)",
+              }}
+            >
+              {l}
+            </button>
+          );
+        })}
+      </div>
+      {picked.length > 0 && (
+        <div className="flex flex-col border-t border-line">
+          {[YOU, ...picked].map((k, i) => {
+            const rid = `${id}-r${i}`;
+            return (
+              <div key={k} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5">
+                <span className="flex min-w-0 flex-[1_1_120px] flex-col">
+                  <label htmlFor={custom || v.smode === "ratio" ? rid : undefined} className="text-sm font-semibold">
+                    {k}
+                  </label>
+                  {custom && (
+                    <span className="text-xs text-muted">
+                      {(v.locked ?? []).includes(k) ? "Set by you" : "Adjusts automatically"}
+                    </span>
+                  )}
+                </span>
+                {v.smode === "ratio" && (
+                  <span className="flex h-10 w-[100px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
+                    <input
+                      id={rid}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="1"
+                      value={v.ratios?.[k] ?? "1"}
+                      onChange={(e) =>
+                        onChange({
+                          value: { ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } },
+                        })
+                      }
+                      className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-[15px] font-semibold text-ink outline-none"
+                    />
+                    <span className="text-xs text-muted">parts</span>
+                  </span>
+                )}
+                {custom ? (
+                  <span className="flex h-10 w-[130px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
+                    <span className="text-muted">{currencySymbol()}</span>
+                    <input
+                      id={rid}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={showTyped(v.vals?.[k] ?? "")}
+                      onChange={(e) => onChange({ value: rebalance(v, amount, k, cleanAmount(e.target.value)) })}
+                      className="tabular w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] font-semibold text-ink outline-none"
+                    />
+                  </span>
+                ) : (
+                  <span className="tabular min-w-[84px] text-right text-[15px] font-bold">
+                    {inr(k === YOU ? sp.mine : (sp.shares[k] ?? 0))}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <span
+        role="status"
+        className="tabular text-[13px] font-semibold text-pretty"
+        style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
+      >
+        {status}
+      </span>
+    </div>
+  );
+}
