@@ -4,8 +4,11 @@ import {
   allTripsStats,
   backByTx,
   byCategory,
+  deleteArgs,
   bookable,
   EVERYDAY,
+  forgiveMine,
+  forgiveShares,
   goalHeld,
   iOwe,
   openTrips,
@@ -18,6 +21,7 @@ import {
   reimburse,
   statusOf,
   summarize,
+  tiedExtras,
   tripPeople,
   tripStats,
   vsOthers,
@@ -402,6 +406,103 @@ test("reimburse in: one person, or past their share onto others who owe you (via
   assert.equal(linked.rows[0].repays, "x5");
 });
 
+test("reimburse out, paid past what you owe: they owe the extra back", () => {
+  const f = { dir: "out", person: "Meera", amount: 1500 * R, how: "upi", auto: true };
+  const r = reimburse(goa, owedGoa, { ...f, extra: "owe" });
+  assert.equal(r.over, 300 * R);
+  assert.deepEqual(r.parts, [["Meera", 1200 * R]]);
+  assert.deepEqual(r.rows[1], {
+    type: "settlement",
+    payee: "Meera",
+    amount: 300 * R,
+    payment_method: "upi",
+    extra: "owe",
+  });
+  const ps = Object.fromEntries(
+    tripPeople(goa, [
+      ...owedGoa,
+      ...r.rows.map((x, i) => ({ id: `n${i}`, trip_id: goa.id, date: "2026-12-08", ...x })),
+    ]).map((p) => [p.name, p]),
+  );
+  assert.equal(ps.Meera.oLeft, 0, "you're square on what she paid for you…");
+  assert.equal(ps.Meera.left, 4833 * R, "…and she owes you the ₹300 on top of her ₹4,533");
+});
+
+test("deleting an expense an extra was recorded from: you choose what the extra becomes", () => {
+  const extra = {
+    id: "e1",
+    type: "repayment",
+    trip_id: "tr1",
+    payee: "Meera",
+    amount: 100 * R,
+    date: "2026-11-15",
+    extra: "owe",
+    repays: "x5",
+  };
+  const ents = [...owedGoa, extra];
+  assert.deepEqual(tiedExtras(["x5"], ents), [extra]);
+  assert.deepEqual(tiedExtras(["b2"], ents), []);
+  assert.deepEqual(
+    deleteArgs(["x5"], ents).p_detach,
+    [{ id: "e1", extra: "owe" }],
+    "untouched: stays as it is, untied",
+  );
+  const keep = deleteArgs(["x5"], ents, { e1: "keep" });
+  assert.deepEqual(keep.p_detach, [{ id: "e1", extra: "keep" }]);
+  assert.ok(!keep.p_ids.includes("e1"));
+  const drop = deleteArgs(["x5"], ents, { e1: "drop" });
+  assert.deepEqual(drop.p_detach, []);
+  assert.ok(drop.p_ids.includes("e1"));
+  // An extra isn't a payment for the expense: owedBy and backByTx leave it out.
+  assert.equal(
+    owedBy(goa, ents).find((p) => p.name === "Meera")?.back,
+    owedBy(goa, owedGoa).find((p) => p.name === "Meera")?.back,
+  );
+});
+
+test("reimburse in, paid past what they owe: covers others you pick, you owe it back, or keep it", () => {
+  const f = { dir: "in", person: "Meera", amount: 5000 * R, how: "upi", auto: true };
+  const after = (/** @type {any} */ r) =>
+    Object.fromEntries(
+      tripPeople(goa, [
+        ...owedGoa,
+        ...r.rows.map((x, i) => ({ id: `n${i}`, trip_id: goa.id, date: "2026-12-08", ...x })),
+      ]).map((p) => [p.name, p]),
+    );
+  const owe = reimburse(goa, owedGoa, { ...f, extra: "owe" });
+  assert.equal(owe.over, 467 * R);
+  assert.deepEqual(owe.parts, [["Meera", 4533 * R]]);
+  assert.deepEqual(owe.rows[1], {
+    type: "repayment",
+    payee: "Meera",
+    amount: 467 * R,
+    payment_method: "upi",
+    extra: "owe",
+  });
+  let ps = after(owe);
+  assert.equal(ps.Meera.left, 0, "the extra doesn't count against her shares…");
+  assert.equal(ps.Meera.oLeft, 1667 * R, "…you owe it back on top of the ₹1,200");
+  assert.equal(ps.Rohan.left, 733 * R, "nobody else's share changes");
+  ps = after(reimburse(goa, owedGoa, { ...f, extra: "keep" }));
+  assert.equal(ps.Meera.left, 0);
+  assert.equal(ps.Meera.oLeft, 1200 * R, "kept: owes nobody anything");
+  assert.equal(ps.Rohan.left, 733 * R);
+  // Past what everyone owes is fine when it's owed back or kept.
+  assert.equal(reimburse(goa, owedGoa, { ...f, amount: 6000 * R, extra: "keep" }).over, 1467 * R);
+  // Covering others: the amounts you give must place all of the extra, each within what they owe.
+  assert.match(reimburse(goa, owedGoa, { ...f, cover: { Rohan: 400 * R } }).error ?? "", /Spread all of the extra/);
+  assert.match(
+    reimburse(goa, owedGoa, { ...f, amount: 6000 * R, cover: { Rohan: 1467 * R } }).error ?? "",
+    /Rohan only owes/,
+  );
+  const picked = reimburse(goa, owedGoa, { ...f, cover: { Rohan: 467 * R } });
+  assert.deepEqual(picked.parts, [
+    ["Meera", 4533 * R],
+    ["Rohan", 467 * R],
+  ]);
+  assert.equal(after(picked).Rohan.left, 266 * R);
+});
+
 test("reimburse out: netting first, then money; auto spreads past them onto others you owe", () => {
   const net = reimburse(goa, owedGoa, { dir: "out", person: "Meera", amount: 0, how: "upi", offset: true });
   assert.deepEqual(net.rows, [
@@ -528,4 +629,58 @@ test("paymentsFor: deleting an expense takes the payments only for it and the pa
   assert.deepEqual(paymentsFor(["e2"], entries), { drop: [], shrink: [{ id: "r2", amount: 50000 }] });
   // A netted pair goes together.
   assert.deepEqual(paymentsFor(["t1"], entries), { drop: ["s1", "s2"], shrink: [] });
+});
+
+test("forgiveShares: what's left after a rounded payment drops off their share, linked or all", () => {
+  const entries = [
+    { id: "e1", type: "expense", amount: 300050, date: "2026-12-01", shares: { Riya: 100050, Arjun: 100000 } },
+    { id: "e2", type: "expense", amount: 60000, date: "2026-12-03", shares: { Riya: 30000 } },
+    { id: "old", type: "expense", amount: 60000, date: "2026-10-03", shares: { Riya: 30000 } },
+  ];
+  const row = { type: "repayment", payee: "Riya", amount: 100000, date: "2026-12-08", repays: "e1" };
+  assert.deepEqual(forgiveShares(EVERYDAY, entries, [row], "Riya", { txId: "e1" }), {
+    changes: [{ id: "e1", shares: { Arjun: 100000, Riya: 100000 } }],
+    amount: 50,
+  });
+  // Unlinked, it fills the oldest share first (old ₹300, then ₹700 on e1). The rest of Riya's open
+  // shares go, but not a closed cycle's; nothing paid on e2, so she's off it.
+  const r = forgiveShares(EVERYDAY, entries, [{ ...row, repays: null }], "Riya", { from: "2026-11-01" });
+  assert.deepEqual(r.changes, [
+    { id: "e1", shares: { Arjun: 100000, Riya: 70000 } },
+    { id: "e2", shares: {} },
+  ]);
+  assert.equal(r.amount, 60050);
+});
+
+test("forgiveMine: paying someone back a rounded amount, your share drops to what you paid", () => {
+  const entries = [
+    {
+      id: "t1",
+      type: "expense",
+      amount: 200050,
+      date: "2026-12-02",
+      trip_id: "trip",
+      paid_by: "Kabir",
+      my_share: 100050,
+    },
+    {
+      id: "t2",
+      type: "expense",
+      amount: 40000,
+      date: "2026-12-03",
+      trip_id: "trip",
+      paid_by: "Kabir",
+      my_share: 20000,
+    },
+  ];
+  const trip = /** @type {any} */ ({ id: "trip", people: ["Kabir"] });
+  const row = { type: "settlement", payee: "Kabir", amount: 100000, date: "2026-12-08", trip_id: "trip", repays: "t1" };
+  assert.deepEqual(forgiveMine(trip, entries, [row], "Kabir", { txId: "t1" }), {
+    changes: [{ id: "t1", my_share: 100000 }],
+    amount: 50,
+  });
+  // Nothing paid on t2: it stays (a share can't be 0).
+  assert.deepEqual(forgiveMine(trip, entries, [{ ...row, repays: null }], "Kabir").changes, [
+    { id: "t1", my_share: 100000 },
+  ]);
 });

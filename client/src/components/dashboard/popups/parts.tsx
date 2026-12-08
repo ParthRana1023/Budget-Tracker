@@ -165,9 +165,12 @@ export function AmountField({
   currency,
   chip,
   whole,
+  label = "Amount",
   children,
 }: {
   id: string;
+  /** The label above it ("Amount received"). */
+  label?: string;
   value: string;
   onChange: (v: string) => void;
   /** No decimal point can be typed (cash withdrawals). */
@@ -181,7 +184,7 @@ export function AmountField({
   return (
     <div className="flex flex-col gap-3">
       <label htmlFor={id} className="eyebrow">
-        Amount
+        {label}
       </label>
       <div className="flex items-baseline gap-1.5 border-b-[1.5px] border-line-2 pb-1.5 transition-colors duration-200 focus-within:border-lime">
         <span className="font-serif text-[44px] leading-none text-muted">{currencySymbol(currency)}</span>

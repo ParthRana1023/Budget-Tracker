@@ -12,7 +12,8 @@ import { convert } from "@/lib/fx.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Trip, Tx } from "../types";
-import { backByTx, deleteArgs, EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, EVERYDAY, owedBy, tiedExtras } from "@/lib/trips.mjs";
+import { useExtraChoice } from "../ExtraChoice";
 import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
@@ -57,6 +58,7 @@ export default function EditEntryDialog({
   const isExpense = entry.type === "expense";
   const cur = entry.original_currency ?? null;
   const [cardMissing, setCardMissing] = useState(false);
+  const { choose, prompt } = useExtraChoice();
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     // A foreign entry is edited in what was typed; its rate stays the one it was saved with.
     amount: cur ? String(toMajor(Number(entry.original_amount), cur)) : toField(Number(entry.amount)),
@@ -204,10 +206,13 @@ export default function EditEntryDialog({
 
   // Deleted at once, with Undo (handoff v4 §9). bulk_delete returns the entry with its linked rows
   // (income source, goal contribution), so restore_rows can put them all back. A recurring item stays.
-  const remove = () => {
+  const remove = async () => {
+    // An extra recorded from it: you choose what happens to that first (Cancel keeps the entry).
+    const choice = await choose(tiedExtras([entry.id], ctx.transactions));
+    if (!choice) return;
     const db = createClient();
     save(
-      () => db.rpc("bulk_delete", deleteArgs([entry.id], ctx.transactions)),
+      () => db.rpc("bulk_delete", deleteArgs([entry.id], ctx.transactions, choice)),
       async (snapshot) => {
         onClose();
         await ctx.saved(`Deleted ${entry.note || label}`, () => db.rpc("restore_rows", { p_rows: snapshot }));
@@ -216,136 +221,139 @@ export default function EditEntryDialog({
   };
 
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      eyebrow={`${dayLabel(entry.date, today)} · ${label}`}
-      title="Edit entry"
-      dirty={dirty}
-      error={error}
-      onSubmit={submit}
-      busy={busy}
-      submitLabel={busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : "Save changes"}
-    >
-      <AmountField id="ed-amt" value={form.amount} onChange={(v) => set({ amount: v })} currency={cur ?? undefined}>
-        {cur && (
-          <div className="flex flex-col gap-3 rounded-xl bg-tile-2 px-3.5 py-3">
-            <span className="tabular text-sm">
-              <span className="font-semibold">
-                Paid {formatExact(originalMinor!, cur)} at {rateText(Number(entry.fx_rate), cur)}
+    <>
+      {prompt}
+      <Dialog
+        open
+        onClose={onClose}
+        eyebrow={`${dayLabel(entry.date, today)} · ${label}`}
+        title="Edit entry"
+        dirty={dirty}
+        error={error}
+        onSubmit={submit}
+        busy={busy}
+        submitLabel={busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : "Save changes"}
+      >
+        <AmountField id="ed-amt" value={form.amount} onChange={(v) => set({ amount: v })} currency={cur ?? undefined}>
+          {cur && (
+            <div className="flex flex-col gap-3 rounded-xl bg-tile-2 px-3.5 py-3">
+              <span className="tabular text-sm">
+                <span className="font-semibold">
+                  Paid {formatExact(originalMinor!, cur)} at {rateText(Number(entry.fx_rate), cur)}
+                </span>
+                <span className="text-muted"> · rate from {shortDate(entry.fx_date ?? entry.date)}</span>
               </span>
-              <span className="text-muted"> · rate from {shortDate(entry.fx_date ?? entry.date)}</span>
-            </span>
-            <Labeled id="ed-charged" label={`Charged in ${baseCurrency()}`}>
-              <input
-                id="ed-charged"
-                type="text"
-                inputMode="decimal"
-                placeholder={showTyped(toField(atRate))}
-                value={showTyped(charged)}
-                onChange={(e) => setCharged(cleanTyped(e.target.value))}
-                className={`${FIELD} tabular`}
-              />
-            </Labeled>
-            <span className="-mt-1.5 text-xs text-muted">Change it to match your bank statement, fees included.</span>
-          </div>
-        )}
-      </AmountField>
-      {isExpense && (
-        <Labeled id="ed-cat" label="Category">
-          <select
-            id="ed-cat"
-            value={form.categoryId}
-            onChange={(e) => set({ categoryId: e.target.value })}
-            className={FIELD}
-          >
-            {[...model.flex, ...model.fixed].map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.type === "flexible" ? "flexible" : "fixed"}
-              </option>
-            ))}
-          </select>
-          {!!entry.split?.length && (
-            <span className="text-[13px] text-pretty text-muted">
-              {keepsSplit
-                ? `Split: ${rescaleSplit(entry.split, Math.max(amount, 0))
-                    .map((x) => `${model.byId.get(x.category_id)?.name ?? "Uncategorised"} ${inr(x.amount)}`)
-                    .join(" · ")}. Picking another category removes the split.`
-                : "Saving moves all of it to this category and removes the split."}
-            </span>
+              <Labeled id="ed-charged" label={`Charged in ${baseCurrency()}`}>
+                <input
+                  id="ed-charged"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={showTyped(toField(atRate))}
+                  value={showTyped(charged)}
+                  onChange={(e) => setCharged(cleanTyped(e.target.value))}
+                  className={`${FIELD} tabular`}
+                />
+              </Labeled>
+              <span className="-mt-1.5 text-xs text-muted">Change it to match your bank statement, fees included.</span>
+            </div>
           )}
-        </Labeled>
-      )}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
-        <DateField ctx={ctx} id="ed-date" label="Date" value={form.date} onChange={(date) => set({ date })} />
-        <Labeled id="ed-note" label="Note">
-          <input
-            id="ed-note"
-            type="text"
-            value={form.note}
-            onChange={(e) => set({ note: e.target.value })}
-            className={FIELD}
-          />
-        </Labeled>
+        </AmountField>
         {isExpense && (
-          <Labeled id="ed-payee" label="Payee" optional>
+          <Labeled id="ed-cat" label="Category">
+            <select
+              id="ed-cat"
+              value={form.categoryId}
+              onChange={(e) => set({ categoryId: e.target.value })}
+              className={FIELD}
+            >
+              {[...model.flex, ...model.fixed].map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {c.type === "flexible" ? "flexible" : "fixed"}
+                </option>
+              ))}
+            </select>
+            {!!entry.split?.length && (
+              <span className="text-[13px] text-pretty text-muted">
+                {keepsSplit
+                  ? `Split: ${rescaleSplit(entry.split, Math.max(amount, 0))
+                      .map((x) => `${model.byId.get(x.category_id)?.name ?? "Uncategorised"} ${inr(x.amount)}`)
+                      .join(" · ")}. Picking another category removes the split.`
+                  : "Saving moves all of it to this category and removes the split."}
+              </span>
+            )}
+          </Labeled>
+        )}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
+          <DateField ctx={ctx} id="ed-date" label="Date" value={form.date} onChange={(date) => set({ date })} />
+          <Labeled id="ed-note" label="Note">
             <input
-              id="ed-payee"
+              id="ed-note"
               type="text"
-              maxLength={120}
-              value={form.payee}
-              onChange={(e) => set({ payee: e.target.value })}
+              value={form.note}
+              onChange={(e) => set({ note: e.target.value })}
               className={FIELD}
             />
           </Labeled>
+          {isExpense && (
+            <Labeled id="ed-payee" label="Payee" optional>
+              <input
+                id="ed-payee"
+                type="text"
+                maxLength={120}
+                value={form.payee}
+                onChange={(e) => set({ payee: e.target.value })}
+                className={FIELD}
+              />
+            </Labeled>
+          )}
+        </div>
+        {canOwe && (
+          <SwitchRow
+            title="Others owe me part of this"
+            sub="Only your share counts toward your budget"
+            on={form.owe}
+            onToggle={() => set({ owe: !form.owe })}
+          >
+            <PeopleSplit
+              id="ed-owe"
+              amount={amount}
+              people={form.people}
+              value={form.owed}
+              onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { owed: c.value }) })}
+              backOf={(p) => back[p] ?? 0}
+            />
+          </SwitchRow>
         )}
-      </div>
-      {canOwe && (
-        <SwitchRow
-          title="Others owe me part of this"
-          sub="Only your share counts toward your budget"
-          on={form.owe}
-          onToggle={() => set({ owe: !form.owe })}
-        >
-          <PeopleSplit
-            id="ed-owe"
-            amount={amount}
-            people={form.people}
-            value={form.owed}
-            onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { owed: c.value }) })}
-            backOf={(p) => back[p] ?? 0}
+        {isExpense && (
+          <MethodPicker
+            id="ed-method"
+            value={form.method}
+            onChange={(method) => set({ method })}
+            hint="Tracking only: it doesn’t change any numbers."
           />
-        </SwitchRow>
-      )}
-      {isExpense && (
-        <MethodPicker
-          id="ed-method"
-          value={form.method}
-          onChange={(method) => set({ method })}
-          hint="Tracking only: it doesn’t change any numbers."
-        />
-      )}
-      {isExpense && form.method === "credit_card" && (
-        <CardBox
-          ctx={ctx}
-          id="ed-card"
-          where="entry"
-          value={form.cardId}
-          onChange={(cardId) => set({ cardId })}
-          missing={cardMissing}
-          exceptId={entry.id}
-        />
-      )}
-      <button
-        type="button"
-        onClick={remove}
-        disabled={busy}
-        className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger disabled:opacity-60"
-      >
-        <Trash2 size={14} />
-        Delete this entry
-      </button>
-      <Preview {...safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget)} />
-    </Dialog>
+        )}
+        {isExpense && form.method === "credit_card" && (
+          <CardBox
+            ctx={ctx}
+            id="ed-card"
+            where="entry"
+            value={form.cardId}
+            onChange={(cardId) => set({ cardId })}
+            missing={cardMissing}
+            exceptId={entry.id}
+          />
+        )}
+        <button
+          type="button"
+          onClick={remove}
+          disabled={busy}
+          className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger disabled:opacity-60"
+        >
+          <Trash2 size={14} />
+          Delete this entry
+        </button>
+        <Preview {...safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget)} />
+      </Dialog>
+    </>
   );
 }

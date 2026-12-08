@@ -31,6 +31,7 @@ import {
   CircleEllipsis,
   CreditCard,
   GripVertical,
+  HandCoins,
   ListFilter,
   Search,
   Smartphone,
@@ -40,7 +41,8 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, formatTrimmed, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
-import { backByTx, deleteArgs, EVERYDAY, owedBy } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, EVERYDAY, iOwe, owedBy, tiedExtras } from "@/lib/trips.mjs";
+import { useExtraChoice } from "./ExtraChoice";
 import type { ReimburseOpen } from "./TripReimburse";
 import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
@@ -158,9 +160,16 @@ export default function Ledger({
   /** The phone Ledger page: always expanded, no collapse button. */
   alwaysOpen?: boolean;
 }) {
-  const entries = useMemo(() => all.filter((t) => !(t.type === "repayment" && !t.trip_id)), [all]);
   const bb = useMemo(() => backByTx(EVERYDAY, all), [all]);
-  const owedLeft = useMemo(() => owedBy(EVERYDAY, all).reduce((s, p) => s + p.left, 0), [all]);
+  // An everyday repayment shows under the expenses it paid for; one that paid for none (extra paid
+  // past what was owed, or paying back such an extra) is a row of its own.
+  const entries = useMemo(
+    () => all.filter((t) => !(t.type === "repayment" && !t.trip_id && !t.extra && bb.uses[t.id])),
+    [all, bb],
+  );
+  const owed = useMemo(() => owedBy(EVERYDAY, all), [all]);
+  const oweLeft = useMemo(() => iOwe(EVERYDAY, all).reduce((s, p) => s + p.left, 0), [all]);
+  const owedLeft = owed.reduce((s, p) => s + p.left, 0);
   const [savedOpen, setOpen] = useState(true);
   const open = alwaysOpen || savedOpen;
   useEffect(() => {
@@ -253,6 +262,7 @@ export default function Ledger({
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
+  const { choose, prompt } = useExtraChoice();
   const sel = picked.filter((id) => entries.some((t) => t.id === id));
   const selExpenses = entries.filter((t) => sel.includes(t.id) && t.type === "expense");
   const selectable = shown.filter((t) => !locked(t));
@@ -263,12 +273,18 @@ export default function Ledger({
     setPicked([]);
     setAsking(false);
   };
-  const bulk = (rpc: string, args: object, message: string, undoRpc: "restore_fields" | "restore_rows") => {
+  const bulk = (
+    rpc: string,
+    args: object,
+    message: string,
+    undoRpc: "restore_fields" | "restore_rows",
+    choice: Parameters<typeof deleteArgs>[2] = {},
+  ) => {
     const db = createClient();
     stopSelecting();
     void act?.(
       // Deleting takes the payments back that went with what's deleted (deleteArgs).
-      () => db.rpc(rpc, rpc === "bulk_delete" ? deleteArgs(sel, all) : { p_ids: sel, ...args }),
+      () => db.rpc(rpc, rpc === "bulk_delete" ? deleteArgs(sel, all, choice) : { p_ids: sel, ...args }),
       message,
       "Couldn’t save. Check your connection and try again. Nothing was changed.",
       (data) => db.rpc(undoRpc, { p_rows: data }),
@@ -294,9 +310,12 @@ export default function Ledger({
       "restore_fields",
     );
   };
-  const remove = () => {
+  const remove = async () => {
     if (sel.length >= 5 && !asking) return setAsking(true);
-    bulk("bulk_delete", {}, `Deleted ${entriesWord(sel.length)}`, "restore_rows");
+    // Extras recorded from what's deleted: you choose what happens to them (Cancel deletes nothing).
+    const choice = await choose(tiedExtras(sel, all));
+    if (!choice) return;
+    bulk("bulk_delete", {}, `Deleted ${entriesWord(sel.length)}`, "restore_rows", choice);
   };
   const liveCards = cards.filter((c) => !c.archived_at);
 
@@ -557,9 +576,11 @@ export default function Ledger({
     // A trip friend paying you back (handoff v6 §7): not income.
     if (t.type === "repayment")
       return {
-        title: `${t.payee} paid you back`,
+        title: t.extra ? `${t.payee} paid you extra` : `${t.payee} paid you back`,
         cat: [
-          "Trip",
+          t.trip_id && "Trip",
+          t.extra === "owe" && "you owe it back",
+          t.extra === "keep" && "kept",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
           t.payment_method === "offset" ? "netted out, no money moved" : "not income",
@@ -572,9 +593,10 @@ export default function Ledger({
     // You paying back someone who paid for you on a trip (handoff v7 §8): not spending.
     if (t.type === "settlement")
       return {
-        title: `You paid ${t.payee} back`,
+        title: t.extra ? `You paid ${t.payee} extra` : `You paid ${t.payee} back`,
         cat: [
-          "Trip",
+          t.trip_id && "Trip",
+          t.extra && "they owe it back",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
           t.payment_method === "offset" ? "netted out, no money moved" : "not spending",
@@ -693,6 +715,7 @@ export default function Ledger({
 
   return (
     <Reveal className="flex flex-col rounded-[18px] border border-line bg-tile p-6" style={{ transitionDelay: ".04s" }}>
+      {prompt}
       <div
         className="flex flex-wrap items-center justify-between gap-3 border-b"
         style={{ paddingBottom: open ? 10 : 0, borderColor: open ? "var(--line-2)" : "transparent" }}
@@ -727,13 +750,27 @@ export default function Ledger({
           <button type="button" onClick={onExport} className={LINK_BUTTON}>
             Export CSV
           </button>
-          {owedLeft > 0 && onReimburse && (
+          {owed.length > 0 && onReimburse && (
             <button
               type="button"
               onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "in" })}
-              className={`${PILL_LINE} ml-2 h-9 px-3.5 text-[13px] text-ink`}
+              className={`${PILL_LINE} ml-2 flex h-9 items-center gap-2 px-3.5 text-[13px] font-bold whitespace-nowrap text-ink`}
             >
-              Record reimbursement · <span className="tabular">{inr(owedLeft)}</span>
+              <HandCoins size={15} aria-hidden />
+              Record reimbursement
+              <span className="tabular font-semibold text-muted">
+                {owedLeft > 0 ? `${inr(owedLeft)} owed` : "all back"}
+              </span>
+            </button>
+          )}
+          {oweLeft > 0 && onReimburse && (
+            <button
+              type="button"
+              onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "out" })}
+              className={`${PILL_LINE} ml-2 flex h-9 items-center gap-2 px-3.5 text-[13px] font-bold whitespace-nowrap text-ink`}
+            >
+              Pay back
+              <span className="tabular font-semibold text-muted">{inr(oweLeft)} you owe</span>
             </button>
           )}
         </span>

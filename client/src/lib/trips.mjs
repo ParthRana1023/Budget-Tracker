@@ -16,7 +16,7 @@ import { inr } from "./money.mjs";
  *   category_id?: string | null, payee?: string | null, shares?: Record<string, number> | null,
  *   goal_cover?: number | null, from_goal?: string | null, from_reserve?: boolean | null,
  *   source?: string | null, created_at?: string, paid_by?: string | null, my_share?: number | null,
- *   repays?: string | null, via?: string | null, payment_method?: string | null }} Entry
+ *   repays?: string | null, via?: string | null, payment_method?: string | null, extra?: string | null }} Entry
  */
 
 /** The split row for you; the others are names. */
@@ -93,14 +93,21 @@ export function owedBy(trip, entries) {
         p.owed += Number(v);
         p.items++;
       }
-    else if (t.type === "repayment" && t.payee) row(t.payee).back += Number(t.amount);
+    else if (t.type === "repayment" && t.payee && !t.extra) row(t.payee).back += Number(t.amount);
+    else if (t.type === "settlement" && t.payee && t.extra === "owe") {
+      // You paid them more than you owed, and they owe it back.
+      const p = row(t.payee);
+      p.owed += Number(t.amount);
+      p.items++;
+    }
   }
   const list = [...people.values()].map((p) => ({ ...p, left: Math.max(0, p.owed - p.back) }));
   return list.sort((a, b) => Number(a.left === 0) - Number(b.left === 0));
 }
 
 /**
- * What you owe people who paid for you on the trip (paid_by expenses, your my_share) and what
+ * What you owe people who paid for you on the trip (paid_by expenses, your my_share; extra they
+ * paid you back that you owe them) and what
  * you've paid them back (settlements, netted ones too). Paid-up people last.
  * @param {Trip} trip @param {Entry[]} entries
  * @returns {Array<{ name: string, owe: number, paid: number, left: number, items: number }>}
@@ -118,7 +125,13 @@ export function iOwe(trip, entries) {
       const p = row(t.paid_by);
       p.owe += Number(t.my_share ?? 0);
       p.items++;
-    } else if (t.type === "settlement" && t.payee) row(t.payee).paid += Number(t.amount);
+    } else if (t.type === "settlement" && t.payee && !t.extra) row(t.payee).paid += Number(t.amount);
+    else if (t.type === "repayment" && t.payee && t.extra === "owe") {
+      // They paid you more than they owed, and you owe it back.
+      const p = row(t.payee);
+      p.owe += Number(t.amount);
+      p.items++;
+    }
   }
   const list = [...people.values()].map((p) => ({ ...p, left: Math.max(0, p.owe - p.paid) }));
   return list.sort((a, b) => Number(a.left === 0) - Number(b.left === 0));
@@ -183,7 +196,7 @@ export const backByTx = (trip, entries) =>
   alloc(
     entries.filter((x) => on(x, trip) && x.type === "expense" && x.shares && Object.keys(x.shares).length),
     (x, p) => (x.shares?.[p] != null ? Number(x.shares[p]) : null),
-    entries.filter((r) => on(r, trip) && r.type === "repayment" && r.payee),
+    entries.filter((r) => on(r, trip) && r.type === "repayment" && r.payee && !r.extra),
   );
 
 /** What you paid back, per expense someone else paid for you. @param {Trip} trip @param {Entry[]} entries */
@@ -191,13 +204,14 @@ export const outByTx = (trip, entries) =>
   alloc(
     entries.filter((x) => on(x, trip) && x.type === "expense" && x.paid_by),
     (x, p) => (x.paid_by === p ? Number(x.my_share ?? 0) : null),
-    entries.filter((r) => on(r, trip) && r.type === "settlement" && r.payee),
+    entries.filter((r) => on(r, trip) && r.type === "settlement" && r.payee && !r.extra),
   );
 
 /**
  * What deleting the expenses `ids` takes with it, as if they had never been logged: a payment that
  * only went to them goes too; one that also went to other expenses (or wasn't fully placed) keeps
  * the rest. A netted payment's other half (same person, day and amount, offset) changes with it.
+ * An extra recorded from one of them isn't a payment for it: you choose what happens to it (tiedExtras).
  * @param {string[]} ids @param {Entry[]} entries
  * @returns {{ drop: string[], shrink: Array<{ id: string, amount: number }> }}
  */
@@ -242,12 +256,28 @@ export function paymentsFor(ids, entries) {
 }
 
 /**
- * bulk_delete's arguments for deleting `ids` with the payments that go with them (paymentsFor).
- * @param {string[]} ids @param {Entry[]} entries
+ * Extras (paid past what was owed) recorded from the expenses `ids`: deleting those asks what
+ * happens to each.
+ * @template {Entry} T
+ * @param {string[]} ids @param {T[]} entries @returns {T[]}
  */
-export function deleteArgs(ids, entries) {
+export const tiedExtras = (ids, entries) => entries.filter((t) => t.extra && t.repays && ids.includes(t.repays));
+
+/**
+ * bulk_delete's arguments for deleting `ids` with the payments that go with them (paymentsFor).
+ * `choice` says what happens to each tied extra (tiedExtras): "drop" deletes it, "owe" / "keep"
+ * keeps it on its own as that; one not in it stays as it is, untied.
+ * @param {string[]} ids @param {Entry[]} entries @param {Record<string, "owe" | "keep" | "drop">} [choice]
+ */
+export function deleteArgs(ids, entries, choice = {}) {
   const { drop, shrink } = paymentsFor(ids, entries);
-  return { p_ids: [...new Set([...ids, ...drop])], p_shrink: shrink.filter((x) => !ids.includes(x.id)) };
+  const extras = tiedExtras(ids, entries);
+  const gone = extras.filter((t) => choice[t.id] === "drop").map((t) => t.id);
+  return {
+    p_ids: [...new Set([...ids, ...drop, ...gone])],
+    p_shrink: shrink.filter((x) => !ids.includes(x.id)),
+    p_detach: extras.filter((t) => choice[t.id] !== "drop").map((t) => ({ id: t.id, extra: choice[t.id] ?? t.extra })),
+  };
 }
 
 /**
@@ -278,23 +308,28 @@ export function tripPeople(trip, entries) {
 
 /**
  * @typedef {{ type: "repayment" | "settlement", payee: string, amount: number, payment_method: string,
- *   via?: string, repays?: string }} ReimbRow
+ *   via?: string, repays?: string, extra?: string }} ReimbRow
  */
 
 /**
  * Record reimbursement (Trips.dc.html savePay): the rows to add, or what's wrong.
  * "in": `person` paid you back. With `auto`, past their own share it covers others who owe you
- * (via: person). Without it, it's for `person` alone (and `repays`, if given).
+ * (via: person), or with `cover` the amounts given for each; or, with `extra` "owe" / "keep", the
+ * part past their own share is one extra row: you owe it back, or it's yours. Without `auto`, it's
+ * for `person` alone (and `repays`, if given).
  * "out": you paid `person` back. `offset` first nets what they owe you against it (a settlement
  * and a repayment, both `offset`, moving nothing). With `auto` and no `repays`, past what you owe
- * them it covers others you owe (via: person).
+ * them it covers others you owe (via: person), or with `cover` the amounts given; with `extra` "owe",
+ * past all you owe them is one extra row they owe you back.
  * Callers add trip_id, date, note.
  * @param {Trip} trip @param {Entry[]} entries
  * @param {{ dir: "in" | "out", person: string, amount: number, how: string, auto?: boolean,
- *   repays?: string | null, offset?: boolean }} f amount: minor units, besides any netting
+ *   repays?: string | null, offset?: boolean, extra?: "others" | "owe" | "keep",
+ *   cover?: Record<string, number> }} f amount: minor units, besides any netting
  * @returns {{ error: string } | { error?: undefined, rows: ReimbRow[], parts: Array<[string, number]>,
- *   netted: number, rest: number }}
- *   parts: who each paid amount covers; rest: still owed between you and `person` that way after this
+ *   netted: number, rest: number, over: number }}
+ *   parts: who each paid amount covers (an extra row isn't a part); rest: still owed between you and
+ *   `person` that way after this; over: paid past what `person` owes ("in" with `auto`)
  */
 export function reimburse(trip, entries, f) {
   const ps = tripPeople(trip, entries);
@@ -317,6 +352,53 @@ export function reimburse(trip, entries, f) {
           { type: "repayment", payee: f.person, amount: off, payment_method: "offset" },
         ]
       : [];
+    // Paid past all you owe them: they owe the extra back, or (header, `cover`) it covers others you owe.
+    const over = Math.max(0, a + off - me.oLeft);
+    const own = Math.max(0, me.oLeft - off);
+    if (over > 0 && f.extra === "owe") {
+      /** @type {ReimbRow[]} */
+      const paid =
+        own > 0 ? [{ type: "settlement", payee: f.person, amount: own, payment_method: f.how, ...link }] : [];
+      return {
+        rows: [
+          ...net,
+          ...paid,
+          { type: "settlement", payee: f.person, amount: over, payment_method: f.how, extra: "owe", ...link },
+        ],
+        parts: own > 0 ? [[f.person, own]] : [],
+        netted: off,
+        rest: 0,
+        over,
+      };
+    }
+    if (over > 0 && f.cover && f.auto && !x) {
+      /** @type {Array<[string, number]>} */
+      const parts = own > 0 ? [[f.person, own]] : [];
+      let placed = 0;
+      for (const [name, v0] of Object.entries(f.cover)) {
+        const v = Math.round(v0);
+        if (!(v > 0)) continue;
+        const p = ps.find((q) => q.name === name && q.name !== f.person && q.oLeft > 0);
+        if (!p) return { error: `You don’t owe ${name} anything.` };
+        if (v > p.oLeft) return { error: `You only owe ${name} ${inr(p.oLeft)}.` };
+        parts.push([name, v]);
+        placed += v;
+      }
+      if (placed !== over) return { error: `Spread all of the extra ${inr(over)}: ${inr(placed)} placed so far.` };
+      return {
+        rows: [
+          ...net,
+          ...parts.map(
+            ([p, v]) =>
+              /** @type {ReimbRow} */ ({ type: "settlement", payee: p, amount: v, payment_method: f.how, ...via(p) }),
+          ),
+        ],
+        parts,
+        netted: off,
+        rest: 0,
+        over,
+      };
+    }
     if (f.auto && !x) {
       // Them first, then everyone else you still owe.
       const order = [me, ...ps.filter((p) => p.name !== f.person && p.oLeft > 0)];
@@ -331,7 +413,7 @@ export function reimburse(trip, entries, f) {
         if (v > 0) parts.push([p.name, v]);
         rem -= v;
       }
-      const own = parts.find((q) => q[0] === f.person)?.[1] ?? 0;
+      const mineNow = parts.find((q) => q[0] === f.person)?.[1] ?? 0;
       return {
         rows: [
           ...net,
@@ -342,7 +424,8 @@ export function reimburse(trip, entries, f) {
         ],
         parts,
         netted: off,
-        rest: me.oLeft - off - own,
+        rest: me.oLeft - off - mineNow,
+        over,
       };
     }
     if (a + off > me.oLeft)
@@ -351,13 +434,33 @@ export function reimburse(trip, entries, f) {
       };
     /** @type {ReimbRow[]} */
     const paid = a ? [{ type: "settlement", payee: f.person, amount: a, payment_method: f.how, ...link }] : [];
-    return { rows: [...net, ...paid], parts: a ? [[f.person, a]] : [], netted: off, rest: me.oLeft - a - off };
+    return { rows: [...net, ...paid], parts: a ? [[f.person, a]] : [], netted: off, rest: me.oLeft - a - off, over: 0 };
   }
   if (!(a > 0)) return { error: `Enter an amount above ${inr(0)}.` };
   /** @type {Array<[string, number]>} */
   const parts = [];
-  if (f.auto) {
-    const order = [me, ...ps.filter((p) => p.name !== f.person)].filter((p) => p.left > 0);
+  /** @type {ReimbRow[]} */
+  const more = [];
+  const over = f.auto ? Math.max(0, a - me.left) : 0;
+  const others = ps.filter((p) => p.name !== f.person && p.left > 0);
+  if (over > 0 && f.extra && f.extra !== "others") {
+    if (me.left > 0) parts.push([f.person, me.left]);
+    more.push({ type: "repayment", payee: f.person, amount: over, payment_method: f.how, extra: f.extra, ...link });
+  } else if (over > 0 && f.cover) {
+    if (me.left > 0) parts.push([f.person, me.left]);
+    let placed = 0;
+    for (const [name, v0] of Object.entries(f.cover)) {
+      const v = Math.round(v0);
+      if (!(v > 0)) continue;
+      const p = others.find((q) => q.name === name);
+      if (!p) return { error: `${name} doesn’t owe you anything.` };
+      if (v > p.left) return { error: `${name} only owes ${inr(p.left)}.` };
+      parts.push([name, v]);
+      placed += v;
+    }
+    if (placed !== over) return { error: `Spread all of the extra ${inr(over)}: ${inr(placed)} placed so far.` };
+  } else if (f.auto) {
+    const order = [me, ...others].filter((p) => p.left > 0);
     const all = order.reduce((s, p) => s + p.left, 0);
     if (a > all) return { error: `That’s ${inr(a - all)} more than everyone owes you together (${inr(all)}).` };
     let rem = a;
@@ -370,23 +473,91 @@ export function reimburse(trip, entries, f) {
     if (a > me.left) return { error: `${f.person} only owes ${inr(me.left)}.` };
     parts.push([f.person, a]);
   }
-  const single = parts.length === 1 && parts[0][0] === f.person;
   return {
-    rows: parts.map(
-      ([p, v]) =>
-        /** @type {ReimbRow} */ ({
-          type: "repayment",
-          payee: p,
-          amount: v,
-          payment_method: f.how,
-          ...(single ? link : {}),
-          ...via(p),
-        }),
-    ),
+    rows: [
+      ...parts.map(
+        ([p, v]) =>
+          /** @type {ReimbRow} */ ({
+            type: "repayment",
+            payee: p,
+            amount: v,
+            payment_method: f.how,
+            ...(p === f.person ? link : {}),
+            ...via(p),
+          }),
+      ),
+      ...more,
+    ],
     parts,
     netted: 0,
     rest: me.left - (parts.find((q) => q[0] === f.person)?.[1] ?? 0),
+    over,
   };
+}
+
+/**
+ * Forgive the rest: after `rows` (Record reimbursement's), what `person` still owes is let go. Each
+ * open share of theirs drops to what's paid back on it (gone at 0), so the rest counts as yours.
+ * Only the linked expense with `txId`, else all of theirs; none dated before `from` (closed cycles).
+ * @param {Trip} trip @param {Entry[]} entries @param {Array<Partial<Entry> & { date: string }>} rows
+ * @param {string} person @param {{ txId?: string | null, from?: string }} [opts]
+ * @returns {{ changes: Array<{ id: string, shares: Record<string, number> }>, amount: number }}
+ */
+export function forgiveShares(trip, entries, rows, person, { txId = null, from = "" } = {}) {
+  const now = new Date().toISOString();
+  const sim = [
+    ...entries,
+    ...rows.map((r, i) => /** @type {Entry} */ ({ id: `new:${i}`, trip_id: trip.id ?? null, created_at: now, ...r })),
+  ];
+  const { back } = backByTx(trip, sim);
+  /** @type {Array<{ id: string, shares: Record<string, number> }>} */
+  const changes = [];
+  let amount = 0;
+  for (const x of entries) {
+    if (!on(x, trip) || x.type !== "expense" || x.shares?.[person] == null) continue;
+    if ((txId && x.id !== txId) || x.date < from) continue;
+    const got = back[x.id]?.[person] ?? 0,
+      sh = Number(x.shares[person]);
+    if (got >= sh) continue;
+    amount += sh - got;
+    const rest = Object.fromEntries(
+      Object.entries(x.shares)
+        .filter(([k]) => k !== person)
+        .map(([k, v]) => [k, Number(v)]),
+    );
+    changes.push({ id: x.id, shares: got > 0 ? { ...rest, [person]: got } : rest });
+  }
+  return { changes, amount };
+}
+
+/**
+ * The other way (you paid `person` back a rounded amount and they let the rest go): your share of
+ * each expense they paid for you drops to what you've paid on it. One with nothing paid on it stays
+ * (a share can't be 0). Same `txId` / `from` as forgiveShares.
+ * @param {Trip} trip @param {Entry[]} entries @param {Array<Partial<Entry> & { date: string }>} rows
+ * @param {string} person @param {{ txId?: string | null, from?: string }} [opts]
+ * @returns {{ changes: Array<{ id: string, my_share: number }>, amount: number }}
+ */
+export function forgiveMine(trip, entries, rows, person, { txId = null, from = "" } = {}) {
+  const now = new Date().toISOString();
+  const sim = [
+    ...entries,
+    ...rows.map((r, i) => /** @type {Entry} */ ({ id: `new:${i}`, trip_id: trip.id ?? null, created_at: now, ...r })),
+  ];
+  const { back } = outByTx(trip, sim);
+  /** @type {Array<{ id: string, my_share: number }>} */
+  const changes = [];
+  let amount = 0;
+  for (const x of entries) {
+    if (!on(x, trip) || x.type !== "expense" || x.paid_by !== person) continue;
+    if ((txId && x.id !== txId) || x.date < from) continue;
+    const paid = back[x.id]?.[person] ?? 0,
+      sh = Number(x.my_share ?? 0);
+    if (paid <= 0 || paid >= sh) continue;
+    amount += sh - paid;
+    changes.push({ id: x.id, my_share: paid });
+  }
+  return { changes, amount };
 }
 
 /**

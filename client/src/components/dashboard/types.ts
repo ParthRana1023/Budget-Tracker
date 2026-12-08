@@ -65,6 +65,8 @@ export interface Tx {
   repays?: string | null;
   /** repayment / settlement: who handed the money over, when it isn't the payee. */
   via?: string | null;
+  /** repayment: paid past what they owed, "owe" (you owe it back) or "keep" (yours). */
+  extra?: "owe" | "keep" | null;
   /** The card on credit-card spend and card payments (credit_cards.id); null otherwise. */
   card_id?: string | null;
   /** A split expense (handoff v4 §7): base amounts per category; category_id is the first part's. */

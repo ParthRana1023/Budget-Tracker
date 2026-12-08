@@ -8,7 +8,8 @@ import { ChevronRight, Trash2, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
-import { backByTx, deleteArgs, goalHeld, overlapOf, YOU } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras, YOU } from "@/lib/trips.mjs";
+import { useExtraChoice } from "./ExtraChoice";
 import { tripCharge } from "@/lib/cycleModel.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
@@ -603,6 +604,7 @@ export function TripExpenseDialog({
     split: splitFrom(tx ?? undefined),
   });
   const [cardMissing, setCardMissing] = useState(false);
+  const { choose, prompt } = useExtraChoice();
   const amount = fx.toBase(form.amount).amount;
   const v = form.split;
   // A share can't go below what that person already paid back on it.
@@ -697,11 +699,13 @@ export function TripExpenseDialog({
     );
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!tx) return;
+    const choice = await choose(tiedExtras([tx.id], ctx.transactions));
+    if (!choice) return;
     const db = createClient();
     save(
-      () => db.rpc("bulk_delete", deleteArgs([tx.id], ctx.transactions)),
+      () => db.rpc("bulk_delete", deleteArgs([tx.id], ctx.transactions, choice)),
       async (snapshot) => {
         onClose();
         await ctx.saved(`${tx.note || "Expense"} deleted`, () => db.rpc("restore_rows", { p_rows: snapshot }));
@@ -710,256 +714,263 @@ export function TripExpenseDialog({
   };
 
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      eyebrow={trip.name}
-      title={tx ? "Edit expense" : "Add expense"}
-      size="lg"
-      dirty={dirty}
-      error={error}
-      onSubmit={submit}
-      busy={busy}
-      submitLabel={
-        busy
-          ? "Saving…"
-          : error === SAVE_FAILED
-            ? "Try again"
-            : tx
-              ? "Save"
-              : amount > 0
-                ? `Add ${inr(amount)}`
-                : "Add expense"
-      }
-    >
-      <AmountField
-        id="tx-amt"
-        value={form.amount}
-        onChange={(a) => set({ amount: a })}
-        currency={fx.currency}
-        chip={<CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />}
+    <>
+      {prompt}
+      <Dialog
+        open
+        onClose={onClose}
+        eyebrow={trip.name}
+        title={tx ? "Edit expense" : "Add expense"}
+        size="lg"
+        dirty={dirty}
+        error={error}
+        onSubmit={submit}
+        busy={busy}
+        submitLabel={
+          busy
+            ? "Saving…"
+            : error === SAVE_FAILED
+              ? "Try again"
+              : tx
+                ? "Save"
+                : amount > 0
+                  ? `Add ${inr(amount)}`
+                  : "Add expense"
+        }
       >
-        {fx.listOpen && (
-          <CurrencyList
-            value={fx.currency}
-            onPick={(c) => {
-              fx.setCurrency(c);
-              set({ amount: "" });
-            }}
-            onClose={() => fx.setListOpen(false)}
-          />
-        )}
-        <RateLine fx={fx} typed={form.amount} cycleStart={period.startStr} ownRate id="tx" />
-      </AmountField>
-
-      <div className="flex flex-col gap-2">
-        <span id="tx-cat-l" className="eyebrow">
-          Category
-        </span>
-        <div role="radiogroup" aria-labelledby="tx-cat-l" className="flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              role="radio"
-              aria-checked={form.cat === c.key}
-              onClick={() => set({ cat: c.key })}
-              className={CHIP}
-              style={pill(form.cat === c.key)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
-        <Labeled id="tx-note" label="Note">
-          <input
-            id="tx-note"
-            value={form.note}
-            maxLength={200}
-            onChange={(e) => set({ note: e.target.value })}
-            placeholder="Dinner at the beach shack"
-            autoComplete="off"
-            className={FIELD}
-          />
-        </Labeled>
-        <Labeled id="tx-payee" label="Paid to" optional>
-          <input
-            id="tx-payee"
-            value={form.payee}
-            maxLength={120}
-            onChange={(e) => set({ payee: e.target.value })}
-            placeholder="Shop or person"
-            autoComplete="off"
-            className={FIELD}
-          />
-        </Labeled>
-      </div>
-      <div className="flex flex-col gap-2">
-        <DatePicker
-          id="tx-date"
-          label="Date"
-          value={form.date}
-          onChange={(e) => set({ date: e.target.value })}
-          today={today}
-          min={min}
-          max={trip.end_date}
-          kind="any"
-        />
-        <span className="text-[13px] text-muted">
-          {form.date < trip.start_date ? "Before the trip, so it counts as a booking." : "During the trip."}
-        </span>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <span id="tx-who" className="eyebrow">
-          Who paid
-        </span>
-        <div role="radiogroup" aria-labelledby="tx-who" className={SEG}>
-          {(
-            [
-              ["me", "I paid"],
-              ["other", "Someone else paid"],
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={form.who === k}
-              onClick={() => set({ who: k })}
-              className="min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 text-sm font-semibold transition-[background,color] duration-200"
-              style={segBtn(form.who === k)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-      {other ? (
-        <div className="flex flex-col gap-3.5 rounded-[14px] border border-line-2 p-4">
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-semibold">Who paid for it?</span>
-            <div className="flex flex-wrap gap-1.5">
-              {form.people.map((p) => {
-                const on = form.paidBy === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set({ paidBy: p })}
-                    className={CHIP}
-                    style={pill(on)}
-                  >
-                    {on ? "✓ " : ""}
-                    {p}
-                  </button>
-                );
-              })}
-            </div>
-            <AddName
-              id="tx-payer"
-              small
-              onAdd={(n) => {
-                if (n.toLowerCase() === YOU.toLowerCase()) return;
-                const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
-                set({ paidBy: known, people: form.people.includes(known) ? form.people : [...form.people, known] });
+        <AmountField
+          id="tx-amt"
+          value={form.amount}
+          onChange={(a) => set({ amount: a })}
+          currency={fx.currency}
+          chip={
+            <CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />
+          }
+        >
+          {fx.listOpen && (
+            <CurrencyList
+              value={fx.currency}
+              onPick={(c) => {
+                fx.setCurrency(c);
+                set({ amount: "" });
               }}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="tx-share" className="text-sm font-semibold">
-              Your share
-            </label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ["Half", 2],
-                  ["A third", 3],
-                  ["All of it", 1],
-                ] as const
-              ).map(([l, n]) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => set({ myShare: String(Math.round(((parseFloat(form.amount) || 0) / n) * 100) / 100) })}
-                  className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold text-ink hover:border-ink-2"
-                >
-                  {l}
-                </button>
-              ))}
-              <span className="flex h-10 w-[130px] items-center gap-1 rounded-xl border border-line-2 bg-tile-2 px-3 focus-within:border-lime">
-                <span className="text-muted">{currencySymbol(fx.currency)}</span>
-                <input
-                  id="tx-share"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={showTyped(form.myShare)}
-                  onChange={(e) => set({ myShare: cleanAmount(e.target.value) })}
-                  placeholder="0"
-                  className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
-                />
-              </span>
-            </div>
-            {form.paidBy && myShare > 0 && (
-              <span
-                className="tabular text-[13px] text-pretty"
-                style={{ color: myShare > amount ? "var(--danger)" : "var(--ink-2)" }}
-              >
-                You owe {form.paidBy} {inr(myShare)}. Only your share counts toward the trip; paying it back later
-                doesn’t count again.
-              </span>
-            )}
-          </div>
-        </div>
-      ) : (
-        <>
-          <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />
-          {form.method === "credit_card" && (
-            <CardBox
-              ctx={ctx}
-              id="tx-card"
-              where="expense"
-              value={form.cardId}
-              onChange={(cardId) => set({ cardId })}
-              missing={cardMissing}
-              exceptId={tx?.id}
+              onClose={() => fx.setListOpen(false)}
             />
           )}
-          {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
+          <RateLine fx={fx} typed={form.amount} cycleStart={period.startStr} ownRate id="tx" />
+        </AmountField>
 
-          <SwitchRow
-            title="I paid for others too"
-            sub="Only your share counts toward the trip. Track what the others owe you."
-            on={form.splitOn}
-            onToggle={() => set({ splitOn: !form.splitOn })}
-          >
-            <PeopleSplit
-              id="tx"
-              amount={amount}
-              people={form.people}
-              value={v}
-              onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { split: c.value }) })}
-              backOf={(p) => back[p] ?? 0}
+        <div className="flex flex-col gap-2">
+          <span id="tx-cat-l" className="eyebrow">
+            Category
+          </span>
+          <div role="radiogroup" aria-labelledby="tx-cat-l" className="flex flex-wrap gap-1.5">
+            {chips.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                role="radio"
+                aria-checked={form.cat === c.key}
+                onClick={() => set({ cat: c.key })}
+                className={CHIP}
+                style={pill(form.cat === c.key)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
+          <Labeled id="tx-note" label="Note">
+            <input
+              id="tx-note"
+              value={form.note}
+              maxLength={200}
+              onChange={(e) => set({ note: e.target.value })}
+              placeholder="Dinner at the beach shack"
+              autoComplete="off"
+              className={FIELD}
             />
-          </SwitchRow>
-        </>
-      )}
+          </Labeled>
+          <Labeled id="tx-payee" label="Paid to" optional>
+            <input
+              id="tx-payee"
+              value={form.payee}
+              maxLength={120}
+              onChange={(e) => set({ payee: e.target.value })}
+              placeholder="Shop or person"
+              autoComplete="off"
+              className={FIELD}
+            />
+          </Labeled>
+        </div>
+        <div className="flex flex-col gap-2">
+          <DatePicker
+            id="tx-date"
+            label="Date"
+            value={form.date}
+            onChange={(e) => set({ date: e.target.value })}
+            today={today}
+            min={min}
+            max={trip.end_date}
+            kind="any"
+          />
+          <span className="text-[13px] text-muted">
+            {form.date < trip.start_date ? "Before the trip, so it counts as a booking." : "During the trip."}
+          </span>
+        </div>
 
-      {tx && (
-        <button
-          type="button"
-          onClick={remove}
-          disabled={busy}
-          className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger disabled:opacity-60"
-        >
-          <Trash2 size={14} aria-hidden />
-          Delete
-        </button>
-      )}
-    </Dialog>
+        <div className="flex flex-col gap-2">
+          <span id="tx-who" className="eyebrow">
+            Who paid
+          </span>
+          <div role="radiogroup" aria-labelledby="tx-who" className={SEG}>
+            {(
+              [
+                ["me", "I paid"],
+                ["other", "Someone else paid"],
+              ] as const
+            ).map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={form.who === k}
+                onClick={() => set({ who: k })}
+                className="min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 text-sm font-semibold transition-[background,color] duration-200"
+                style={segBtn(form.who === k)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        {other ? (
+          <div className="flex flex-col gap-3.5 rounded-[14px] border border-line-2 p-4">
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-semibold">Who paid for it?</span>
+              <div className="flex flex-wrap gap-1.5">
+                {form.people.map((p) => {
+                  const on = form.paidBy === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => set({ paidBy: p })}
+                      className={CHIP}
+                      style={pill(on)}
+                    >
+                      {on ? "✓ " : ""}
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+              <AddName
+                id="tx-payer"
+                small
+                onAdd={(n) => {
+                  if (n.toLowerCase() === YOU.toLowerCase()) return;
+                  const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
+                  set({ paidBy: known, people: form.people.includes(known) ? form.people : [...form.people, known] });
+                }}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="tx-share" className="text-sm font-semibold">
+                Your share
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["Half", 2],
+                    ["A third", 3],
+                    ["All of it", 1],
+                  ] as const
+                ).map(([l, n]) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() =>
+                      set({ myShare: String(Math.round(((parseFloat(form.amount) || 0) / n) * 100) / 100) })
+                    }
+                    className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold text-ink hover:border-ink-2"
+                  >
+                    {l}
+                  </button>
+                ))}
+                <span className="flex h-10 w-[130px] items-center gap-1 rounded-xl border border-line-2 bg-tile-2 px-3 focus-within:border-lime">
+                  <span className="text-muted">{currencySymbol(fx.currency)}</span>
+                  <input
+                    id="tx-share"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={showTyped(form.myShare)}
+                    onChange={(e) => set({ myShare: cleanAmount(e.target.value) })}
+                    placeholder="0"
+                    className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
+                  />
+                </span>
+              </div>
+              {form.paidBy && myShare > 0 && (
+                <span
+                  className="tabular text-[13px] text-pretty"
+                  style={{ color: myShare > amount ? "var(--danger)" : "var(--ink-2)" }}
+                >
+                  You owe {form.paidBy} {inr(myShare)}. Only your share counts toward the trip; paying it back later
+                  doesn’t count again.
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />
+            {form.method === "credit_card" && (
+              <CardBox
+                ctx={ctx}
+                id="tx-card"
+                where="expense"
+                value={form.cardId}
+                onChange={(cardId) => set({ cardId })}
+                missing={cardMissing}
+                exceptId={tx?.id}
+              />
+            )}
+            {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
+
+            <SwitchRow
+              title="I paid for others too"
+              sub="Only your share counts toward the trip. Track what the others owe you."
+              on={form.splitOn}
+              onToggle={() => set({ splitOn: !form.splitOn })}
+            >
+              <PeopleSplit
+                id="tx"
+                amount={amount}
+                people={form.people}
+                value={v}
+                onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { split: c.value }) })}
+                backOf={(p) => back[p] ?? 0}
+              />
+            </SwitchRow>
+          </>
+        )}
+
+        {tx && (
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent py-1 text-sm font-semibold text-danger disabled:opacity-60"
+          >
+            <Trash2 size={14} aria-hidden />
+            Delete
+          </button>
+        )}
+      </Dialog>
+    </>
   );
 }

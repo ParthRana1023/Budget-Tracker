@@ -251,8 +251,12 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
   await expect(page.getByRole("region", { name: /^Trip · Pune · day 1 of 3 · \+1 planned/ })).toBeVisible();
 });
 
-// Handoff §8–§10: someone else paid; only your share counts, and Pay back settles it.
-test("trips: someone else paid, then pay them back; Reports leaves trips out", async ({ page }) => {
+// Handoff §8–§10: someone else paid; only your share counts, and Pay back settles it (rounded down,
+// the rest let go).
+test("trips: someone else paid, then pay them back (rounded, then past it); Reports leaves trips out", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
   await setUpAccount(page);
   await page.goto("/trips");
   await page.getByRole("button", { name: "New trip" }).click();
@@ -283,9 +287,45 @@ test("trips: someone else paid, then pay them back; Reports leaves trips out", a
   await owe.getByRole("button", { name: "Pay back" }).click();
   const pay = page.getByRole("dialog", { name: "Record reimbursement" });
   await expect(pay.getByLabel("Amount you paid")).toHaveValue("1,000");
-  await pay.getByRole("button", { name: "Record ₹1,000 paid" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Paid Kabir ₹1,000 · all square" })).toBeVisible();
+  // Rounded down: Kabir lets the other ₹10 go, so your share is what you paid.
+  await pay.getByLabel("Amount you paid").fill("990");
+  await pay.getByRole("switch", { name: "Kabir let the other ₹10 go" }).click();
+  await pay.getByRole("button", { name: "Record ₹990 paid" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Paid Kabir ₹990 · all square · ₹10 rounded off" }),
+  ).toBeVisible();
   await expect(page.getByTestId("owe-row").filter({ hasText: "Kabir" })).toContainText("Paid back");
+  await expect(page.getByTestId("trip-hero")).toContainText("₹990 of ₹5,000");
+
+  // Paid past what you owe: Kabir owes the extra back, then pays it.
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const cab = page.getByRole("dialog", { name: "Add expense" });
+  await cab.getByLabel("Amount").fill("600");
+  await cab.getByRole("radio", { name: "Stay" }).click();
+  await cab.getByLabel("Note").fill("Cab");
+  await cab.getByRole("radio", { name: "Someone else paid" }).click();
+  await cab.getByLabel("Add a person").fill("Kabir");
+  await cab.getByRole("button", { name: "Add", exact: true }).click();
+  await cab.getByRole("button", { name: "Half" }).click();
+  await cab.getByRole("button", { name: "Add ₹600" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "you owe Kabir ₹300" })).toBeVisible();
+  await page.getByTestId("owe-row").filter({ hasText: "Kabir" }).getByRole("button", { name: "Pay back" }).click();
+  const more = page.getByRole("dialog", { name: "Record reimbursement" });
+  await expect(more.getByLabel("Amount you paid")).toHaveValue("300");
+  await more.getByLabel("Amount you paid").fill("500");
+  await expect(more).toContainText("Kabir will owe you ₹200.");
+  await more.getByRole("button", { name: "Record ₹500 paid" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Paid Kabir ₹500 · all square · Kabir owes you ₹200 back" }),
+  ).toBeVisible();
+  const kabir = page.getByTestId("owed-row").filter({ hasText: "Kabir" });
+  await expect(kabir).toContainText("₹200 to go");
+  await kabir.getByRole("button", { name: "Record payment" }).click();
+  const back = page.getByRole("dialog", { name: "Record reimbursement" });
+  await expect(back.getByLabel("Amount received")).toHaveValue("200");
+  await back.getByRole("button", { name: "Record ₹200" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Kabir is settled" })).toBeVisible();
+  await expect(page.getByTestId("trip-hero")).toContainText("₹1,290 of ₹5,000");
 
   await page.goto("/dashboard?view=reports");
   await expect(page.getByRole("switch", { name: "Include trips" })).toHaveAttribute("aria-checked", "false");
