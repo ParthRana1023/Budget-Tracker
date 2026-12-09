@@ -181,8 +181,11 @@ export default function Goals({
     /** Add money: this cycle's savings, or savings already held from earlier cycles. */
     from: "cycle" as "cycle" | "held",
   });
-  /** Sub-goal lists the user folded away (open by default). */
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  /** Sub-goal lists the user opened (folded by default, v8 §1.5). Adding a sub-goal opens its list. */
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  const unfold = (id: string) => setUnfolded((f) => ({ ...f, [id]: true }));
+  /** Finished goals are listed after the rest only when opened. */
+  const [doneOpen, setDoneOpen] = useState(false);
   // Target in any currency: it follows each cycle's rate (contributions are kept as saved).
   const fx = useForeign(cycleStart);
   const [dirty, setDirty] = useState(false);
@@ -329,7 +332,7 @@ export default function Goals({
       const p = mode.parent;
       if (p && kidsOf(p.id).some((x) => x.name.trim().toLowerCase() === name.toLowerCase()))
         return setError("That sub-goal already exists.");
-      if (p) setFolded((f) => ({ ...f, [p.id]: false }));
+      if (p) unfold(p.id);
       return run(
         () =>
           supabase.from("savings_goals").insert({
@@ -370,7 +373,10 @@ export default function Goals({
               label: "Split into sub-goals",
               icon: <Split size={15} />,
               why: `Share its ${inr(info.get(g.id)!.a.current)} across them. Nothing is lost.`,
-              onPick: () => setMode({ kind: "split", goal: g }),
+              onPick: () => {
+                unfold(g.id);
+                setMode({ kind: "split", goal: g });
+              },
             }
           : {
               label: "Add sub-goal",
@@ -440,7 +446,7 @@ export default function Goals({
     const { a, track } = info.get(g.id)!;
     const subs = kidsOf(g.id),
       isParent = subs.length > 0,
-      expanded = !folded[g.id];
+      expanded = !!unfolded[g.id];
     const pct = a.targetAmount > 0 ? Math.min(1, a.current / a.targetAmount) : 0;
     const reached = a.status === "completed";
     const foot = reached
@@ -566,7 +572,7 @@ export default function Goals({
           <div className="flex basis-full flex-col pl-[clamp(0px,6vw,74px)]">
             <button
               type="button"
-              onClick={() => setFolded((f) => ({ ...f, [g.id]: expanded }))}
+              onClick={() => setUnfolded((f) => ({ ...f, [g.id]: !expanded }))}
               aria-expanded={expanded}
               aria-controls={`subs-${g.id}`}
               className="-ml-2 flex h-8 cursor-pointer items-center gap-1.5 self-start rounded-full border-0 bg-transparent pr-2.5 pl-2 text-[13px] font-semibold text-ink-2 hover:bg-tile-2"
@@ -653,9 +659,17 @@ export default function Goals({
     );
   };
 
+  // Finished: saved reaches the target (a main goal counts its sub-goals together).
+  const finished = top.filter((g) => {
+    const { a } = info.get(g.id)!;
+    return a.targetAmount > 0 && a.current >= a.targetAmount;
+  });
+  const active = top.filter((g) => !finished.includes(g));
+
   return (
     <Reveal
-      className="flex min-w-0 flex-[2_1_340px] flex-col rounded-[18px] border border-line bg-tile p-6"
+      // Side by side with Budgets (≥960px) it takes Budgets' height and scrolls inside (v8 §1.5).
+      className="flex min-w-0 flex-[2_1_340px] flex-col rounded-[18px] border border-line bg-tile p-6 min-[960px]:min-h-[360px] min-[960px]:overflow-y-auto min-[960px]:[contain:size]"
       style={{ transitionDelay: ".08s" }}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line-2 pb-2.5">
@@ -671,7 +685,24 @@ export default function Goals({
           </button>
         </span>
       </div>
-      {top.map(goalRow)}
+      {active.map(goalRow)}
+      {doneOpen && finished.map(goalRow)}
+      {finished.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setDoneOpen(!doneOpen)}
+          aria-expanded={doneOpen}
+          className="flex min-h-11 flex-none cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-[13px] font-semibold text-ink-2 hover:text-ink"
+        >
+          <ChevronDown
+            size={14}
+            aria-hidden
+            className="transition-transform duration-200"
+            style={{ transform: `rotate(${doneOpen ? 180 : 0}deg)` }}
+          />
+          {doneOpen ? "Hide" : "Show"} {finished.length} finished goal{finished.length === 1 ? "" : "s"}
+        </button>
+      )}
       {goals.length === 0 && (
         <div className="flex flex-col items-start gap-2.5 pt-[18px] pb-1">
           <p className="m-0 font-serif text-xl text-pretty text-ink-2 italic">

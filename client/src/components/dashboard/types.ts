@@ -210,8 +210,14 @@ export type Investment = {
   closed_on: string | null;
   closed_amount: number | null;
   closed_gain: number;
+  /** At maturity: pay out, or renew for the same term (v8). */
+  on_mature?: "payout" | "renew" | null;
+  /** PPF's usual monthly contribution (v8). */
+  contrib?: number | null;
   created_at?: string;
 };
+/** What a market-linked investment was worth on a day ("Update value", v8 §3.5). */
+export type InvestmentValue = { id: string; investment_id: string; date: string; value: number };
 /** A trip (v6 §7): one active at a time (ended_at null). Its entries carry trip_id. */
 export type Trip = {
   id: string;

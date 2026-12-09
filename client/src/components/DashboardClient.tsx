@@ -3,7 +3,7 @@
 // Dashboard (design handoff, Dashboard). Numbers come from lib/cycleModel.mjs; this file
 // loads and refreshes the rows, runs the one-tap actions and lays out the cards.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
@@ -45,6 +45,7 @@ import Goals from "./dashboard/Goals";
 import BillsRecurring from "./dashboard/BillsRecurring";
 import Ledger from "./dashboard/Ledger";
 import CardBills from "./dashboard/CardBills";
+import PeopleCard from "./dashboard/PeopleCard";
 import {
   LINK_BUTTON,
   type Category,
@@ -53,6 +54,7 @@ import {
   type Goal,
   type Investment,
   type InvestmentInterest,
+  type InvestmentValue,
   type Trip,
   type RecurringItem,
   type Settings,
@@ -146,6 +148,7 @@ interface DashboardClientProps {
   initialCards: CreditCard[];
   initialInvestments: Investment[];
   initialInterest: InvestmentInterest[];
+  initialValues: InvestmentValue[];
   initialTrips: Trip[];
   /** "reports" for /dashboard?view=reports; a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
@@ -174,6 +177,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [cards, setCards] = useState(props.initialCards);
   const [investments, setInvestments] = useState(props.initialInvestments);
   const [interest, setInterest] = useState(props.initialInterest);
+  const [values, setValues] = useState(props.initialValues);
   const [trips, setTrips] = useState(props.initialTrips);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
@@ -622,7 +626,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip] = await Promise.all([
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
@@ -640,8 +644,9 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
       supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
       supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
+      supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", userId),
     ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip].find((r) => r.error);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -659,6 +664,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     setInvestments(inv.data as Investment[]);
     setInterest(intr.data as InvestmentInterest[]);
     setTrips(trip.data as Trip[]);
+    setValues(vals.data as InvestmentValue[]);
     return true;
   };
 
@@ -1042,41 +1048,53 @@ export default function DashboardClient(props: DashboardClientProps) {
                   />
                 </div>
 
-                <div className="flex flex-wrap gap-3.5">
-                  <AccountBalance
-                    settings={settings}
-                    entries={txs}
-                    byId={model.byId}
-                    today={today}
-                    earliest={cycleBefore(period, settings).startStr}
-                    cycleStart={period.startStr}
-                    act={act}
-                    refresh={refreshData}
-                    investments={investments}
-                  />
-                  <InvestmentsCard
-                    investments={investments}
-                    interest={interest}
-                    today={today}
-                    investedNow={investedNow}
-                    onOpen={() => go("investments")}
-                  />
-                  <CashInHand ctx={popupCtx} settings={settings} />
-                  <TripsCard
-                    trips={trips}
-                    entries={txs}
-                    goals={goals}
-                    contributions={contribs}
-                    today={today}
-                    setAside={model.tripHeld}
-                    onOpen={() => go("trips")}
-                  />
-                  <CardBills
-                    cards={cards}
-                    entries={txs}
-                    today={today}
-                    onPay={(id) => setPayCard({ cardId: id ?? null })}
-                  />
+                {/* Three titled groups (v8 §1.1): a 3-column grid on wide screens, where display: contents
+                    puts each group's heading and tiles in rows 1–3 of its column so a row's tiles match
+                    in height; stacked groups below 720px. */}
+                <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto] min-[720px]:gap-y-3">
+                  <TileGroup title="Money you have" sub="Bank and wallet">
+                    <AccountBalance
+                      settings={settings}
+                      entries={txs}
+                      byId={model.byId}
+                      today={today}
+                      earliest={cycleBefore(period, settings).startStr}
+                      cycleStart={period.startStr}
+                      act={act}
+                      refresh={refreshData}
+                      investments={investments}
+                    />
+                    <CashInHand ctx={popupCtx} settings={settings} />
+                  </TileGroup>
+                  <TileGroup title="Money elsewhere" sub="Invested or owed">
+                    <InvestmentsCard
+                      investments={investments}
+                      interest={interest}
+                      values={values}
+                      today={today}
+                      cycle={period.startStr}
+                      investedNow={investedNow}
+                      onOpen={() => go("investments")}
+                    />
+                    <PeopleCard entries={txs} today={today} />
+                  </TileGroup>
+                  <TileGroup title="Coming up" sub="Bills and plans">
+                    <CardBills
+                      cards={cards}
+                      entries={txs}
+                      today={today}
+                      onPay={(id) => setPayCard({ cardId: id ?? null })}
+                    />
+                    <TripsCard
+                      trips={trips}
+                      entries={txs}
+                      goals={goals}
+                      contributions={contribs}
+                      today={today}
+                      setAside={model.tripHeld}
+                      onOpen={() => go("trips")}
+                    />
+                  </TileGroup>
                 </div>
               </>
             )}
@@ -1232,6 +1250,19 @@ export default function DashboardClient(props: DashboardClientProps) {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** A titled group of Dashboard tiles (v8 §1.1). Wide screens: its parts join the parent grid. */
+function TileGroup({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3 *:flex-none! min-[720px]:contents">
+      <div className="flex items-baseline justify-between gap-3 px-1">
+        <h2 className="m-0 font-serif text-2xl leading-none font-normal">{title}</h2>
+        <span className="text-[13px] text-muted">{sub}</span>
+      </div>
+      {children}
     </div>
   );
 }

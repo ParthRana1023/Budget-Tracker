@@ -100,6 +100,8 @@ export function TripsCard({
   const { open, trip, sm } = useTrip(trips, null, entries, goals, contributions, today);
   const live = sm && !sm.upcoming && !sm.done;
   const planned = open.length > 1 ? ` · +${open.length - 1} planned` : "";
+  // Shown under Coming up only while a trip is open (v8 §1.1); Trips is in the account menu.
+  if (!trip) return null;
   return (
     <section
       aria-labelledby="trip-h"

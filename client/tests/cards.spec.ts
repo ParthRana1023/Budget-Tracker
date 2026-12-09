@@ -55,7 +55,11 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   const tile = page.locator("section", { has: page.locator("#card-h") });
   await expect(tile.locator("#card-h")).toHaveText("Card bill · HDFC Regalia");
   await expect(tile).toContainText("₹1,500");
+  // The breakdown opens over the tile and closes on Escape (v8 §1.4).
+  await tile.getByRole("button", { name: "How it adds up" }).click();
   await expect(tile).toContainText("Card spend (1 entry)");
+  await page.keyboard.press("Escape");
+  await expect(tile.getByRole("button", { name: "How it adds up" })).toHaveAttribute("aria-expanded", "false");
   // The opening balance is on the last statement; today's spend goes on the next one.
   await expect(tile).toContainText("This bill ₹1,000 · due");
   await expect(tile).toContainText("Since the statement ₹500 · due next time");

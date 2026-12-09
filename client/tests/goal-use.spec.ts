@@ -19,7 +19,10 @@ test("use a reached goal's money: Log expense paid from the goal", async ({ page
   await page.reload();
   await show(page, "Goals");
 
+  // A reached goal sits under "Show 1 finished goal" (v8 §1.5).
   const row = page.locator('[data-testid="goal-row"][data-name="Holiday"]');
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Show 1 finished goal" }).click();
   await expect(row).toContainText("Goal reached");
   await row.getByRole("button", { name: "Use the ₹60,000 in Holiday" }).click();
 

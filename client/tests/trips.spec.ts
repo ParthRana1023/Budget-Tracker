@@ -7,10 +7,9 @@ import { asAdmin, setUpAccount } from "./helpers";
 
 test("trips: new goal trip, split expense, record payment, end trip with the leftover", async ({ page }) => {
   await setUpAccount(page);
-  const tile = page.getByRole("region", { name: "Trips" });
-  await expect(tile).toContainText("No trip right now.");
-  await tile.getByRole("button", { name: "Plan a trip" }).click();
-  await page.waitForURL("**/trips");
+  // No trip open: the Dashboard has no Trip tile (v8 §1.1); Trips is in the account menu.
+  await expect(page.locator("#trip-h")).toHaveCount(0);
+  await page.goto("/trips");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No trip right now");
 
   await page.getByRole("button", { name: "New trip" }).click();

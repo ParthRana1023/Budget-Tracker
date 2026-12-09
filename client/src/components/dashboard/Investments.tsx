@@ -5,8 +5,8 @@
 // the bank; closing brings it back to savings. Fixed-rate interest is worked out and reminded (D2);
 // monthly types take their instalment from savings each month (D3).
 
-import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronLeft, CircleAlert, PiggyBank, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Bell, ChevronDown, ChevronLeft, CircleAlert, PiggyBank, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
@@ -36,10 +36,11 @@ import {
   projectedReturn,
   valueOf,
 } from "@/lib/investments.mjs";
+import { chartItem, staleValues } from "@/lib/invChart.mjs";
 import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import { cleanAmount, FIELD, paise, Switch, toField } from "./popups/parts";
-import type { Contribution, Goal, Investment, InvestmentInterest } from "./types";
+import type { Contribution, Goal, Investment, InvestmentInterest, InvestmentValue } from "./types";
 import { investNeeds, type savingsPool } from "@/lib/savings.mjs";
 import { check, exact, init, last, remember, revive, type SplitValue } from "@/lib/moneySplit.mjs";
 import MoneySplit, { type SplitGoal, type SplitPlace } from "../MoneySplit";
@@ -76,24 +77,52 @@ function Tag({ kind }: { kind: string }) {
   );
 }
 
-/** The Dashboard's Investments card (handoff §4). */
+/** "Not now" on the stale-value nudge: the cycle it was dismissed in. */
+const NUDGE_KEY = "sf-inv-nudge";
+
+/** The Dashboard's Investments card (handoff v5 §4, v8 §1.2). */
 export function InvestmentsCard({
   investments,
   interest,
+  values,
   today,
+  cycle,
   investedNow = 0,
   onOpen,
 }: {
   investments: Investment[];
   interest: InvestmentInterest[];
+  values: InvestmentValue[];
   today: string;
+  /** This cycle's first day: "Not now" hides the nudge until the next cycle. */
+  cycle: string;
   /** What went into investments this cycle. */
   investedNow?: number;
   onOpen: () => void;
 }) {
   const open = investments.filter((v) => !v.closed_on);
   const total = open.reduce((s, v) => s + valueOf(v, interest, today), 0);
-  const soon = maturityNotice(open, today);
+  const due = maturityNotice(open, today);
+  const soon = due && due.days <= 30 ? due : null;
+  const stale = staleValues(
+    open.map((v) => chartItem(v, interest, values)),
+    today,
+  );
+  // Read after mount: the server render has no localStorage.
+  const [snoozed, setSnoozed] = useState<string | null>(cycle);
+  useEffect(() => {
+    try {
+      setSnoozed(localStorage.getItem(NUDGE_KEY));
+    } catch {
+      setSnoozed(null);
+    }
+  }, []);
+  const notNow = () => {
+    setSnoozed(cycle);
+    try {
+      localStorage.setItem(NUDGE_KEY, cycle);
+    } catch {}
+  };
   return (
     <section
       aria-labelledby="inv-h"
@@ -110,9 +139,33 @@ export function InvestmentsCard({
             {open.length} {open.length === 1 ? "investment" : "investments"}
             {investedNow > 0 ? ` · ${inr(investedNow)} from this cycle’s savings` : ""}. Not counted in safe to spend.
           </p>
+          {stale !== null && snoozed !== cycle && (
+            <div role="status" className="flex flex-col gap-2 rounded-xl bg-warn-soft px-3 py-2.5">
+              <span className="text-[13px] font-semibold text-pretty text-ink">
+                Update what your funds and stocks are worth
+                {stale ? ` · last updated ${dayLabel(stale, today)}` : ""}
+              </span>
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={notNow}
+                  className="min-h-10 cursor-pointer border-0 bg-transparent px-2.5 text-[13px] font-semibold text-ink-2"
+                >
+                  Not now
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpen}
+                  className="flex min-h-10 cursor-pointer items-center rounded-full border-0 bg-ink px-4 text-[13px] font-bold text-bg"
+                >
+                  Update
+                </button>
+              </div>
+            </div>
+          )}
           {soon && (
             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-warn">
-              <CircleAlert size={14} aria-hidden className="flex-none" />
+              <Bell size={14} aria-hidden className="flex-none" />
               {soon.inv.name} {soon.days < 0 ? "matured" : "matures"} {dayLabel(soon.inv.maturity_date!, today)}
             </span>
           )}

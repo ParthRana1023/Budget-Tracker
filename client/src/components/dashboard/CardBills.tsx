@@ -4,7 +4,9 @@
 // most urgent first. The numbers come from lib/cards.mjs; card spend was already counted in safe
 // to spend when it was logged, so this only tracks the bill.
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { cardsSummary, type cardStatus } from "@/lib/cards.mjs";
@@ -51,6 +53,24 @@ export default function CardBills({
   onPay: (cardId?: string) => void;
 }) {
   const { cards: list, total, urgent } = cardsSummary(cards, entries, today);
+  // The card list (or one card's breakdown) opens as an overlay: the tile's height never changes (v8 §1.4).
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   const top = urgent && urgent.owed > 0 ? urgent : null;
   const multi = list.length > 1;
   const credit = list.reduce((s, c) => s + Math.max(0, -c.owed), 0);
@@ -99,6 +119,12 @@ export default function CardBills({
       ? "var(--lime-text)"
       : "var(--muted)";
   const one = list[0];
+  const dueSoon = list.filter((c) => c.status === "overdue" || c.status === "soon").length;
+  const toggleLabel = multi
+    ? `${open ? "Hide" : "Show"} ${list.length} cards${dueSoon ? ` · ${dueSoon} due soon` : ""}`
+    : open
+      ? "Hide breakdown"
+      : "How it adds up";
 
   return (
     <section
@@ -147,46 +173,73 @@ export default function CardBills({
                 Nothing due yet · next statement {shortDate(top.nextStatement)}
               </span>
             ))}
-          <div className="flex flex-col text-sm">
-            {multi
-              ? list.map((c) => (
-                  <div key={c.id} className="flex items-center gap-2.5 border-t border-line py-[9px]">
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-semibold">{c.name}</span>
-                      <span
-                        className="tabular text-xs font-semibold whitespace-nowrap"
-                        style={{ color: c.status === "overdue" || c.status === "soon" ? cardTone(c) : "var(--ink-2)" }}
-                      >
-                        {c.owed > 0 ? billDue(c) : cardChip(c)}
-                      </span>
-                    </div>
-                    <span className="tabular text-[13px] whitespace-nowrap text-muted">
-                      {c.owed < 0 ? owedText(c) : `${inr(c.owed)} owed`}
-                    </span>
-                    {c.owed > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onPay(c.id)}
-                        aria-label={`Mark ${c.name} bill paid`}
-                        className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-xs font-semibold whitespace-nowrap hover:border-ink-2"
-                      >
-                        Mark paid
-                      </button>
-                    )}
-                  </div>
-                ))
-              : (
-                  [
-                    ["Opening balance", inr(one.opening)],
-                    [`Card spend (${one.spendCount} ${one.spendCount === 1 ? "entry" : "entries"})`, inr(one.spend)],
-                    ["Paid", inr(one.paid)],
-                  ] as const
-                ).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 border-t border-line py-2 text-ink-2">
-                    <span>{k}</span>
-                    <span className="tabular">{v}</span>
-                  </div>
-                ))}
+          <div ref={box} className="relative flex flex-col">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="card-list"
+              onClick={() => setOpen(!open)}
+              className="flex min-h-10 cursor-pointer items-center gap-1.5 border-0 border-t border-line bg-transparent p-0 text-left text-[13px] font-semibold text-ink-2 hover:text-ink"
+            >
+              {toggleLabel}
+              <ChevronDown
+                size={14}
+                aria-hidden
+                className="flex-none transition-transform duration-200"
+                style={{ transform: `rotate(${open ? 180 : 0}deg)` }}
+              />
+            </button>
+            {open && (
+              <div
+                id="card-list"
+                className="absolute top-11 -right-3 -left-3 z-10 flex max-h-[280px] flex-col overflow-auto rounded-[14px] border border-line-2 bg-tile-2 px-3 py-1 text-sm shadow-[0_16px_40px_rgba(0,0,0,.45)]"
+              >
+                {multi
+                  ? list.map((c) => (
+                      <div key={c.id} className="flex items-center gap-2.5 border-t border-line py-[9px]">
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-semibold">{c.name}</span>
+                          <span
+                            className="tabular text-xs font-semibold whitespace-nowrap"
+                            style={{
+                              color: c.status === "overdue" || c.status === "soon" ? cardTone(c) : "var(--ink-2)",
+                            }}
+                          >
+                            {c.owed > 0 ? billDue(c) : cardChip(c)}
+                          </span>
+                        </div>
+                        <span className="tabular text-[13px] whitespace-nowrap text-muted">
+                          {c.owed < 0 ? owedText(c) : `${inr(c.owed)} owed`}
+                        </span>
+                        {c.owed > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onPay(c.id)}
+                            aria-label={`Mark ${c.name} bill paid`}
+                            className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-xs font-semibold whitespace-nowrap hover:border-ink-2"
+                          >
+                            Mark paid
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  : (
+                      [
+                        ["Opening balance", inr(one.opening)],
+                        [
+                          `Card spend (${one.spendCount} ${one.spendCount === 1 ? "entry" : "entries"})`,
+                          inr(one.spend),
+                        ],
+                        ["Paid", inr(one.paid)],
+                      ] as const
+                    ).map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-3 border-t border-line py-[7px] text-[13px]">
+                        <span className="text-muted">{k}</span>
+                        <span className="tabular text-ink-2">{v}</span>
+                      </div>
+                    ))}
+              </div>
+            )}
           </div>
           {tone === "overdue" && (
             <p
