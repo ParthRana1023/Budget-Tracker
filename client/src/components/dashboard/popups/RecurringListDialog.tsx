@@ -9,6 +9,8 @@ import { Trash2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import { recurringDiff, recurringProblems } from "@/lib/recurringDiff.mjs";
+import { cycleKeyFor } from "@/lib/cycle.mjs";
+import { splitFor } from "@/lib/people.mjs";
 import Dialog from "../../ui/Dialog";
 import type { RecurringItem } from "../types";
 import type { PopupContext } from "./context";
@@ -47,6 +49,15 @@ export default function RecurringListDialog({ ctx, onClose }: { ctx: PopupContex
   const [busy, setBusy] = useState(false);
   const cats = ctx.categories.filter((c) => c.is_active !== false);
   const catName = (id: string | null) => cats.find((c) => c.id === id)?.name;
+  // Split every month (handoff v8 §1.6), as it stands this cycle.
+  const cycle = cycleKeyFor(ctx.today, ctx.schedule);
+  const splitSub = (r: RecurringItem) => {
+    const sp = r.type === "expense" ? splitFor(r.split, cycle) : null;
+    if (!sp) return "";
+    return sp.dir === "them"
+      ? ` · ${sp.people[0]} pays, you owe ${inr(sp.mine)}`
+      : ` · split with ${sp.people.join(", ")}`;
+  };
 
   const update = (id: string, patch: Partial<RecurringItem>) => {
     setDraft((d) => d.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -131,6 +142,7 @@ export default function RecurringListDialog({ ctx, onClose }: { ctx: PopupContex
               <span className="text-xs text-muted">
                 {r.type === "income" ? "Income" : (catName(r.category_id) ?? "Expense")}
                 {r.active ? "" : " · paused"}
+                {splitSub(r)}
               </span>
             </span>
             <span className="flex items-center gap-1.5">

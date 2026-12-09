@@ -17,12 +17,22 @@ import {
   notWhole,
   MethodPicker,
   SAVE_FAILED,
+  SwitchRow,
   cleanDay,
   toField,
   useForeign,
   usePopupForm,
 } from "./parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
+import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
+import { cycleKeyFor } from "@/lib/cycle.mjs";
+import { peopleItems, peopleList, shareFor, type RecSplit } from "@/lib/people.mjs";
+import { YOU } from "@/lib/trips.mjs";
+
+const DIRS = [
+  ["me", "I pay the bill"],
+  ["them", "Someone else pays"],
+] as const;
 
 export default function RecurringDialog({
   ctx,
@@ -34,6 +44,11 @@ export default function RecurringDialog({
   onClose: () => void;
 }) {
   const [cardMissing, setCardMissing] = useState(false);
+  const cur = cycleKeyFor(ctx.today, ctx.schedule);
+  const sp0 = item.split ?? null;
+  // An ended split shows as off; turning it on again starts it afresh.
+  const live0 = !!sp0 && !(sp0.end && sp0.end <= cur);
+  const base0 = sp0 ? shareFor(sp0, cur) : null;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     name: item.name,
     // A foreign bill is edited in its own currency; its base amount follows each cycle's rate.
@@ -43,14 +58,64 @@ export default function RecurringDialog({
     day: item.day_of_month ? String(item.day_of_month) : "",
     method: item.payment_method ?? null,
     cardId: item.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
+    splitOn: live0,
+    dir: (sp0?.dir ?? "me") as RecSplit["dir"],
+    people: peopleList({ items: peopleItems(ctx.transactions), rules: [item] }).map((p) => p.name),
+    owed: splitFrom(
+      base0
+        ? {
+            amount: Number(item.amount),
+            shares: base0.shares,
+            split_mode: sp0!.mode ?? "equal",
+            split_ratios: sp0!.ratios ?? null,
+          }
+        : undefined,
+    ),
   });
   const isExpense = item.type === "expense";
+  const them = form.dir === "them";
   const fx = useForeign(
     ctx.period.startStr,
     item.original_currency
       ? { currency: item.original_currency, rate: Number(item.fx_rate), date: item.fx_date ?? null }
       : null,
   );
+
+  const billAmount = fx.toBase(form.amount).amount;
+  const owed = splitState(form.owed, billAmount);
+  const payer = owed.picked[0] ?? "They";
+  const splitNote = them
+    ? `${payer} pays the bill. Your share is added to what you owe ${owed.picked[0] ?? "them"} each month and counts against safe to spend. If it’s unpaid 7 days after it’s due, you get a reminder, then once a month until it’s paid.`
+    : `Each time it’s recorded, their share is added on People and only yours counts against safe to spend.${form.day ? "" : " With no set day, you check the split each time you record it."} If a share is unpaid 7 days after it’s due, you get a reminder, then once a month until it’s paid.`;
+
+  /** The split to save, or an error. Shares set here apply from the next time it's recorded. */
+  const nextSplit = (amount: number): RecSplit | null | string => {
+    if (!isExpense) return null;
+    if (!form.splitOn)
+      // Turned off: stop it from this cycle (past entries keep theirs); never recorded split: drop it.
+      return live0 ? (sp0!.start >= cur ? null : { ...sp0!, end: cur }) : (sp0 ?? null);
+    const st = splitState(form.owed, amount);
+    if (them && st.picked.length !== 1) return "Pick the one person who pays the bill.";
+    if (st.problem) return st.problem;
+    if (them && st.sp.mine <= 0) return "Your share has to be more than zero.";
+    const p = st.picked[0];
+    return {
+      dir: form.dir,
+      mode: form.owed.smode,
+      ratios:
+        form.owed.smode === "ratio"
+          ? Object.fromEntries(form.owed.dests.map((k) => [k, parseFloat(form.owed.ratios?.[k] ?? "1") || 0]))
+          : null,
+      people: st.picked,
+      shares: them ? (st.sp.shares[p] > 0 ? { [p]: st.sp.shares[p] } : {}) : st.sp.shares,
+      mine: st.sp.mine,
+      start: live0 ? sp0!.start : cur,
+      end: live0 && sp0!.end && sp0!.end > cur ? sp0!.end : null,
+      paused: live0 ? (sp0!.paused ?? []) : [],
+      // These shares replace earlier changes; ones from a later cycle still apply then.
+      changes: live0 ? (sp0!.changes ?? []).filter((c) => c.from > cur) : [],
+    };
+  };
 
   const submit = () => {
     const name = form.name.trim(),
@@ -62,6 +127,8 @@ export default function RecurringDialog({
     if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (day !== null && !(day >= 1 && day <= 28)) return setError("Pick a day from 1 to 28, or leave it blank.");
     if (isExpense && form.method === "credit_card" && !form.cardId) return setCardMissing(true);
+    const split = nextSplit(amount);
+    if (typeof split === "string") return setError(split);
     const db = createClient();
     save(
       () =>
@@ -75,6 +142,7 @@ export default function RecurringDialog({
             ...(isExpense && {
               payment_method: form.method,
               card_id: form.method === "credit_card" ? form.cardId : null,
+              split,
             }),
           })
           .eq("id", item.id),
@@ -93,6 +161,7 @@ export default function RecurringDialog({
               original_currency: item.original_currency ?? null,
               fx_rate: item.fx_rate ?? null,
               fx_date: item.fx_date ?? null,
+              ...(isExpense && { split: item.split ?? null }),
             })
             .eq("id", item.id),
         );
@@ -166,6 +235,48 @@ export default function RecurringDialog({
       )}
       {/* Bills are worked out again each cycle, so there's no "your own rate" here. */}
       <RateLine fx={fx} typed={form.amount} cycleStart={ctx.period.startStr} id="ru" />
+      {isExpense && (
+        <SwitchRow
+          title="Split this every month"
+          sub="With a flatmate, partner or anyone you share it with"
+          on={form.splitOn}
+          onToggle={() => set({ splitOn: !form.splitOn })}
+        >
+          <div className="flex flex-col gap-3 pt-3.5">
+            <div
+              role="radiogroup"
+              aria-label="Who pays the bill"
+              className="flex gap-0.5 rounded-full border border-line p-[3px]"
+            >
+              {DIRS.map(([k, l]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.dir === k}
+                  onClick={() => set({ dir: k })}
+                  className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
+                  style={{
+                    background: form.dir === k ? "var(--ink)" : "transparent",
+                    color: form.dir === k ? "var(--bg)" : "var(--muted)",
+                  }}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <PeopleSplit
+              id="ru-split"
+              amount={billAmount}
+              people={form.people}
+              value={form.owed}
+              onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { owed: c.value }) })}
+              sub={(k) => (k === YOU ? (them ? "You owe this" : "Your share") : them ? "Pays the bill" : "Owes you")}
+            />
+            <span className="text-[13px] text-pretty text-muted">{splitNote}</span>
+          </div>
+        </SwitchRow>
+      )}
       {isExpense && (
         <MethodPicker
           id="ru-method"

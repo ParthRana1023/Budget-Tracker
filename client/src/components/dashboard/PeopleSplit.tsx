@@ -109,8 +109,11 @@ export default function PeopleSplit({
   value: v,
   onChange,
   backOf,
+  sub,
 }: {
   id: string;
+  /** A line under each row's name (e.g. "Owes you"); custom amounts show their own. */
+  sub?: (row: string) => string;
   /** The total, in minor units of the base currency. */
   amount: number;
   /** Everyone offered as a chip. */
@@ -212,10 +215,12 @@ export default function PeopleSplit({
                   <label htmlFor={custom || v.smode === "ratio" ? rid : undefined} className="text-sm font-semibold">
                     {k}
                   </label>
-                  {custom && (
+                  {custom ? (
                     <span className="text-xs text-muted">
                       {(v.locked ?? []).includes(k) ? "Set by you" : "Adjusts automatically"}
                     </span>
+                  ) : (
+                    sub && <span className="text-xs text-muted">{sub(k)}</span>
                   )}
                 </span>
                 {v.smode === "ratio" && (

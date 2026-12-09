@@ -38,7 +38,9 @@ export const monthsFrom = (/** @type {string} */ from, /** @type {string} */ to)
 };
 /** "Feb", with the year when it isn't `yr` ("Dec 25"); long ranges always show it ("Oct 2027"). */
 export const mlab = (/** @type {string} */ m, /** @type {string} */ yr, long = false) =>
-  long ? `${MS[+m.slice(5) - 1]} ${m.slice(0, 4)}` : MS[+m.slice(5) - 1] + (m.slice(0, 4) !== yr ? ` ${m.slice(2, 4)}` : "");
+  long
+    ? `${MS[+m.slice(5) - 1]} ${m.slice(0, 4)}`
+    : MS[+m.slice(5) - 1] + (m.slice(0, 4) !== yr ? ` ${m.slice(2, 4)}` : "");
 
 /** The five type groups (§3.4), in order: key, label, colour. */
 export const GROUPS = /** @type {const} */ ([
@@ -179,7 +181,8 @@ export function projected(v, cur, n) {
   const end = mAdd(cur, n),
     stop = v.maturity && ymOf(v.maturity) < end ? ymOf(v.maturity) : end;
   if (stop <= cur) return 0;
-  if (v.payout === "maturity") return Math.max(0, valueAt(v, stop) - putAt(v, stop) - (valueAt(v, cur) - putAt(v, cur)));
+  if (v.payout === "maturity")
+    return Math.max(0, valueAt(v, stop) - putAt(v, stop) - (valueAt(v, cur) - putAt(v, cur)));
   return Math.round(v.amount * (v.rate / 100 / 12) * mi(cur, stop));
 }
 
@@ -229,7 +232,8 @@ export function projectAt(v, cur, m) {
     };
   }
   if (v.payout === "maturity") return { val: valueAt(v, m), put: putAt(v, m), paid: paid0 };
-  if (v.kind === "savings") return { val: Math.round(valueAt(v, cur) * (1 + (r * mi(cur, m)) / 12)), put: putAt(v, m), paid: paid0 };
+  if (v.kind === "savings")
+    return { val: Math.round(valueAt(v, cur) * (1 + (r * mi(cur, m)) / 12)), put: putAt(v, m), paid: paid0 };
   return { val: putAt(v, m), put: putAt(v, m), paid: paid0 + Math.round(((v.amount * r) / 12) * mi(cur, m)) };
 }
 
@@ -247,8 +251,9 @@ export const lastMaturity = (list) =>
  */
 export function yGrid(lo, hi, unit) {
   const step =
-    ([500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000].find((x) => (hi - lo) / (x * unit) <= 5) ??
-      1000000) * unit;
+    ([500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000].find(
+      (x) => (hi - lo) / (x * unit) <= 5,
+    ) ?? 1000000) * unit;
   const out = [];
   for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) out.push(y);
   return out;
@@ -262,6 +267,10 @@ export function yGrid(lo, hi, unit) {
 export function staleValues(list, today) {
   const mk = list.filter((v) => isMarket(v.kind) && !v.closed);
   if (!mk.length) return null;
-  const last = mk.flatMap((v) => v.values.map((x) => x.date)).sort().pop() ?? "";
+  const last =
+    mk
+      .flatMap((v) => v.values.map((x) => x.date))
+      .sort()
+      .pop() ?? "";
   return !last || daysBetween(last, today) > 30 ? last : null;
 }

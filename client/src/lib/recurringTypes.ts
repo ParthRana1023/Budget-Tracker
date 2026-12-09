@@ -18,6 +18,8 @@ export interface RecurringItem {
   original_currency?: string | null;
   fx_rate?: number | null;
   fx_date?: string | null;
+  /** Split every month (handoff v8 §1.6); months are cycle keys. */
+  split?: import("./people.mjs").RecSplit | null;
   active: boolean;
   income_type: "salary" | "other";
 }

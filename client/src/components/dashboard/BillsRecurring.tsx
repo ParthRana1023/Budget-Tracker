@@ -76,9 +76,14 @@ export default function BillsRecurring({
       byDay.set(k, [...(byDay.get(k) ?? []), r]);
     });
 
-  const status = (key: string, dueDate: string | null, entryDate?: string) => {
+  const status = (key: string, dueDate: string | null, entryDate?: string, theirs = false) => {
     if (key === "recorded")
-      return { label: `Recorded ${dayLabel(entryDate!, today)}`, color: "var(--muted)", border: "var(--line)" };
+      return {
+        // Someone else's bill (handoff v8 §1.7): your share went on what you owe them.
+        label: `${theirs ? "Added to People" : "Recorded"} ${dayLabel(entryDate!, today)}`,
+        color: "var(--muted)",
+        border: "var(--line)",
+      };
     if (key === "paused") return { label: "Stopped", color: "var(--muted)", border: "var(--line)" };
     if (key === "skipped")
       return { label: "Skipped this month · not counted", color: "var(--muted)", border: "var(--line)" };
@@ -177,7 +182,12 @@ export default function BillsRecurring({
       )}
 
       {rows.map(({ item, st }) => {
-        const s = status(st.key, st.dueDate, st.entry?.date);
+        const s = status(
+          st.key,
+          st.dueDate,
+          st.entry?.date,
+          !!(st.entry as { paid_by?: string | null } | null)?.paid_by,
+        );
         const cat = item.category_id ? byId.get(item.category_id) : undefined;
         return (
           <div

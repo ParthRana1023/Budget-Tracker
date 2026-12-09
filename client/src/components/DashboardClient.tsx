@@ -12,6 +12,7 @@ import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
+import { splitFor, splitLive } from "@/lib/people.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
 import { baseCurrency, currencySymbol, formatExact, inr, setCurrency, setNumberFormat, toMinor } from "@/lib/money.mjs";
 import { fetchRate, repricePatches, staleCurrencies } from "@/lib/fx.mjs";
@@ -726,6 +727,25 @@ export default function DashboardClient(props: DashboardClientProps) {
   const recordItem = (item: RecurringItem) => {
     const st = recurringStatus(item, statusCtx);
     const date = st.dueDate && st.dueDate <= today ? st.dueDate : today;
+    // Split every month (handoff v8 §1.7). The database applies the split; this only words it.
+    const cycle = cycleKeyFor(date, schedule);
+    const sp = item.type === "expense" ? splitFor(item.split, cycle) : null;
+    // No set day: you check the amount and the split each time, in Log expense.
+    if (sp?.dir === "me" && !item.day_of_month) return openExpense({ itemId: item.id });
+    const owed = sp?.dir === "me" ? Object.entries(sp.shares) : [];
+    const paused =
+      !sp &&
+      !!item.split &&
+      (item.split.paused ?? []).includes(cycle) &&
+      splitLive({ ...item.split, paused: [] }, cycle);
+    const msg =
+      sp?.dir === "them"
+        ? `Your ${inr(sp.mine)} for ${item.name} is added to what you owe ${sp.people[0]}.`
+        : `Recorded ${item.name} · ${inr(item.amount)}` +
+          (owed.length
+            ? ` · ${owed.map(([n]) => n).join(", ")}’s ${inr(owed.reduce((s, [, v]) => s + Number(v), 0))} added to People`
+            : "") +
+          (paused ? " · not split this month" : "");
     act(
       () =>
         db().rpc("record_entry_with_recurring", {
@@ -736,9 +756,9 @@ export default function DashboardClient(props: DashboardClientProps) {
           p_note: item.name,
           p_item_id: item.id,
           p_income_type: item.income_type,
-          p_cycle_key: cycleKeyFor(date, schedule),
+          p_cycle_key: cycle,
         }),
-      `Recorded ${item.name} · ${inr(item.amount)}`,
+      msg,
       `Couldn’t record ${item.name}. Try again.`,
       (txId) =>
         db()

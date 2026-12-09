@@ -102,11 +102,25 @@ export function peopleItems(entries) {
       };
       if (t.type === "expense" && t.paid_by) {
         const a = Number(t.my_share ?? 0);
-        here.push({ ...base, id: `${t.id}|${t.paid_by}`, name: t.paid_by, kind: "owe", amount: a, left: a - (out[t.id]?.[t.paid_by] ?? 0) });
+        here.push({
+          ...base,
+          id: `${t.id}|${t.paid_by}`,
+          name: t.paid_by,
+          kind: "owe",
+          amount: a,
+          left: a - (out[t.id]?.[t.paid_by] ?? 0),
+        });
       } else if (t.type === "expense")
         for (const [name, v] of Object.entries(t.shares ?? {})) {
           const a = Number(v);
-          here.push({ ...base, id: `${t.id}|${name}`, name, kind: "owed", amount: a, left: a - (inn[t.id]?.[name] ?? 0) });
+          here.push({
+            ...base,
+            id: `${t.id}|${name}`,
+            name,
+            kind: "owed",
+            amount: a,
+            left: a - (inn[t.id]?.[name] ?? 0),
+          });
         }
       else if (t.extra === "owe" && t.payee && (t.type === "settlement" || t.type === "repayment")) {
         const a = Number(t.amount);
@@ -219,8 +233,21 @@ export function peopleList({ people = [], items, trips = [], rules = [] }) {
           b.owe += x.owe;
           b.net += x.net;
         }
-      const last = items.filter((i) => same(i.name, name)).map((i) => i.date).sort().pop() ?? null;
-      return { name, id: row?.id ?? null, note: row?.note ?? "", kept: row?.kept_apart ?? [], ...b, settled: !b.owed && !b.owe, last };
+      const last =
+        items
+          .filter((i) => same(i.name, name))
+          .map((i) => i.date)
+          .sort()
+          .pop() ?? null;
+      return {
+        name,
+        id: row?.id ?? null,
+        note: row?.note ?? "",
+        kept: row?.kept_apart ?? [],
+        ...b,
+        settled: !b.owed && !b.owe,
+        last,
+      };
     })
     .sort(
       (a, b) =>
@@ -316,39 +343,4 @@ export function settleRows(items, f, money) {
     });
   }
   return { rows, total: rows.reduce((s, r) => s + Number(r.amount), 0) };
-}
-
-/**
- * A recurring split's shares from the bill (§1.6): equally (you take the rounding), custom amounts,
- * or by ratio. "them": the one person pays the bill and you owe them your part.
- * @param {{ dir: "me" | "them", mode: "equal" | "custom" | "ratio", people: string[], amount: number,
- *   custom?: Record<string, number>, ratios?: Record<string, number> }} f
- *   custom / ratios: by name, YOU for your own row
- * @returns {{ error: string } | { error?: undefined, shares: Record<string, number>, mine: number }}
- */
-export function splitShares(f) {
-  if (f.dir === "them" && f.people.length !== 1) return { error: "Pick the one person who pays the bill." };
-  if (!f.people.length) return { error: "Pick who you split it with." };
-  const all = [...f.people, YOU];
-  /** @type {Record<string, number>} */
-  let parts;
-  if (f.mode === "custom") {
-    parts = Object.fromEntries(all.map((n) => [n, Math.round(Number(f.custom?.[n] ?? 0))]));
-    if (Object.values(parts).some((v) => v < 0)) return { error: "Amounts can't be below zero." };
-    if (Object.values(parts).reduce((a, b) => a + b, 0) !== f.amount) return { error: "The amounts don't add up to the bill." };
-  } else {
-    const w = Object.fromEntries(all.map((n) => [n, f.mode === "ratio" ? Number(f.ratios?.[n] ?? 0) : 1]));
-    const tw = Object.values(w).reduce((a, b) => a + b, 0);
-    if (!(tw > 0) || Object.values(w).some((v) => !(v >= 0))) return { error: "Give each person a ratio." };
-    parts = Object.fromEntries(f.people.map((n) => [n, Math.floor((f.amount * w[n]) / tw)]));
-    parts[YOU] = f.amount - f.people.reduce((s, n) => s + parts[n], 0);
-  }
-  const mine = parts[YOU];
-  if (f.dir === "them") {
-    if (!(mine > 0)) return { error: "Your share has to be more than zero." };
-    return { shares: parts[f.people[0]] > 0 ? { [f.people[0]]: parts[f.people[0]] } : {}, mine };
-  }
-  const shares = Object.fromEntries(f.people.filter((n) => parts[n] > 0).map((n) => [n, parts[n]]));
-  if (!Object.keys(shares).length) return { error: "Someone besides you needs a share." };
-  return { shares, mine };
 }

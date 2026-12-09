@@ -14,7 +14,6 @@ import {
   nearMatch,
   nameClash,
   settleRows,
-  splitShares,
   DAY,
 } from "./people.mjs";
 
@@ -26,17 +25,86 @@ const money = (/** @type {number} */ n) => `₹${n}`;
 // everyday concert (owes 1900, paid 900), Electricity split every month (Oct open), and ACT
 // Fibernet he pays (you owe 600 for Nov). Meera owes 3200 on the trip. Kabir is settled.
 const entries = [
-  { id: "a1", type: "expense", amount: 9600, date: "2026-11-02", trip_id: "goa", note: "Airbnb, Anjuna", shares: { Rohan: 3200, Meera: 3200 } },
-  { id: "a2", type: "expense", amount: 4000, date: "2026-11-16", trip_id: "goa", note: "Parasailing", paid_by: "Rohan", my_share: 2000 },
-  { id: "r1", type: "repayment", amount: 3200, date: "2026-11-14", trip_id: "goa", payee: "Rohan", repays: "a1", payment_method: "upi" },
+  {
+    id: "a1",
+    type: "expense",
+    amount: 9600,
+    date: "2026-11-02",
+    trip_id: "goa",
+    note: "Airbnb, Anjuna",
+    shares: { Rohan: 3200, Meera: 3200 },
+  },
+  {
+    id: "a2",
+    type: "expense",
+    amount: 4000,
+    date: "2026-11-16",
+    trip_id: "goa",
+    note: "Parasailing",
+    paid_by: "Rohan",
+    my_share: 2000,
+  },
+  {
+    id: "r1",
+    type: "repayment",
+    amount: 3200,
+    date: "2026-11-14",
+    trip_id: "goa",
+    payee: "Rohan",
+    repays: "a1",
+    payment_method: "upi",
+  },
   { id: "e1", type: "expense", amount: 3800, date: "2026-10-28", note: "Concert", shares: { Rohan: 1900 } },
-  { id: "e2", type: "expense", amount: 2300, date: "2026-10-12", note: "Electricity", shares: { Rohan: 1150 }, external_id: `recurring:${ELEC}:2026-10-01` },
-  { id: "e3", type: "expense", amount: 1200, date: "2026-11-05", note: "ACT Fibernet", paid_by: "Rohan", my_share: 600, external_id: `recurring:${NET}:2026-11-01` },
+  {
+    id: "e2",
+    type: "expense",
+    amount: 2300,
+    date: "2026-10-12",
+    note: "Electricity",
+    shares: { Rohan: 1150 },
+    external_id: `recurring:${ELEC}:2026-10-01`,
+  },
+  {
+    id: "e3",
+    type: "expense",
+    amount: 1200,
+    date: "2026-11-05",
+    note: "ACT Fibernet",
+    paid_by: "Rohan",
+    my_share: 600,
+    external_id: `recurring:${NET}:2026-11-01`,
+  },
   { id: "e4", type: "expense", amount: 1800, date: "2026-10-19", note: "Cake", shares: { Kabir: 600 } },
   // One payment from Rohan for two things (pay_group), and Kabir paying in full.
-  { id: "r2", type: "repayment", amount: 500, date: "2026-11-20", payee: "Rohan", repays: "e1", payment_method: "upi", pay_group: "g1" },
-  { id: "r3", type: "repayment", amount: 400, date: "2026-11-20", payee: "Rohan", repays: "e1", payment_method: "upi", pay_group: "g1" },
-  { id: "r4", type: "repayment", amount: 600, date: "2026-10-21", payee: "Kabir", repays: "e4", payment_method: "cash" },
+  {
+    id: "r2",
+    type: "repayment",
+    amount: 500,
+    date: "2026-11-20",
+    payee: "Rohan",
+    repays: "e1",
+    payment_method: "upi",
+    pay_group: "g1",
+  },
+  {
+    id: "r3",
+    type: "repayment",
+    amount: 400,
+    date: "2026-11-20",
+    payee: "Rohan",
+    repays: "e1",
+    payment_method: "upi",
+    pay_group: "g1",
+  },
+  {
+    id: "r4",
+    type: "repayment",
+    amount: 600,
+    date: "2026-10-21",
+    payee: "Kabir",
+    repays: "e4",
+    payment_method: "cash",
+  },
 ];
 
 test("recOf / ctxOf: recurring entries by their external id, trips first, else everyday", () => {
@@ -54,11 +122,17 @@ test("peopleItems: each person's part of each expense, with what's left after pa
   assert.equal(by("a1|Meera")?.left, 3200);
   assert.deepEqual([by("a2|Rohan")?.kind, by("a2|Rohan")?.left], ["owe", 2000]);
   assert.equal(by("e1|Rohan")?.left, 1000);
-  assert.deepEqual([by("e2|Rohan")?.ctx, by("e2|Rohan")?.cycle, by("e2|Rohan")?.left], [`rec:${ELEC}`, "2026-10-01", 1150]);
+  assert.deepEqual(
+    [by("e2|Rohan")?.ctx, by("e2|Rohan")?.cycle, by("e2|Rohan")?.left],
+    [`rec:${ELEC}`, "2026-10-01", 1150],
+  );
   assert.deepEqual([by("e3|Rohan")?.kind, by("e3|Rohan")?.left, by("e3|Rohan")?.rule], ["owe", 600, NET]);
   assert.equal(by("e4|Kabir")?.left, 0);
   // Oldest first.
-  assert.deepEqual(items.map((i) => i.date), [...items.map((i) => i.date)].sort());
+  assert.deepEqual(
+    items.map((i) => i.date),
+    [...items.map((i) => i.date)].sort(),
+  );
 });
 
 test("peopleItems: an unlinked payment fills the oldest open share first", () => {
@@ -120,12 +194,21 @@ test("peopleBal and peopleList: one balance per person, open first by size, YOU 
 
 test("peopleLate: recurring shares open 7 days after they were added", () => {
   const items = peopleItems(entries);
-  assert.deepEqual(peopleLate(items, "2026-11-12").map((i) => i.id), ["e2|Rohan", "e3|Rohan"]);
-  assert.deepEqual(peopleLate(items, "2026-11-11").map((i) => i.id), ["e2|Rohan"]);
+  assert.deepEqual(
+    peopleLate(items, "2026-11-12").map((i) => i.id),
+    ["e2|Rohan", "e3|Rohan"],
+  );
+  assert.deepEqual(
+    peopleLate(items, "2026-11-11").map((i) => i.id),
+    ["e2|Rohan"],
+  );
 });
 
 test("nearMatch: a name plus a space and more, unless kept apart", () => {
-  assert.deepEqual(nearMatch([{ name: "Meera" }, { name: "Meera S" }, { name: "Meeran" }]), { keep: "Meera", drop: "Meera S" });
+  assert.deepEqual(nearMatch([{ name: "Meera" }, { name: "Meera S" }, { name: "Meeran" }]), {
+    keep: "Meera",
+    drop: "Meera S",
+  });
   assert.equal(nearMatch([{ name: "Meera", kept: ["meera s"] }, { name: "Meera S" }]), null);
 });
 
@@ -144,16 +227,25 @@ test("settleRows: one row per item in one group, with errors from §2.4", () => 
   assert.deepEqual(settleRows(items, { ...base, picks: [{ item: "e2|Rohan", amount: 2000 }] }, money), {
     error: "₹2000 is more than the ₹1150 left on Electricity.",
   });
-  assert.deepEqual(settleRows(items, { ...base, how: "credit_card", picks: [{ item: "e2|Rohan", amount: 1 }] }, money), {
-    error: "Pick how it was paid.",
-  });
+  assert.deepEqual(
+    settleRows(items, { ...base, how: "credit_card", picks: [{ item: "e2|Rohan", amount: 1 }] }, money),
+    {
+      error: "Pick how it was paid.",
+    },
+  );
   // An item the other way round isn't for this direction.
   assert.deepEqual(settleRows(items, { ...base, picks: [{ item: "a2|Rohan", amount: 1 }] }, money), {
     error: "Pick what this payment is for.",
   });
   const r = settleRows(
     items,
-    { ...base, picks: [{ item: "e2|Rohan", amount: 1150 }, { item: "e1|Rohan", amount: 600 }] },
+    {
+      ...base,
+      picks: [
+        { item: "e2|Rohan", amount: 1150 },
+        { item: "e1|Rohan", amount: 600 },
+      ],
+    },
     money,
   );
   assert.ok(!r.error);
@@ -199,28 +291,4 @@ test("shareFor / splitLive / splitFor: changes from a cycle, pauses and the end"
   assert.equal(splitFor(sp, "2026-12-01"), null);
   assert.deepEqual(splitFor(sp, "2027-01-01")?.shares, { Rohan: 1300 });
   assert.equal(splitFor(null, "2027-01-01"), null);
-});
-
-test("splitShares: equally (you take the rounding), custom, by ratio, someone else pays", () => {
-  assert.deepEqual(splitShares({ dir: "me", mode: "equal", people: ["A", "B"], amount: 1000 }), {
-    shares: { A: 333, B: 333 },
-    mine: 334,
-  });
-  assert.deepEqual(splitShares({ dir: "me", mode: "ratio", people: ["A"], amount: 1200, ratios: { A: 2, You: 1 } }), {
-    shares: { A: 800 },
-    mine: 400,
-  });
-  assert.deepEqual(splitShares({ dir: "me", mode: "custom", people: ["A"], amount: 1000, custom: { A: 300, You: 600 } }), {
-    error: "The amounts don't add up to the bill.",
-  });
-  assert.deepEqual(splitShares({ dir: "them", mode: "equal", people: ["A", "B"], amount: 1200 }), {
-    error: "Pick the one person who pays the bill.",
-  });
-  assert.deepEqual(splitShares({ dir: "them", mode: "equal", people: ["Rohan"], amount: 1200 }), {
-    shares: { Rohan: 600 },
-    mine: 600,
-  });
-  assert.deepEqual(splitShares({ dir: "me", mode: "custom", people: ["A"], amount: 500, custom: { A: 0, You: 500 } }), {
-    error: "Someone besides you needs a share.",
-  });
 });

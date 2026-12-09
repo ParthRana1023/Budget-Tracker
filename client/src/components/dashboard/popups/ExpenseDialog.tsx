@@ -8,7 +8,7 @@ import { createClient } from "@/utils/supabase/client";
 import { Split, Target, X } from "lucide-react";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import { splitProblem } from "@/lib/split.mjs";
-import { recurringStatus } from "@/lib/recurringStatus.mjs";
+import { splitFor, type RecSplit } from "@/lib/people.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Category } from "../types";
 import type { PopupContext } from "./context";
@@ -32,7 +32,6 @@ import {
   Preview,
   safeAfterPreview,
   SAVE_FAILED,
-  Suggestions,
   SwitchRow,
   toField,
   type PreviewProps,
@@ -104,6 +103,10 @@ export default function ExpenseDialog({
   const keyboardOpen = useKeyboardInset() > 0;
   const dragScroll = useDragScroll<HTMLDivElement>();
   const item = prefill.itemId ? ctx.recurringItems.find((r) => r.id === prefill.itemId) : undefined;
+  // A split recurring item (handoff v8 §1.7): you check its split ("me"), or it's someone else's
+  // bill and your share goes on what you owe them ("them": no method, nothing else to split).
+  const itemSplit = item ? splitFor(item.split, cycleKeyFor(today, ctx.schedule)) : null;
+  const itemThem = itemSplit?.dir === "them";
   const liveCards = ctx.cards.filter((c) => !c.archived_at);
   const startCard = [item?.card_id, lastCard(ctx.userId)].find((id) => liveCards.some((c) => c.id === id));
   const [cardMissing, setCardMissing] = useState(false);
@@ -113,7 +116,11 @@ export default function ExpenseDialog({
     date: today,
     note: item?.name ?? prefill.note ?? "",
     payee: "",
-    method: (item ? (item.payment_method ?? null) : lastMethod(ctx.transactions)) as PaymentMethod | null,
+    method: (itemThem
+      ? null
+      : item
+        ? (item.payment_method ?? null)
+        : lastMethod(ctx.transactions)) as PaymentMethod | null,
     goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
@@ -122,11 +129,24 @@ export default function ExpenseDialog({
     /** Split across categories (handoff v4 §7): rows of category and typed amount; null = one category. */
     split: null as Array<{ categoryId: string; amount: string }> | null,
     /** Others owe me part of this (handoff update): chips start with everyone who owes you now. */
-    owe: false,
-    people: owedBy(EVERYDAY as unknown as Trip, ctx.transactions)
-      .filter((p) => p.left > 0)
-      .map((p) => p.name),
-    owed: splitFrom(),
+    owe: itemSplit?.dir === "me",
+    people: [
+      ...new Set([
+        ...(itemSplit?.dir === "me" ? itemSplit.people : []),
+        ...owedBy(EVERYDAY as unknown as Trip, ctx.transactions)
+          .filter((p) => p.left > 0)
+          .map((p) => p.name),
+      ]),
+    ],
+    owed:
+      item && itemSplit?.dir === "me"
+        ? splitFrom({
+            amount: Number(item.amount),
+            shares: itemSplit.shares,
+            split_mode: itemSplit.mode ?? "equal",
+            split_ratios: itemSplit.ratios ?? null,
+          })
+        : splitFrom(),
   });
   // Typed in any supported currency; saved in the base currency at this cycle's rate.
   const fx = useForeign(period.startStr);
@@ -150,43 +170,6 @@ export default function ExpenseDialog({
   const putPart = (i: number, p: Partial<{ categoryId: string; amount: string }>) =>
     set({ split: form.split!.map((r, j) => (j === i ? { ...r, ...p } : r)) });
   const spent = (c: Category) => model.spentByCat.get(c.id) ?? 0;
-
-  const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
-  const suggestions = ctx.recurringItems
-    .filter((r) => r.type === "expense" && r.active)
-    .map((r) => {
-      const recorded = recurringStatus(r, statusCtx).key === "recorded";
-      return {
-        id: r.id,
-        name: r.name,
-        amount: Number(r.amount),
-        recorded,
-        when: recorded ? "recorded this month" : r.day_of_month ? `day ${r.day_of_month}` : "no fixed day",
-      };
-    });
-  const pick = (id: string) => {
-    if (form.itemId === id) return set({ itemId: null });
-    const r = ctx.recurringItems.find((x) => x.id === id)!;
-    set({
-      itemId: id,
-      amount: toField(Number(r.amount)),
-      categoryId: r.category_id ?? "",
-      note: r.name,
-      method: r.payment_method ?? null,
-      ...(r.card_id && liveCards.some((c) => c.id === r.card_id) ? { cardId: r.card_id } : {}),
-      repeat: false,
-    });
-  };
-  const stop = (id: string) =>
-    save(
-      () => createClient().from("recurring_items").update({ active: false }).eq("id", id),
-      async () => {
-        const r = ctx.recurringItems.find((x) => x.id === id)!;
-        await ctx.saved(`${r.name} stopped repeating · past entries kept`, () =>
-          createClient().from("recurring_items").update({ active: true }).eq("id", id),
-        );
-      },
-    );
 
   // Preview of the result.
   let preview: PreviewProps;
@@ -258,6 +241,15 @@ export default function ExpenseDialog({
           ? Object.fromEntries(form.owed.dests.map((k) => [k, parseFloat(form.owed.ratios?.[k] ?? "1") || 0]))
           : null,
     };
+    const newSplit: RecSplit | null = shares && {
+      dir: "me",
+      mode: form.owed.smode,
+      ratios: owedCols.split_ratios,
+      people: Object.keys(shares),
+      shares,
+      mine: Math.max(0, owed.sp.mine),
+      start: cycleKeyFor(form.date, ctx.schedule),
+    };
     const day = form.day ? +form.day : null;
     if (form.repeat && day !== null && !(day >= 1 && day <= 28))
       return setError("Pick a day from 1 to 28, or leave it blank.");
@@ -324,10 +316,16 @@ export default function ExpenseDialog({
           p_make_recurring: !form.itemId,
           p_day: form.itemId ? null : day,
           p_cycle_key: cycleKeyFor(form.date, ctx.schedule),
+          // Someone else's bill: the item's split makes it theirs (paid_by). Otherwise the
+          // shares shown here ({} = not split this time).
+          p_shares: itemThem ? null : (shares ?? {}),
+          // Repeat with Others owe me: the new item is split the same way every month (§1.6).
+          p_split: !form.itemId && shares ? newSplit : null,
         });
         // The recurring path doesn't take these; set them on the new entry. With an item, the
         // method shown here (its default, changed or cleared) replaces the one the database copied.
-        if (!r.error && (payee || form.method || form.itemId || fx.foreign || shares)) {
+        // An expense someone else paid has no method.
+        if (!r.error && !itemThem && (payee || form.method || form.itemId || fx.foreign || shares)) {
           const u = await supabase
             .from("transactions")
             .update({
@@ -367,6 +365,11 @@ export default function ExpenseDialog({
             supabase.from("transactions").delete().eq("id", txId),
           );
         const back = shares ? Object.values(shares).reduce((a, b) => a + b, 0) : 0;
+        if (itemThem && itemSplit)
+          return ctx.saved(
+            `Your ${inr(itemSplit.mine)} for ${item!.name} is added to what you owe ${itemSplit.people[0]}.`,
+            () => supabase.from("transactions").delete().eq("id", txId),
+          );
         await ctx.saved(
           `Logged ${inr(amount)} ${splitOn ? `across ${parts.length} categories` : `to ${cat!.name}`}${back ? ` · ${inr(back)} to get back` : ""}${madeRule ? (day ? ` · due on day ${day}` : " · suggested monthly") : ""}`,
           async () => {
@@ -466,9 +469,12 @@ export default function ExpenseDialog({
           </button>
         </div>
       )}
-      {/* With the keyboard up, the amount, categories and Save matter; suggestions wait. */}
-      {!keyboardOpen && !goal && (
-        <Suggestions items={suggestions} selected={form.itemId} onPick={pick} onStop={stop} icon />
+      {itemSplit && (
+        <span role="status" className="text-[13px] font-semibold text-pretty text-ink-2">
+          {itemThem
+            ? `${itemSplit.people[0]} pays the bill. Your ${inr(itemSplit.mine)} is added to what you owe ${itemSplit.people[0]} and counts against safe to spend.`
+            : "This bill is split every month. Check the amount and the split before saving."}
+        </span>
       )}
       <AmountField
         id="ex-amt"
@@ -669,12 +675,14 @@ export default function ExpenseDialog({
         </div>
       )}
 
-      <MethodPicker
-        id="ex-method"
-        value={form.method}
-        onChange={(method) => set({ method })}
-        hint="Defaults to the last one you used. Tracking only: it doesn’t change any numbers."
-      />
+      {!itemThem && (
+        <MethodPicker
+          id="ex-method"
+          value={form.method}
+          onChange={(method) => set({ method })}
+          hint="Defaults to the last one you used. Tracking only: it doesn’t change any numbers."
+        />
+      )}
       {form.method === "credit_card" && (
         <CardBox
           ctx={ctx}
@@ -712,7 +720,7 @@ export default function ExpenseDialog({
         </Labeled>
       </div>
 
-      {!goal && !splitOn && (
+      {!goal && !splitOn && !itemThem && (
         <SwitchRow
           title="Others owe me part of this"
           sub="Only your share counts toward your budget"
@@ -736,6 +744,11 @@ export default function ExpenseDialog({
           onToggle={() => set({ repeat: !form.repeat })}
         >
           <DueDayField id="ex-day" value={form.day} onChange={(v) => set({ day: v })} />
+          {oweOn && (
+            <span className="mt-2.5 block text-[13px] text-pretty text-muted">
+              It’ll be split the same way every month. Their share shows on People each time it’s recorded.
+            </span>
+          )}
         </SwitchRow>
       )}
       <Preview {...preview} />
