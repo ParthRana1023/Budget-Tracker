@@ -13,6 +13,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 - **Save-First Allocation**: Sets aside your savings first on payday, as a percentage of salary or a fixed amount, before budgeting flexible spending.
 - **Dynamic Safe to Spend**: Real-time daily spending allowance calculated across your actual pay cycle with instant visual feedback.
+- **Dashboard**: Tiles in three titled groups: Money you have (account balance, cash in hand), Money elsewhere (investments, people) and Coming up (card bills, the current trip). The People tile shows who owes what and the oldest late shared bill; the Investments tile asks for an update when fund and stock values are over a month old; the card list opens over the tile without moving the page.
 - **Pay Cycle Intelligence**:
   - Flexible paydays (1st–28th, or 31st for the last day of the month).
   - Effective-dated plan changes: schedule salary, payday, or savings (% or amount) adjustments for _This cycle_ or _Next cycle_.
@@ -34,9 +35,9 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Money Split**: One control to place an amount across savings, this cycle's safe to spend and goals, by amount, percentage or ratio. Used for the cycle-end leftover, investment interest and closing, and what's left after a trip.
 - **Trips**: Plan trips ahead; each one goes active on its start day, and open trips can't overlap. Pay for a trip from a goal (drawn as you spend) or with a limit from safe to spend, set aside up front in the cycle it starts. Bookings made before the trip can join it. An expense can be split with friends, or paid by someone else (only your share counts either way). Reimbursements are recorded both ways: one amount can cover several people, and what you owe a friend can be netted against what they owe you. Each trip has an analysis (spending over time, per day, by category, booked ahead) and All trips compares them. End trip places the leftover with Money Split and keeps Past trips; an upcoming trip can be cancelled, with Undo. Trip spending stays out of everyday averages, categories and forecasts in Reports unless you switch Include trips on.
 - **Money Others Owe You**: Mark part of an everyday expense as owed by others, split equally, by amount or by ratio. Only your share counts toward safe to spend and category limits; the bank (or cash) drops by the whole amount and each repayment raises it back. The Ledger lists who still owes you under each expense, with Record and Undo, and Record reimbursement spreads one payment across everyone who owes you. When someone pays more than they owe, the extra covers others who owe you (amounts you can change), becomes money you owe them back (with a Pay back button), or is yours to keep. Paying someone more than you owe works the same way: they owe you the extra back. Deleting an expense an extra was recorded from asks what the extra becomes.
-- **People**: One balance per person across trips, everyday splits and shared bills, worked out from your entries. Settle up against the items you pick (UPI, cash or other), with Undo. Add people, merge two names for the same person (with Undo) or keep them apart, and keep notes.
+- **People**: One balance per person across trips, everyday splits and shared bills, worked out from your entries. Settle up against the items you pick (UPI, cash or other), with Undo. Add people, merge two names for the same person (with Undo) or keep them apart, and keep notes. You're the fixed You row in every split and trip, so your own names (me, you, myself, your profile's name) are refused wherever you add a name and never show on People.
 - **Recurring Splits**: Split a monthly bill with others, whether you pay it or someone else does. Each time it's recorded their share is added on People, and only your share counts against safe to spend. Change the split from a month, pause a month or end it. A share still unpaid 7 days after it's added shows as late, with a reminder then and once a month until it's paid.
-- **Goals**: Sub-goals, goals with or without an end date, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
+- **Goals**: Sub-goals (folded until you open them), goals with or without an end date, finished goals behind a toggle, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
 - **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), split one expense across up to 5 categories, and reorder entries within a day by drag or arrow keys.
 - **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders, late shared-bill reminders and a weekly summary with what's safe to spend.
 - **Spending Habits & Analytics**:
@@ -258,14 +259,14 @@ Budget-Tracker/
 │   │   │   ├── (auth)/         # Login, signup, password reset routes
 │   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks
-│   │   │   ├── dashboard/      # Safe to spend, Until Payday, Ledger, Budgets
+│   │   │   ├── dashboard/      # Safe to spend, tile groups, Until Payday, Ledger, Budgets
 │   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   ├── people/         # People page (balances, settle up, recurring splits)
 │   │   │   ├── settings/       # Settings and Account management views
 │   │   │   └── trips/          # Trips page
 │   │   ├── components/         # React UI components & dialog popups
-│   │   ├── lib/                # Pure business logic (cycle, periods, money, reports, log)
+│   │   ├── lib/                # Pure business logic (cycle, periods, money, trips, people, investments, reports, log)
 │   │   └── utils/supabase/     # Client, server, middleware, and admin Supabase instances
 │   └── tests/                  # Playwright E2E test suites
 ├── server/                     # Database and background jobs (no Node server; the API lives in client/)
