@@ -1,12 +1,13 @@
 "use client";
 
-// Signed-in header (design handoff v2, navbar): logo | centred Dashboard / Reports pill |
-// theme, the page's own actions and the account menu. Three flex parts (1 1 0 | none | 1 1 0)
-// keep the pill centred; on narrow screens they wrap.
+// Signed-in header (design handoff v9 §1.2): logo | the five shell pills | theme, the page's own
+// actions and the account menu. Three flex parts (1 1 0 | none | 1 1 0) keep the pills centred.
+// Below 1120px (900px on Settings and Account) the pills drop to their own row; under 720px the
+// phone tab bar takes over.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, Landmark, LogOut, MailWarning, Plane, Settings as SettingsIcon, User, Users } from "lucide-react";
+import { Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
 import { savePreferences } from "@/lib/settings.mjs";
@@ -16,12 +17,21 @@ import Dialog from "./ui/Dialog";
 import Logo from "./Logo";
 import { Avatar } from "./settings/parts";
 
-export type Tab = "dashboard" | "reports";
+/** The shell's five top-level views (handoff v9 §1.1). */
+export type Tab = "dashboard" | "reports" | "trips" | "investments" | "people";
+export const TABS: Array<[Tab, string]> = [
+  ["dashboard", "Dashboard"],
+  ["reports", "Reports"],
+  ["trips", "Trips"],
+  ["investments", "Investments"],
+  ["people", "People"],
+];
+export const tabHref = (t: Tab) => `/${t}`;
 /** Who is signed in, for the avatar and its menu. */
 export type HeaderAccount = { name: string | null; email: string; avatarUrl: string | null; verified: boolean };
 
 const TAB =
-  "flex h-full cursor-pointer items-center rounded-full border-0 px-4 text-sm font-semibold transition-colors duration-200 hover:text-ink";
+  "flex h-full cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-4 text-sm font-semibold transition-colors duration-200 hover:text-ink";
 const ITEM =
   "flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-3 text-left text-sm font-medium text-ink outline-none hover:bg-tile-2 hover:text-ink focus-visible:bg-tile-2";
 const RING = "0 0 0 2px var(--bg), 0 0 0 4px var(--lime)";
@@ -50,7 +60,7 @@ export default function AppHeader({
   children?: ReactNode;
 }) {
   const [signOutOpen, setSignOutOpen] = useState(false);
-  const tab = (t: Tab, text: string) => {
+  const tab = ([t, text]: [Tab, string]) => {
     const props = {
       className: TAB,
       "aria-current": current === t ? ("page" as const) : undefined,
@@ -60,11 +70,11 @@ export default function AppHeader({
       },
     };
     return onTab ? (
-      <button type="button" onClick={() => onTab(t)} {...props}>
+      <button key={t} type="button" onClick={() => onTab(t)} {...props}>
         {text}
       </button>
     ) : (
-      <Link href={t === "reports" ? "/dashboard?view=reports" : "/dashboard"} {...props}>
+      <Link key={t} href={tabHref(t)} {...props}>
         {text}
       </Link>
     );
@@ -85,12 +95,18 @@ export default function AppHeader({
         </Link>
         <nav
           aria-label="Main"
-          className="box-border flex h-[38px] flex-none gap-0.5 rounded-full border border-line p-[3px] max-[720px]:hidden"
+          className={`box-border flex h-[38px] flex-none gap-0.5 rounded-full border border-line p-[3px] max-[719.98px]:hidden ${inAccount ? "max-[899.98px]:order-3" : "max-[1119.98px]:order-3"}`}
         >
-          {tab("dashboard", "Dashboard")}
-          {tab("reports", "Reports")}
+          {TABS.map(tab)}
         </nav>
-        <div className="flex min-w-max flex-[1_1_0] items-center justify-end gap-2">
+        {/* The line break that puts the pills on their own row at mid widths. */}
+        <span
+          aria-hidden
+          className={`order-2 hidden h-0 basis-full ${inAccount ? "min-[720px]:max-[899.98px]:block" : "min-[720px]:max-[1119.98px]:block"}`}
+        />
+        <div
+          className={`flex min-w-max flex-[1_1_0] items-center justify-end gap-2 ${inAccount ? "max-[899.98px]:order-1" : "max-[1119.98px]:order-1"}`}
+        >
           <ThemeToggle onChange={(theme) => void savePreferences(createClient(), { theme })} />
           {children}
           <AccountMenu account={account} inAccount={inAccount} onSignOut={() => setSignOutOpen(true)} />
@@ -129,7 +145,7 @@ export function SignOutDialog({ open, onClose, to = "/login" }: { open: boolean;
   );
 }
 
-/** Round avatar (photo or initials) opening Account profile, Investments, Settings and Sign out. */
+/** Round avatar (photo or initials) opening Account profile, Settings, Install app and Sign out. */
 function AccountMenu({
   account,
   inAccount,
@@ -218,18 +234,6 @@ function AccountMenu({
             <Link role="menuitem" href="/settings/account" onClick={() => close(false)} className={ITEM}>
               <User size={15} className="flex-none" />
               Account profile
-            </Link>
-            <Link role="menuitem" href="/investments" onClick={() => close(false)} className={ITEM}>
-              <Landmark size={15} className="flex-none" />
-              Investments
-            </Link>
-            <Link role="menuitem" href="/trips" onClick={() => close(false)} className={ITEM}>
-              <Plane size={15} className="flex-none" />
-              Trips
-            </Link>
-            <Link role="menuitem" href="/people" onClick={() => close(false)} className={ITEM}>
-              <Users size={15} className="flex-none" />
-              People
             </Link>
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>
               <SettingsIcon size={15} className="flex-none" />

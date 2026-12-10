@@ -10,7 +10,7 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   // No trip open: the Dashboard has no Trip tile (v8 §1.1); Trips is in the account menu.
   await expect(page.locator("#trip-h")).toHaveCount(0);
   await page.goto("/trips");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No trip right now");
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("No trip right now");
 
   await page.getByRole("button", { name: "New trip" }).click();
   const form = page.getByRole("dialog", { name: "Where are you going?" });
@@ -35,7 +35,7 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   ).toBeVisible();
 
   const hero = page.getByTestId("trip-hero");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Goa");
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("Goa");
   await expect(hero).toContainText("Active trip · Day 1 of 1");
   await expect(hero).toContainText("₹0 of ₹10,000 · from your Goa trip goal · ₹10,000 target");
 
@@ -92,7 +92,7 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   await end.getByRole("radio", { name: /^Back to savings/ }).click();
   await end.getByRole("button", { name: "End trip · move ₹9,000" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Goa ended · ₹9,000 to savings" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No trip right now");
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("No trip right now");
   const trips = page.getByRole("navigation", { name: "Your trips" });
   await trips.getByRole("button", { name: /^Past · 1/ }).click();
   await trips.getByRole("button", { name: /Goa/ }).click();
@@ -326,6 +326,6 @@ test("trips: someone else paid, then pay them back (rounded, then past it); Repo
   await expect(page.getByRole("status").filter({ hasText: "Kabir is settled" })).toBeVisible();
   await expect(page.getByTestId("trip-hero")).toContainText("₹1,290 of ₹5,000");
 
-  await page.goto("/dashboard?view=reports");
+  await page.goto("/reports");
   await expect(page.getByRole("switch", { name: "Include trips" })).toHaveAttribute("aria-checked", "false");
 });

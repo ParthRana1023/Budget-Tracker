@@ -20,7 +20,7 @@ import { baseOn, inTodaysBase, lastSwitch, otherBases, ratesFromRows } from "@/l
 import { transactionsToCsv } from "@/lib/csvExport.mjs";
 import { syncSavedTheme } from "@/lib/theme";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
-import AppHeader, { type Tab } from "./AppHeader";
+import AppHeader, { TABS, type Tab } from "./AppHeader";
 import BottomNav, { type NavTab } from "./BottomNav";
 import More, { type MoreView } from "./dashboard/More";
 import InstallCard from "./dashboard/InstallCard";
@@ -95,17 +95,21 @@ type Rollover = {
 const NOTES_OFF_KEY = "sf-notes-off";
 
 /**
- * The Dashboard and Reports tabs, plus the phone-only pages (design handoff v3, Mobile):
- * /ledger, /more and, from More, /bills, /budgets, /goals. They switch in place with the
- * URL kept in step; on 720px and wider a phone page becomes /dashboard#section.
+ * The shell's five views (handoff v9 §1.1: /dashboard, /reports, /trips, /investments, /people),
+ * plus the phone-only pages (handoff v3, Mobile): /ledger, /more and, from More, /bills, /budgets,
+ * /goals. They switch in place with the URL kept in step; on 720px and wider a phone page becomes
+ * /dashboard#section.
  */
 export type View = Tab | "ledger" | "more" | MoreView | "people";
 const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
-const urlFor = (v: View) => (v === "dashboard" ? "/dashboard" : v === "reports" ? "/dashboard?view=reports" : `/${v}`);
+const SHELL_VIEWS: View[] = TABS.map(([t]) => t);
+/** Trips, Investments and People sit under More on a phone. */
+const FROM_MORE: View[] = ["bills", "budgets", "goals", "trips", "investments", "people"];
+const urlFor = (v: View) => `/${v}`;
 const viewAt = (path: string, search: string): View => {
   const v = path.slice(1) as View;
-  // Investments and Trips are their own pages on every screen size.
-  if (PHONE_VIEWS.includes(v) || v === "investments" || v === "trips" || v === "people") return v;
+  if (PHONE_VIEWS.includes(v) || SHELL_VIEWS.includes(v)) return v;
+  // /dashboard?view=reports, the old Reports address.
   return new URLSearchParams(search).get("view") === "reports" ? "reports" : "dashboard";
 };
 const NAV_TAB: Record<View, NavTab> = {
@@ -116,9 +120,9 @@ const NAV_TAB: Record<View, NavTab> = {
   bills: "more",
   budgets: "more",
   goals: "more",
-  investments: "home",
-  trips: "home",
-  people: "home",
+  investments: "more",
+  trips: "more",
+  people: "more",
 };
 /** Where a phone page lives on the wide Dashboard. */
 const SECTION: Partial<Record<View, string>> = {
@@ -155,7 +159,7 @@ interface DashboardClientProps {
   initialValues: InvestmentValue[];
   initialPeople: Person[];
   initialTrips: Trip[];
-  /** "reports" for /dashboard?view=reports; a phone page for /ledger, /more, /bills, /budgets, /goals. */
+  /** The page's view: a shell view, or a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
   initialAdd?: boolean;
@@ -255,6 +259,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       setPayCard({ cardId: q.get("card") });
       window.history.replaceState(null, "", "/dashboard");
     }
+    if (q.get("view") === "reports") window.history.replaceState(null, "", "/reports");
     setSyncedAt(new Date());
   }, []);
   // Back online: fetch fresh numbers before showing any.
@@ -629,6 +634,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     investments: investments.some((v) => !v.closed_on)
       ? `${investments.filter((v) => !v.closed_on).length} open · ${inr(investedTotal)}`
       : "None yet",
+    people: "Who owes you and who you owe",
   };
 
   const refreshData = async () => {
@@ -901,7 +907,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             avatarUrl: settings?.avatar_url ?? null,
             verified: props.initialUser.verified,
           }}
-          current={view === "reports" ? "reports" : "dashboard"}
+          current={SHELL_VIEWS.includes(view) ? (view as Tab) : "dashboard"}
           onTab={go}
         >
           {view === "dashboard" && (
@@ -929,6 +935,17 @@ export default function DashboardClient(props: DashboardClientProps) {
         </AppHeader>
 
         {offline && <OfflineBanner retrying={retrying} onRetry={retryOnline} />}
+        {/* Pages opened from More (phone only, handoff v9 §1.1) go back to it; the More tab stays lit. */}
+        {!offline && FROM_MORE.includes(view) && (
+          <button
+            type="button"
+            onClick={() => go("more")}
+            className="-mt-2 -mb-1 -ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 self-start rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink active:bg-tile-2 min-[720px]:hidden"
+          >
+            <ChevronLeft size={20} aria-hidden />
+            More
+          </button>
+        )}
         {offline && view !== "more" ? (
           <OfflineShell eyebrow={OFFLINE_EYEBROW[view]} syncedAt={syncedAt} tiles={view === "dashboard"} />
         ) : view === "reports" ? (
@@ -958,10 +975,9 @@ export default function DashboardClient(props: DashboardClientProps) {
             act={act}
             planGoal={planGoal}
             onPlanned={() => setPlanGoal(null)}
-            onBack={() => go("dashboard")}
           />
         ) : view === "people" ? (
-          <People ctx={popupCtx} people={people} trips={trips} act={act} onBack={() => go("dashboard")} />
+          <People ctx={popupCtx} people={people} trips={trips} act={act} />
         ) : view === "investments" ? (
           <Investments
             investments={investments}
@@ -974,7 +990,6 @@ export default function DashboardClient(props: DashboardClientProps) {
             earliest={cycleBefore(period, settings).startStr}
             pool={pool}
             act={act}
-            onBack={() => go("dashboard")}
           />
         ) : view === "more" ? (
           <More
@@ -1008,16 +1023,6 @@ export default function DashboardClient(props: DashboardClientProps) {
           </section>
         ) : (
           <>
-            {(view === "bills" || view === "budgets" || view === "goals") && (
-              <button
-                type="button"
-                onClick={() => go("more")}
-                className="-mt-2 -mb-1 -ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 self-start rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink active:bg-tile-2"
-              >
-                <ChevronLeft size={20} aria-hidden />
-                More
-              </button>
-            )}
             {view === "dashboard" && (
               <>
                 <div className="eyebrow flex flex-wrap justify-between gap-x-6 gap-y-1.5 px-1 pb-1">
@@ -1088,7 +1093,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                       investedNow={investedNow}
                       onOpen={() => go("investments")}
                     />
-                    <PeopleCard entries={txs} today={today} />
+                    <PeopleCard entries={txs} today={today} onOpen={() => go("people")} />
                   </TileGroup>
                   <TileGroup title="Coming up" sub="Bills and plans">
                     <CardBills

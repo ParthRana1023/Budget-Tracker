@@ -121,6 +121,22 @@ test.describe("Phones", () => {
     await expect(page.getByRole("list", { name: "Everyone" })).toBeVisible();
   });
 
+  test("More opens Trips, Investments and People in place, with ‹ More back (v9 §1.1)", async ({ page }) => {
+    await setUpAccount(page);
+    await nav(page).getByRole("button", { name: "More", exact: true }).click();
+    for (const [name, path] of [
+      ["Trips", "/trips"],
+      ["Investments", "/investments"],
+      ["People", "/people"],
+    ]) {
+      await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(nav(page).getByRole("button", { name: "More", exact: true })).toHaveAttribute("aria-current", "page");
+      await page.getByRole("button", { name: "More", exact: true }).first().click();
+      await expect(page).toHaveURL(/\/more$/);
+    }
+  });
+
   test("Settings keeps the bottom nav, with More active", async ({ page }) => {
     await setUpAccount(page);
     await page.goto("/settings");

@@ -102,7 +102,7 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(page.getByRole("radiogroup", { name: "Which card" }).getByRole("radio")).toHaveCount(2);
   // The chip shows spend since the last bill payment.
   await expect(page.getByRole("radio", { name: /^HDFC Regalia, ₹0 since paid/ })).toBeVisible();
-  await page.goto("/dashboard?view=reports");
+  await page.goto("/reports");
 
   // Reports › Spending habits: the Credit cards panel.
   await page.getByRole("tab", { name: /Spending habits/ }).click();

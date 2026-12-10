@@ -167,12 +167,8 @@ test.describe("Dashboard", () => {
     await avatar.click();
     const menu = page.getByRole("menu", { name: "Account" });
     await expect(menu.getByRole("menuitem").first()).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "Investments" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "Trips" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "People" })).toBeFocused();
+    // Trips, Investments and People moved to the header pills (handoff v9 §1.2).
+    await expect(menu.getByRole("menuitem", { name: /Trips|Investments|People/ })).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeFocused();
     await page.keyboard.press("Escape");

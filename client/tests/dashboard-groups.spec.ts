@@ -11,7 +11,10 @@ test("Dashboard groups, People tile and the stale-value nudge", async ({ page })
 
   const people = page.getByRole("region", { name: "People" });
   await expect(people).toContainText("Split an expense or a trip and who owes what shows up here");
-  await expect(people.getByRole("link", { name: "Add someone" })).toHaveAttribute("href", "/people");
+  await people.getByRole("button", { name: "Add someone" }).click();
+  await expect(page).toHaveURL(/\/people$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await openLogExpense(page);
   const ex = page.getByRole("dialog", { name: "Log expense" });
@@ -23,7 +26,7 @@ test("Dashboard groups, People tile and the stale-value nudge", async ({ page })
   await ex.getByRole("button", { name: "Log ₹1,200" }).click();
   await expect(people).toContainText("₹600owed to you, net");
   await expect(people.getByTitle("Most: Riya ₹600")).toContainText("₹600");
-  await expect(people.getByRole("link", { name: "Open People" })).toBeVisible();
+  await expect(people.getByRole("button", { name: "Open People" })).toBeVisible();
 
   // A fund with no value entered yet: the nudge asks for one until "Not now", for this cycle.
   const { admin, userId } = await asAdmin(email);

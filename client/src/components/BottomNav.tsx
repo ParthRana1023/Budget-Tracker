@@ -11,7 +11,7 @@ export type NavTab = "home" | "reports" | "ledger" | "more";
 
 const HREF: Record<NavTab, string> = {
   home: "/dashboard",
-  reports: "/dashboard?view=reports",
+  reports: "/reports",
   ledger: "/ledger",
   more: "/more",
 };

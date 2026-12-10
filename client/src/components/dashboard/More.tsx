@@ -1,7 +1,7 @@
 "use client";
 
-// More (design handoff v3, Mobile; phones only): Plan rows (Bills, Budgets, Goals) with a live
-// summary, then You (Settings, Account profile, Theme, Sign out).
+// More (design handoff v3, Mobile; phones only): Plan rows (Bills, Budgets, Goals, and since v9
+// Trips, Investments, People) with a live summary, then You (Settings, Account profile, Theme, Sign out).
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -17,6 +17,7 @@ import {
   SunMoon,
   Target,
   User,
+  Users,
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { savePreferences } from "@/lib/settings.mjs";
@@ -24,7 +25,7 @@ import { reopenInstall, useInstall } from "@/lib/install";
 import { useThemeToggle } from "../ThemeToggle";
 import { SignOutDialog } from "../AppHeader";
 
-export type MoreView = "bills" | "budgets" | "goals" | "trips" | "investments";
+export type MoreView = "bills" | "budgets" | "goals" | "trips" | "investments" | "people";
 
 const ROW_Y =
   "flex min-h-14 w-full cursor-pointer items-center gap-3.5 border-0 border-t border-line bg-transparent pr-3.5 pl-4 text-left text-[15px] font-medium text-ink transition-colors duration-150 first:border-t-0 hover:bg-tile-2 hover:text-ink active:bg-tile-2";
@@ -76,6 +77,7 @@ export default function More({
         {planRow("goals", "Goals", <Target size={18} aria-hidden />)}
         {planRow("trips", "Trips", <Plane size={18} aria-hidden />)}
         {planRow("investments", "Investments", <Landmark size={18} aria-hidden />)}
+        {planRow("people", "People", <Users size={18} aria-hidden />)}
       </section>
       <span className="eyebrow px-1 pt-2.5">You</span>
       <section className={CARD}>

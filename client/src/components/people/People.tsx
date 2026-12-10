@@ -105,13 +105,11 @@ export default function People({
   people,
   trips,
   act,
-  onBack,
 }: {
   ctx: PopupContext;
   people: Person[];
   trips: Trip[];
   act: Act;
-  onBack: () => void;
 }) {
   const { today, schedule, transactions: entries, recurringItems: rules } = ctx;
   const items = useMemo(() => peopleItems(entries), [entries]);
@@ -302,10 +300,7 @@ export default function People({
             People
           </button>
         ) : (
-          <button type="button" onClick={onBack} className={BACK}>
-            <ChevronLeft size={20} aria-hidden />
-            Dashboard
-          </button>
+          <span />
         )}
         <button
           type="button"

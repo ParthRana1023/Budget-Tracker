@@ -6,7 +6,7 @@
 // monthly types take their instalment from savings each month (D3).
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Bell, ChevronDown, ChevronLeft, CircleAlert, PiggyBank, Plus } from "lucide-react";
+import { ArrowRight, Bell, ChevronDown, CircleAlert, PiggyBank, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
@@ -216,7 +216,6 @@ export default function Investments({
   earliest,
   pool,
   act,
-  onBack,
 }: {
   investments: Investment[];
   interest: InvestmentInterest[];
@@ -232,7 +231,6 @@ export default function Investments({
   /** Savings since logging began, less goals and investments (lib/savings.mjs). */
   pool: Pool;
   act: Act;
-  onBack: () => void;
 }) {
   const cur = today.slice(0, 7);
   const open = investments.filter((v) => !v.closed_on);
@@ -469,14 +467,7 @@ export default function Investments({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink"
-        >
-          <ChevronLeft size={20} aria-hidden />
-          Dashboard
-        </button>
+        <h1 className="m-0 font-serif text-[40px] leading-none font-normal tracking-[-0.01em]">Investments</h1>
         <button
           type="button"
           onClick={() => setForm({ edit: null })}

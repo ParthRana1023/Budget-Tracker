@@ -5,7 +5,7 @@
 // RPCs (save_trip, save_trip_expense, tag_trip, end_trip, undo_end_trip) and repayment entries.
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, ChevronDown, ChevronLeft, Copy, HandCoins, Plus, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, HandCoins, Plus, TriangleAlert, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { inr } from "@/lib/money.mjs";
@@ -171,7 +171,6 @@ export default function Trips({
   act,
   planGoal,
   onPlanned,
-  onBack,
 }: {
   ctx: PopupContext;
   trips: Trip[];
@@ -182,7 +181,6 @@ export default function Trips({
   /** A goal's ⋯ "Plan a trip with it": opens New trip with it picked. */
   planGoal?: string | null;
   onPlanned?: () => void;
-  onBack: () => void;
 }) {
   const { today } = ctx;
   const toast = useToast();
@@ -556,14 +554,7 @@ export default function Trips({
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="-ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink"
-      >
-        <ChevronLeft size={20} aria-hidden />
-        Dashboard
-      </button>
+      <h1 className="m-0 font-serif text-[40px] leading-none font-normal tracking-[-0.01em]">Trips</h1>
       {!view && trip && sm && (
         <span className="flex flex-wrap gap-2">
           {(trip.people.length > 0 || sm.people.length > 0 || sm.owing.length > 0) && (

@@ -11,7 +11,7 @@ test("landing: signed in shows the app navbar and Open dashboard; signing out st
   await expect(page.getByRole("link", { name: "Create free account" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open dashboard" }).first()).toBeVisible();
   await page.getByRole("button", { name: /Account menu/ }).click();
-  await expect(page.getByRole("menuitem", { name: "Trips" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL((u) => u.pathname === "/");

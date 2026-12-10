@@ -52,7 +52,7 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await expect(
     page.getByRole("status").filter({ hasText: "SBI fixed deposit added · not counted in safe to spend" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("₹20,000");
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("₹20,000");
   await expect(page.getByTestId("free-savings")).toContainText("₹0 of your savings is free to invest.");
   const row = page.locator('[data-testid="inv-row"][data-name="SBI fixed deposit"]');
   await row.getByRole("button", { name: /SBI fixed deposit/ }).click();
@@ -94,7 +94,7 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
       .filter({ hasText: "SBI fixed deposit closed · ₹16,000 to savings · ₹5,000 to safe to spend" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Closed" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("₹0");
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("₹0");
   // ₹1,000 gain is income in safe to spend; ₹4,000 of what was put in moved there from savings.
   await expect(page.getByTestId("free-savings")).toContainText("₹16,000 of your savings is free to invest.");
 
@@ -109,7 +109,7 @@ test("investments: add an FD, record interest, close it; a SIP has no rate", asy
   await sip.getByRole("button", { name: "Close" }).first().click();
 
   // Reports › Overview: interest this financial year.
-  await page.goto("/dashboard?view=reports");
+  await page.goto("/reports");
   const rep = page.getByRole("region", { name: "Investments" });
   await expect(rep).toContainText("Interest this year");
   await expect(rep).toContainText("₹1,500");

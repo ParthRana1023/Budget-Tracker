@@ -242,9 +242,23 @@ export default function Ledger({
   useEffect(() => {
     const h = document.querySelector("header");
     const set = () => setStickTop(h ? Math.round(h.getBoundingClientRect().height) : 0);
+    // Once per frame, and only when the width changed (handoff v9 §2, Performance).
+    let raf = 0,
+      w = window.innerWidth;
+    const onResize = () => {
+      if (raf || window.innerWidth === w) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        w = window.innerWidth;
+        set();
+      });
+    };
     set();
-    window.addEventListener("resize", set);
-    return () => window.removeEventListener("resize", set);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(raf);
+    };
   }, []);
   // A tapped read-only row shows why it can't be changed.
   const [roOpen, setRoOpen] = useState<string | null>(null);

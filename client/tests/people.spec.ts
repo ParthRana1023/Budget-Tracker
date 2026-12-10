@@ -27,7 +27,7 @@ async function splitExpense(page: Page, amount: string, note: string, name: stri
 test("People: balances, settle up, add, keep apart and notes", async ({ page }) => {
   await setUpAccount(page);
   await splitExpense(page, "1200", "Dinner", "Riya");
-  await page.getByRole("region", { name: "People" }).getByRole("link", { name: "Open People" }).click();
+  await page.getByRole("region", { name: "People" }).getByRole("button", { name: "Open People" }).click();
   await page.waitForURL("**/people");
 
   const list = page.getByRole("list", { name: "Everyone" });
