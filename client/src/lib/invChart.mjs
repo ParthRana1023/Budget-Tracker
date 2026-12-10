@@ -237,6 +237,37 @@ export function projectAt(v, cur, m) {
   return { val: putAt(v, m), put: putAt(v, m), paid: paid0 + Math.round(((v.amount * r) / 12) * mi(cur, m)) };
 }
 
+/**
+ * The Value over time numbers (§3.2): month-end worth, put in and interest paid out, for the last
+ * 12 months ('1Y', and before '+1Y' / '+5Y') or since the first start ('All'), then the projection.
+ * @param {ChartItem[]} list @param {string} cur this month @param {"1Y" | "All" | "+1Y" | "+5Y"} range
+ */
+export function valueSeries(list, cur, range) {
+  const first = list.reduce((a, v) => (sm(v) < a ? sm(v) : a), cur);
+  const all = monthsFrom(first, cur);
+  const hist = range === "All" ? all : all.slice(-12);
+  const n = range === "+1Y" ? 12 : range === "+5Y" ? 60 : 0;
+  const fut = n ? monthsFrom(mAdd(cur, 1), mAdd(cur, n)) : [];
+  const ser = series(list, hist);
+  const pj = fut.map((m) =>
+    list.reduce(
+      (a, v) => {
+        const p = projectAt(v, cur, m);
+        return { val: a.val + p.val, put: a.put + p.put, paid: a.paid + p.paid };
+      },
+      { val: 0, put: 0, paid: 0 },
+    ),
+  );
+  return {
+    ms: hist.concat(fut),
+    /** Index of this month: past it is projection. */
+    now: hist.length - 1,
+    tot: ser.map((p) => p.tot).concat(pj.map((p) => p.val)),
+    put: ser.map((p) => p.put).concat(pj.map((p) => p.put)),
+    paid: hist.map((m) => list.reduce((a, v) => a + paidOut(v, m), 0)).concat(pj.map((p) => p.paid)),
+  };
+}
+
 /** The last maturity month of the open investments, or null. @param {ChartItem[]} list */
 export const lastMaturity = (list) =>
   list

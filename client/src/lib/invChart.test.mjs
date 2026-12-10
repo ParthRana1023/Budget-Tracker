@@ -16,6 +16,7 @@ import {
   monthsFrom,
   mlab,
   groupOf,
+  valueSeries,
 } from "./invChart.mjs";
 
 const inv = (/** @type {Record<string, unknown>} */ o) =>
@@ -147,4 +148,15 @@ test("lastMaturity, yGrid, staleValues", () => {
   const stock = chartItem(inv({ kind: "stock" }), [], []);
   assert.equal(staleValues([stock], "2026-11-20"), "");
   assert.equal(staleValues([fd], "2026-11-20"), null);
+});
+
+test("valueSeries: last 12 months, then the projection; a paid-out deposit leaves the line", () => {
+  const y = valueSeries([fd], "2026-11", "+1Y");
+  assert.equal(y.ms.length, 23); // Jan to Nov 2026 (11), then 12 projected
+  assert.equal(y.ms[y.now], "2026-11");
+  assert.equal(y.tot[y.now], valueAt(fd, "2026-11"));
+  assert.equal(y.tot[y.ms.indexOf("2027-02")], 0);
+  assert.deepEqual(valueSeries([sip], "2026-11", "All").ms.slice(0, 2), ["2025-12", "2026-01"]);
+  assert.equal(valueSeries([sip], "2026-11", "1Y").ms.length, 12);
+  assert.equal(valueSeries([sip], "2026-11", "1Y").paid.at(-1), 0);
 });

@@ -965,6 +965,7 @@ export default function DashboardClient(props: DashboardClientProps) {
           <Investments
             investments={investments}
             interest={interest}
+            values={values}
             goals={goals}
             contributions={contribs}
             balanceFrom={settings?.balance_as_of ?? null}
