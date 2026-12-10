@@ -26,6 +26,7 @@ import { cleanAmount, paise, toField } from "./popups/parts";
 import { bankMoves } from "@/lib/investments.mjs";
 import { bankEntries } from "@/lib/cash.mjs";
 import type { Category, Investment, Settings, Tx } from "./types";
+import CountUp from "@/components/ui/CountUp";
 
 // Bank figures show their decimals when they have any ("₹47,500.50"), so a gap of a few paise is visible.
 const inr = (minor: number) => formatTrimmed(minor);
@@ -91,7 +92,7 @@ export default function AccountBalance({
   return (
     <section
       aria-labelledby="bal-h"
-      className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
       style={{ animationDelay: ".46s" }}
     >
       <span id="bal-h" className="eyebrow">
@@ -123,7 +124,9 @@ export default function AccountBalance({
         </>
       ) : (
         <>
-          <span className="tabular font-serif text-[44px] leading-none">{inr(tracked)}</span>
+          <span className="tabular font-serif text-[44px] leading-none">
+            <CountUp text={inr(tracked)} />
+          </span>
           <p className="m-0 text-sm text-pretty text-ink-2">
             From your entries since {dayLabel(settings!.balance_as_of!, today)}
             {investedOut > 0 ? `, less ${inr(investedOut)} invested` : ""}. Credit card spends count when you pay the

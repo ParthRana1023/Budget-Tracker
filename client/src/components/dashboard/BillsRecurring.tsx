@@ -3,11 +3,13 @@
 // Bills & recurring card (design handoff): calendar strip of the cycle, then each
 // recurring item and each fixed bill that has no recurring item of its own.
 
+import { useMemo } from "react";
 import { formatExact, inr } from "@/lib/money.mjs";
 import { addDaysStr, cycleDayOf, dayLabel, dueDateInCycle, shortDate } from "@/lib/cycle.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import Reveal from "../ui/Reveal";
 import { CARD_H2, PILL_LIME, PILL_LINE, type Category, type RecurringItem, type Tx } from "./types";
+import { useNewRows } from "@/lib/motion";
 
 type Period = { startStr: string; endStr: string; totalDays: number; daysElapsed: number };
 
@@ -49,6 +51,10 @@ export default function BillsRecurring({
   /** Empty state: Log expense with Repeat every month on. */
   onAddBill: () => void;
 }) {
+  useNewRows(
+    "data-row-bill",
+    useMemo(() => items.map((i) => i.id), [items]),
+  );
   const ctx = { cycleTransactions, period, today };
   const rows = items.map((item) => ({ item, st: recurringStatus(item, ctx) }));
   const billCats = fixed.filter((c) => !items.some((r) => r.active && r.category_id === c.id));
@@ -192,6 +198,7 @@ export default function BillsRecurring({
         return (
           <div
             key={item.id}
+            data-row-bill={item.id}
             className={ROW}
             style={{
               borderColor: "var(--line-2)",

@@ -7,11 +7,11 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
-import { SPRING } from "@/lib/motion";
+import { MENU, SPRING } from "@/lib/motion";
 import { savePreferences } from "@/lib/settings.mjs";
 import { clearDeviceOnSignOut } from "@/lib/push.mjs";
 import ThemeToggle from "./ThemeToggle";
@@ -219,10 +219,12 @@ function AccountMenu({
           className="pointer-events-none absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-bg bg-warn"
         />
       )}
-      {open && (
-        <>
-          <div aria-hidden onClick={() => close(false)} className="fixed inset-0 z-[55]" />
-          <div
+      {open && <div aria-hidden onClick={() => close(false)} className="fixed inset-0 z-[55]" />}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="menu"
+            {...MENU}
             ref={menu}
             role="menu"
             aria-label="Account"
@@ -282,9 +284,9 @@ function AccountMenu({
               <LogOut size={15} className="flex-none" />
               Sign out
             </button>
-          </div>
-        </>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

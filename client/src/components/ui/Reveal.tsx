@@ -2,31 +2,53 @@
 
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { clsx } from "clsx";
+import { reducedMotion } from "@/lib/a11y";
+import { easeOut, spring } from "@/lib/motion";
 
 type RevealProps = HTMLAttributes<HTMLDivElement> & {
   /** Reveal right after mount (above-the-fold content) instead of on scroll. */
   immediate?: boolean;
+  /** Landing marketing block (v9 §2): a bigger rise, and its children follow one after another. */
+  landing?: boolean;
 };
 
 /**
- * Fades and lifts its content in when it scrolls into view (design handoff: cards rise
- * in once). Inside it, `.rv-bar` (width) and `.rv-barh` (height) fill from empty at the
- * same moment. See the .rv rules in globals.css.
+ * Rises its content in once it scrolls into view (v9 §2): like a section on page entry (22px at .97,
+ * 520ms spring), or for Landing blocks 40px at .96 over 640ms with the children following (12px,
+ * 420ms ease-out, 60ms apart). Inside it, `.rv-bar` (width) and `.rv-barh` (height) fill from empty
+ * at the same moment (globals.css). Reduced motion keeps the fade.
  */
-export default function Reveal({ immediate = false, className, ...rest }: RevealProps) {
+export default function Reveal({ immediate = false, landing = false, className, ...rest }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
+    const show = () => {
+      setOn(true);
+      if (!el) return;
+      const reduce = reducedMotion();
+      const from = landing ? "translateY(40px) scale(.96)" : "translateY(22px) scale(.97)";
+      el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [from, "none"] }, {
+        duration: landing ? 640 : 520,
+        easing: spring,
+      });
+      if (landing && !reduce)
+        [...el.children].forEach((child, i) =>
+          child.animate(
+            { opacity: [0, 1], transform: ["translateY(12px)", "none"] },
+            { duration: 420, easing: easeOut, delay: i * 60, fill: "backwards" },
+          ),
+        );
+    };
     if (immediate || !el || !("IntersectionObserver" in window)) {
-      const t = setTimeout(() => setOn(true), 60);
+      const t = setTimeout(show, 60);
       return () => clearTimeout(t);
     }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setOn(true);
+          show();
           io.disconnect();
         }
       },
@@ -34,7 +56,7 @@ export default function Reveal({ immediate = false, className, ...rest }: Reveal
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [immediate]);
+  }, [immediate, landing]);
 
   return <div ref={ref} className={clsx("rv", on && "rv-on", className)} {...rest} />;
 }

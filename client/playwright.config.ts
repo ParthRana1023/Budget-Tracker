@@ -34,6 +34,9 @@ export default defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3124",
     trace: "on-first-retry",
+    // Reduced motion by default: count-ups, draw-ins and slides would otherwise leave figures at 0 or
+    // elements moving. Specs that test motion switch it back on.
+    reducedMotion: "reduce",
     // A storage choice is already made, so the cookie banner doesn't cover the page; the
     // a11y-cookies spec clears it to test the banner.
     storageState: {

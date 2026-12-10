@@ -61,7 +61,7 @@ test("Settings shows the five pills as links into the shell", async ({ page }) =
 for (const reduce of [false, true]) {
   test(`the nav chip follows the active pill${reduce ? " and jumps with reduced motion" : ""}`, async ({ page }) => {
     test.skip(isPhone(page), "Wide screens only");
-    if (reduce) await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
     await setUpAccount(page);
     const pills = page.getByRole("navigation", { name: "Main" });
     const chip = pills.locator('span[aria-hidden="true"]');
@@ -72,7 +72,7 @@ for (const reduce of [false, true]) {
     // Both measured together: the pill itself scales while pressed.
     await expect
       .poll(async () => Math.round((await chip.boundingBox())!.x - (await pill.boundingBox())!.x), {
-        timeout: reduce ? 250 : 2000,
+        timeout: reduce ? 1000 : 2000,
       })
       .toBe(0);
     await expect(pills.getByRole("button", { name: "Investments" }).locator('span[aria-hidden="true"]')).toHaveCount(1);

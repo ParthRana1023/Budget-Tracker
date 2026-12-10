@@ -44,6 +44,7 @@ import type { Contribution, Goal, Investment, InvestmentInterest, InvestmentValu
 import { investNeeds, type savingsPool } from "@/lib/savings.mjs";
 import { check, exact, init, last, remember, revive, type SplitValue } from "@/lib/moneySplit.mjs";
 import MoneySplit, { type SplitGoal, type SplitPlace } from "../MoneySplit";
+import CountUp from "@/components/ui/CountUp";
 
 export type Act = (
   write: () => PromiseLike<{ error: unknown; data?: unknown }>,
@@ -143,7 +144,7 @@ export function InvestmentsCard({
   return (
     <section
       aria-labelledby="inv-h"
-      className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
       style={{ animationDelay: ".5s" }}
     >
       <span id="inv-h" className="eyebrow">
@@ -151,7 +152,9 @@ export function InvestmentsCard({
       </span>
       {open.length > 0 ? (
         <>
-          <span className="tabular font-serif text-[44px] leading-none">{inr(total)}</span>
+          <span className="tabular font-serif text-[44px] leading-none">
+            <CountUp text={inr(total)} />
+          </span>
           <p className="m-0 text-sm text-pretty text-ink-2">
             {open.length} {open.length === 1 ? "investment" : "investments"}
             {investedNow > 0 ? ` · ${inr(investedNow)} from this cycle’s savings` : ""}. Not counted in safe to spend.
@@ -481,7 +484,7 @@ export default function Investments({
       <section className="flex flex-col gap-2 px-1 pt-2 pb-1">
         <span className="eyebrow">Investments · not counted in safe to spend</span>
         <h1 className="tabular m-0 font-serif text-[clamp(64px,12vw,96px)] leading-[.95] font-normal tracking-[-0.02em]">
-          {inr(total)}
+          <CountUp text={inr(total)} />
         </h1>
         <p className="tabular m-0 text-[15px] text-pretty text-ink-2" data-testid="inv-line">
           {open.length
@@ -1492,14 +1495,16 @@ export function InvestmentsReport({
   const tile = (label: string, value: string, sub: string) => (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-[14px] bg-tile-2 px-4 py-3.5">
       <span className="eyebrow">{label}</span>
-      <span className="tabular font-serif text-[34px] leading-none">{value}</span>
+      <span className="tabular font-serif text-[34px] leading-none">
+        <CountUp text={value} />
+      </span>
       <span className="text-[13px] text-ink-2">{sub}</span>
     </div>
   );
   return (
     <section
       aria-labelledby="rep-inv"
-      className="sf-rise flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-[22px]"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line-2 pb-2.5">
         <div className="flex flex-col gap-1">

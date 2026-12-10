@@ -27,6 +27,7 @@ import {
   notWhole,
 } from "./popups/parts";
 import type { Settings } from "./types";
+import CountUp from "@/components/ui/CountUp";
 
 const PILL = "flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] whitespace-nowrap";
 const QUICK = ["500", "1000", "2000", "5000"];
@@ -46,7 +47,7 @@ export default function CashInHand({ ctx, settings }: { ctx: PopupContext; setti
   return (
     <section
       aria-labelledby="cash-h"
-      className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
       style={{ animationDelay: ".48s" }}
     >
       <span id="cash-h" className="eyebrow">
@@ -54,7 +55,9 @@ export default function CashInHand({ ctx, settings }: { ctx: PopupContext; setti
       </span>
       {tracked ? (
         <>
-          <span className="tabular font-serif text-[44px] leading-none">{inr(cash!)}</span>
+          <span className="tabular font-serif text-[44px] leading-none">
+            <CountUp text={inr(cash!)} />
+          </span>
           <p className="tabular m-0 text-sm text-pretty text-ink-2">
             Counted {lowDay(settings!.cash_as_of!, ctx.today)}
             {spent ? ` · ${inr(spent)} spent in cash since` : ""}.
@@ -228,7 +231,9 @@ export function CashBox({ now, low, amount }: { now: number; low: number; amount
           <Wallet size={14} aria-hidden className="flex-none" />
           Cash in hand
         </span>
-        <span className="tabular text-[22px] font-bold">{inr(now)}</span>
+        <span className="tabular text-[22px] font-bold">
+          <CountUp text={inr(now)} />
+        </span>
       </div>
       {has && (
         <span

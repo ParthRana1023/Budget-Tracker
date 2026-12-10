@@ -11,6 +11,7 @@ import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { cardsSummary, type cardStatus } from "@/lib/cards.mjs";
 import type { CreditCard, Tx } from "./types";
+import CountUp from "@/components/ui/CountUp";
 
 export type CardState = ReturnType<typeof cardStatus>;
 
@@ -77,7 +78,7 @@ export default function CardBills({
   const tone = top?.status ?? "due";
   const accent = tone === "overdue" ? "var(--danger)" : tone === "soon" ? "var(--warn)" : null;
 
-  const shell = "sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border bg-tile p-[22px]";
+  const shell = "flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border bg-tile p-[22px]";
   if (!list.length)
     return (
       <section
@@ -150,7 +151,9 @@ export default function CardBills({
 
       {top ? (
         <>
-          <span className="tabular font-serif text-[44px] leading-none">{inr(total)}</span>
+          <span className="tabular font-serif text-[44px] leading-none">
+            <CountUp text={inr(total)} />
+          </span>
           <p className="m-0 text-sm text-pretty text-ink-2">
             {multi
               ? "Owed across your cards. Already counted in safe to spend."

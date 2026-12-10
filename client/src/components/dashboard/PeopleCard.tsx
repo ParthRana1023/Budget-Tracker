@@ -25,7 +25,7 @@ export default function PeopleCard({ entries, today, onOpen }: { entries: Tx[]; 
   return (
     <section
       aria-labelledby="people-h"
-      className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
       style={{ animationDelay: ".52s" }}
     >
       <span id="people-h" className="eyebrow">

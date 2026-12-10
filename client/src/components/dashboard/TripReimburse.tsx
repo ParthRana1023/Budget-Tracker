@@ -17,6 +17,7 @@ import type { Act } from "./Investments";
 import { AmountField, CASH_WHOLE, cleanAmount, notWhole, paise, Preview, toField } from "./popups/parts";
 import type { PopupContext } from "./popups/context";
 import type { Trip, Tx } from "./types";
+import CountUp from "@/components/ui/CountUp";
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
 /** Decision G: no Bank; Other moves the bank like UPI. */
@@ -428,7 +429,9 @@ export default function ReimburseDialog({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-[14px] border border-line bg-tile-2 px-4 py-3.5">
         <span className="flex flex-col gap-1">
           <span className="eyebrow">{out ? "You owe in total" : "Owed to you in total"}</span>
-          <span className="tabular font-serif text-[34px] leading-none">{inr(totalLeft)}</span>
+          <span className="tabular font-serif text-[34px] leading-none">
+            <CountUp text={inr(totalLeft)} />
+          </span>
         </span>
         <span className="tabular text-right text-[13px] text-ink-2">
           {totalLeft > 0

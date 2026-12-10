@@ -72,7 +72,7 @@ export default function Notices({
   return (
     <section
       aria-label="Notices"
-      className="sf-rise flex flex-col rounded-[14px] border border-line bg-tile px-5 py-1.5"
+      className="flex flex-col rounded-[14px] border border-line bg-tile px-5 py-1.5"
       style={{ animationDelay: ".1s" }}
     >
       <div className="flex items-center gap-2.5 py-2">

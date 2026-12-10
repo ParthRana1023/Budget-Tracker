@@ -20,7 +20,7 @@ import { baseOn, inTodaysBase, lastSwitch, otherBases, ratesFromRows } from "@/l
 import { transactionsToCsv } from "@/lib/csvExport.mjs";
 import { syncSavedTheme } from "@/lib/theme";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
-import { enterPage, firstVisit, FirstVisit } from "@/lib/motion";
+import { enterPage, firstVisit } from "@/lib/motion";
 import AppHeader, { TABS, type Tab } from "./AppHeader";
 import BottomNav, { type NavTab } from "./BottomNav";
 import More, { type MoreView } from "./dashboard/More";
@@ -906,381 +906,376 @@ export default function DashboardClient(props: DashboardClientProps) {
     .replace(/^(\w+) /, "$1, ");
 
   return (
-    <FirstVisit.Provider value={first}>
-      <div className="min-h-screen w-full overflow-x-clip">
-        <div
-          ref={shell}
-          className="mx-auto flex max-w-[1240px] flex-col gap-3.5 px-6 pt-[18px] pb-14 max-[480px]:px-3.5"
+    <div className="min-h-screen w-full overflow-x-clip">
+      <div ref={shell} className="mx-auto flex max-w-[1240px] flex-col gap-3.5 px-6 pt-[18px] pb-14 max-[480px]:px-3.5">
+        <AppHeader
+          account={{
+            name: settings?.display_name ?? null,
+            email: props.initialUser.email ?? "",
+            avatarUrl: settings?.avatar_url ?? null,
+            verified: props.initialUser.verified,
+          }}
+          current={SHELL_VIEWS.includes(view) ? (view as Tab) : "dashboard"}
+          onTab={go}
         >
-          <AppHeader
-            account={{
-              name: settings?.display_name ?? null,
-              email: props.initialUser.email ?? "",
-              avatarUrl: settings?.avatar_url ?? null,
-              verified: props.initialUser.verified,
-            }}
-            current={SHELL_VIEWS.includes(view) ? (view as Tab) : "dashboard"}
-            onTab={go}
-          >
-            {view === "dashboard" && (
-              <>
-                <button
-                  type="button"
-                  onClick={needsNet(() => openIncome())}
-                  aria-disabled={offline || undefined}
-                  className="h-[38px] cursor-pointer aria-disabled:opacity-45 rounded-full border border-line bg-transparent px-[15px] text-[13px] font-semibold transition-[border-color,transform] hover:border-ink-2 active:scale-[.96] max-[720px]:hidden"
-                >
-                  Record income
-                </button>
-                <button
-                  type="button"
-                  id="open-fast-expense-btn"
-                  onClick={needsNet(() => openExpense())}
-                  aria-disabled={offline || undefined}
-                  className="flex h-[38px] cursor-pointer aria-disabled:opacity-45 items-center gap-2 rounded-full border-0 bg-lime px-4 text-sm font-bold text-lime-ink transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96] max-[720px]:hidden"
-                >
-                  <Plus size={16} />
-                  Log expense
-                </button>
-              </>
-            )}
-          </AppHeader>
-
-          {offline && <OfflineBanner retrying={retrying} onRetry={retryOnline} />}
-          {/* Pages opened from More (phone only, handoff v9 §1.1) go back to it; the More tab stays lit. */}
-          {!offline && FROM_MORE.includes(view) && (
-            <button
-              type="button"
-              onClick={() => go("more")}
-              className="-mt-2 -mb-1 -ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 self-start rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink active:bg-tile-2 min-[720px]:hidden"
-            >
-              <ChevronLeft size={20} aria-hidden />
-              More
-            </button>
-          )}
-          {offline && view !== "more" ? (
-            <OfflineShell eyebrow={OFFLINE_EYEBROW[view]} syncedAt={syncedAt} tiles={view === "dashboard"} />
-          ) : view === "reports" ? (
-            <ReportsView
-              transactions={txs}
-              categories={categories}
-              settings={settings}
-              recurringItems={recurringItems}
-              today={today}
-              onChanged={refreshData}
-              cards={cards}
-              investments={investments}
-              interest={interest}
-              onInvestments={() => go("investments")}
-              convertedNote={
-                switched && switchRate && txs.some((t) => t.recorded_currency)
-                  ? `Before ${shortDate(switched.on)}, amounts are converted from ${switched.from} at today’s rate (${rateEquation(switched.from, switchRate)}).`
-                  : null
-              }
-            />
-          ) : view === "trips" ? (
-            <Trips
-              ctx={popupCtx}
-              trips={trips}
-              goals={goals}
-              contributions={contribs}
-              act={act}
-              planGoal={planGoal}
-              onPlanned={() => setPlanGoal(null)}
-            />
-          ) : view === "people" ? (
-            <People ctx={popupCtx} people={people} trips={trips} act={act} />
-          ) : view === "investments" ? (
-            <Investments
-              investments={investments}
-              interest={interest}
-              values={values}
-              goals={goals}
-              contributions={contribs}
-              balanceFrom={settings?.balance_as_of ?? null}
-              today={today}
-              earliest={cycleBefore(period, settings).startStr}
-              pool={pool}
-              act={act}
-            />
-          ) : view === "more" ? (
-            <More
-              plan={morePlan}
-              verified={props.initialUser.verified}
-              offline={offline}
-              onGo={go}
-              onHome={() => go("dashboard")}
-            />
-          ) : loadFailed ? (
-            <section
-              role="alert"
-              className="flex flex-col items-start gap-3.5 rounded-[18px] border border-line bg-tile p-[clamp(24px,5vw,40px)]"
-            >
-              <span className="eyebrow text-danger">Couldn’t load</span>
-              <h2 className="m-0 font-serif text-[clamp(34px,5vw,48px)] leading-none font-normal text-pretty">
-                Your numbers didn’t <em>load.</em>
-              </h2>
-              <p className="m-0 max-w-[520px] font-serif text-xl leading-[1.35] text-pretty text-ink-2 italic">
-                Nothing you entered has been lost. Try again, or check the status page if it keeps happening.
-              </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-1.5">
-                <button
-                  type="button"
-                  onClick={refreshData}
-                  className="h-11 cursor-pointer rounded-full border-0 bg-lime px-5 text-sm font-bold text-lime-ink active:scale-[.97]"
-                >
-                  Try again
-                </button>
-              </div>
-            </section>
-          ) : (
+          {view === "dashboard" && (
             <>
-              {view === "dashboard" && (
-                <>
-                  <div className="eyebrow flex flex-wrap justify-between gap-x-6 gap-y-1.5 px-1 pb-1">
-                    <span>{dateLong}</span>
-                    <span>
-                      {cycleLabel(period)}
-                      {pendingPayDay &&
-                        ` · Payday moves to the ${payDayLabel(pendingPayDay.payDay)} from ${shortDate(pendingPayDay.from)}`}
-                      {pendingBase && ` · in ${pendingBase.to} from ${shortDate(pendingBase.from)}`}
-                    </span>
-                  </div>
-
-                  <InstallCard />
-
-                  <Notices
-                    notes={[...cycleNotes, ...notes]}
-                    due={due}
-                    warnings={warnings}
-                    daysLeft={period.daysRemaining}
-                    today={today}
-                    onRecord={recordItem}
-                    onSkip={skipItem}
-                    onDismiss={dismiss}
-                  />
-
-                  <div className="flex flex-wrap gap-3.5">
-                    <SafeToSpend
-                      model={model}
-                      daysLeft={period.daysRemaining}
-                      carriedFrom={lastMonth}
-                      onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
-                      invested={investedNow}
-                    />
-                    <UntilPayday
-                      model={model}
-                      period={period}
-                      today={today}
-                      transactions={txs}
-                      recurringItems={recurringItems}
-                    />
-                  </div>
-
-                  {/* Three titled groups (v8 §1.1): a 3-column grid on wide screens, where display: contents
-                    puts each group's heading and tiles in rows 1–3 of its column so a row's tiles match
-                    in height; stacked groups below 720px. */}
-                  <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto] min-[720px]:gap-y-3">
-                    <TileGroup title="Money you have" sub="Bank and wallet">
-                      <AccountBalance
-                        settings={settings}
-                        entries={txs}
-                        byId={model.byId}
-                        today={today}
-                        earliest={cycleBefore(period, settings).startStr}
-                        cycleStart={period.startStr}
-                        act={act}
-                        refresh={refreshData}
-                        investments={investments}
-                      />
-                      <CashInHand ctx={popupCtx} settings={settings} />
-                    </TileGroup>
-                    <TileGroup title="Money elsewhere" sub="Invested or owed">
-                      <InvestmentsCard
-                        investments={investments}
-                        interest={interest}
-                        values={values}
-                        today={today}
-                        cycle={period.startStr}
-                        investedNow={investedNow}
-                        onOpen={() => go("investments")}
-                      />
-                      <PeopleCard entries={txs} today={today} onOpen={() => go("people")} />
-                    </TileGroup>
-                    <TileGroup title="Coming up" sub="Bills and plans">
-                      <CardBills
-                        cards={cards}
-                        entries={txs}
-                        today={today}
-                        onPay={(id) => setPayCard({ cardId: id ?? null })}
-                      />
-                      <TripsCard
-                        trips={trips}
-                        entries={txs}
-                        goals={goals}
-                        contributions={contribs}
-                        today={today}
-                        setAside={model.tripHeld}
-                        onOpen={() => go("trips")}
-                      />
-                    </TileGroup>
-                  </div>
-                </>
-              )}
-
-              {/* Phones: budgets, goals, bills and the ledger move to their own pages. */}
-              {(view === "dashboard" || view === "budgets" || view === "goals") && (
-                <div
-                  id="budgets"
-                  className={`flex scroll-mt-20 flex-wrap gap-3.5 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}
-                >
-                  {view !== "goals" && (
-                    <Budgets
-                      flex={model.flex}
-                      spentByCat={model.spentByCat}
-                      flexSpent={model.flexSpent}
-                      flexBudget={model.flexBudget}
-                      onManage={() => setCategoriesOpen(true)}
-                      pending={
-                        reviews?.own?.limits.length
-                          ? {
-                              limits: new Map(reviews.own.limits.map((l) => [l.category_id, Number(l.monthly_limit)])),
-                              from: addDaysStr(period.endStr, 1),
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                  {view !== "budgets" && (
-                    <Goals
-                      goals={goals}
-                      contributions={contribs}
-                      userId={userId}
-                      today={today}
-                      cycleStart={period.startStr}
-                      onChanged={async () => void (await refreshData())}
-                      onUse={(g) => openExpense({ fromGoal: g, amount: g.held, note: g.name })}
-                      onInvestments={() => go("investments")}
-                      onPlanTrip={(g) => {
-                        setPlanGoal(g.id);
-                        go("trips");
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-
-              {(view === "dashboard" || view === "bills") && (
-                <div id="bills" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
-                  <BillsRecurring
-                    items={recurringItems}
-                    fixed={model.fixed}
-                    byId={model.byId}
-                    spentByCat={model.spentByCat}
-                    skippedCats={model.skippedCats}
-                    cycleTransactions={model.cycleTransactions as Tx[]}
-                    unpaidBills={model.unpaidBills}
-                    period={period}
-                    today={today}
-                    onRecord={recordItem}
-                    onToggle={toggleItem}
-                    onAddBill={() => openExpense({ repeat: true })}
-                    onPayBill={(c) =>
-                      openExpense({
-                        categoryId: c.id,
-                        amount: Math.max(0, Number(c.monthly_limit) - (model.spentByCat.get(c.id) ?? 0)),
-                        note: c.name,
-                      })
-                    }
-                    onEdit={setEditingItem}
-                    onManage={() => setCategoriesOpen(true)}
-                  />
-                </div>
-              )}
-
-              {(view === "dashboard" || view === "ledger") && (
-                <div id="ledger" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
-                  <Ledger
-                    entries={txs}
-                    schedule={schedule}
-                    lockedThrough={lockedThrough}
-                    changeTags={changeTags}
-                    byId={model.byId}
-                    cards={cards}
-                    today={today}
-                    onEdit={(t) => setEditing(transactions.find((x) => x.id === t.id) ?? t)}
-                    onExport={exportCsv}
-                    onIncome={() => openIncome()}
-                    onExpense={() => openExpense()}
-                    alwaysOpen={view === "ledger"}
-                    act={act}
-                    onReimburse={setReimb}
-                  />
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={needsNet(() => openIncome())}
+                aria-disabled={offline || undefined}
+                className="h-[38px] cursor-pointer aria-disabled:opacity-45 rounded-full border border-line bg-transparent px-[15px] text-[13px] font-semibold transition-[border-color,transform] hover:border-ink-2 active:scale-[.96] max-[720px]:hidden"
+              >
+                Record income
+              </button>
+              <button
+                type="button"
+                id="open-fast-expense-btn"
+                onClick={needsNet(() => openExpense())}
+                aria-disabled={offline || undefined}
+                className="flex h-[38px] cursor-pointer aria-disabled:opacity-45 items-center gap-2 rounded-full border-0 bg-lime px-4 text-sm font-bold text-lime-ink transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96] max-[720px]:hidden"
+              >
+                <Plus size={16} />
+                Log expense
+              </button>
             </>
           )}
-          <CookieBanner nav />
-          <BottomNav
-            current={NAV_TAB[view]}
-            onGo={(t) => go(t === "home" ? "dashboard" : t)}
-            onAdd={needsNet(() => openExpense())}
-            addDisabled={offline}
-          />
-        </div>
+        </AppHeader>
 
-        {expense && (
-          <ExpenseDialog
-            ctx={popupCtx}
-            prefill={expense}
-            onClose={() => setExpense(null)}
-            onSwitch={
-              Object.keys(expense).length === 0 || expense.typed !== undefined
-                ? (typed) => {
-                    setExpense(null);
-                    setIncome({ typed });
-                  }
-                : undefined
+        {offline && <OfflineBanner retrying={retrying} onRetry={retryOnline} />}
+        {/* Pages opened from More (phone only, handoff v9 §1.1) go back to it; the More tab stays lit. */}
+        {!offline && FROM_MORE.includes(view) && (
+          <button
+            type="button"
+            onClick={() => go("more")}
+            className="-mt-2 -mb-1 -ml-2.5 flex h-11 cursor-pointer items-center gap-0.5 self-start rounded-full border-0 bg-transparent pr-3.5 pl-1.5 text-sm font-semibold text-ink-2 hover:text-ink active:bg-tile-2 min-[720px]:hidden"
+          >
+            <ChevronLeft size={20} aria-hidden />
+            More
+          </button>
+        )}
+        {offline && view !== "more" ? (
+          <OfflineShell eyebrow={OFFLINE_EYEBROW[view]} syncedAt={syncedAt} tiles={view === "dashboard"} />
+        ) : view === "reports" ? (
+          <ReportsView
+            transactions={txs}
+            categories={categories}
+            settings={settings}
+            recurringItems={recurringItems}
+            today={today}
+            onChanged={refreshData}
+            cards={cards}
+            investments={investments}
+            interest={interest}
+            onInvestments={() => go("investments")}
+            convertedNote={
+              switched && switchRate && txs.some((t) => t.recorded_currency)
+                ? `Before ${shortDate(switched.on)}, amounts are converted from ${switched.from} at today’s rate (${rateEquation(switched.from, switchRate)}).`
+                : null
             }
           />
-        )}
-        {income && (
-          <IncomeDialog
+        ) : view === "trips" ? (
+          <Trips
             ctx={popupCtx}
-            typed={income.typed}
-            onClose={() => setIncome(null)}
-            onSwitch={(typed) => {
-              setIncome(null);
-              setExpense({ typed });
-            }}
+            trips={trips}
+            goals={goals}
+            contributions={contribs}
+            act={act}
+            planGoal={planGoal}
+            onPlanned={() => setPlanGoal(null)}
           />
+        ) : view === "people" ? (
+          <People ctx={popupCtx} people={people} trips={trips} act={act} />
+        ) : view === "investments" ? (
+          <Investments
+            investments={investments}
+            interest={interest}
+            values={values}
+            goals={goals}
+            contributions={contribs}
+            balanceFrom={settings?.balance_as_of ?? null}
+            today={today}
+            earliest={cycleBefore(period, settings).startStr}
+            pool={pool}
+            act={act}
+          />
+        ) : view === "more" ? (
+          <More
+            plan={morePlan}
+            verified={props.initialUser.verified}
+            offline={offline}
+            onGo={go}
+            onHome={() => go("dashboard")}
+          />
+        ) : loadFailed ? (
+          <section
+            role="alert"
+            className="flex flex-col items-start gap-3.5 rounded-[18px] border border-line bg-tile p-[clamp(24px,5vw,40px)]"
+          >
+            <span className="eyebrow text-danger">Couldn’t load</span>
+            <h2 className="m-0 font-serif text-[clamp(34px,5vw,48px)] leading-none font-normal text-pretty">
+              Your numbers didn’t <em>load.</em>
+            </h2>
+            <p className="m-0 max-w-[520px] font-serif text-xl leading-[1.35] text-pretty text-ink-2 italic">
+              Nothing you entered has been lost. Try again, or check the status page if it keeps happening.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-1.5">
+              <button
+                type="button"
+                onClick={refreshData}
+                className="h-11 cursor-pointer rounded-full border-0 bg-lime px-5 text-sm font-bold text-lime-ink active:scale-[.97]"
+              >
+                Try again
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
+            {view === "dashboard" && (
+              <>
+                <div className="eyebrow flex flex-wrap justify-between gap-x-6 gap-y-1.5 px-1 pb-1">
+                  <span>{dateLong}</span>
+                  <span>
+                    {cycleLabel(period)}
+                    {pendingPayDay &&
+                      ` · Payday moves to the ${payDayLabel(pendingPayDay.payDay)} from ${shortDate(pendingPayDay.from)}`}
+                    {pendingBase && ` · in ${pendingBase.to} from ${shortDate(pendingBase.from)}`}
+                  </span>
+                </div>
+
+                <InstallCard />
+
+                <Notices
+                  notes={[...cycleNotes, ...notes]}
+                  due={due}
+                  warnings={warnings}
+                  daysLeft={period.daysRemaining}
+                  today={today}
+                  onRecord={recordItem}
+                  onSkip={skipItem}
+                  onDismiss={dismiss}
+                />
+
+                <div className="flex flex-wrap gap-3.5">
+                  <SafeToSpend
+                    model={model}
+                    daysLeft={period.daysRemaining}
+                    carriedFrom={lastMonth}
+                    onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
+                    invested={investedNow}
+                  />
+                  <UntilPayday
+                    model={model}
+                    period={period}
+                    today={today}
+                    transactions={txs}
+                    recurringItems={recurringItems}
+                  />
+                </div>
+
+                {/* Three titled groups (v8 §1.1): a 3-column grid on wide screens, where display: contents
+                    puts each group's heading and tiles in rows 1–3 of its column so a row's tiles match
+                    in height; stacked groups below 720px. */}
+                <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto] min-[720px]:gap-y-3">
+                  <TileGroup title="Money you have" sub="Bank and wallet">
+                    <AccountBalance
+                      settings={settings}
+                      entries={txs}
+                      byId={model.byId}
+                      today={today}
+                      earliest={cycleBefore(period, settings).startStr}
+                      cycleStart={period.startStr}
+                      act={act}
+                      refresh={refreshData}
+                      investments={investments}
+                    />
+                    <CashInHand ctx={popupCtx} settings={settings} />
+                  </TileGroup>
+                  <TileGroup title="Money elsewhere" sub="Invested or owed">
+                    <InvestmentsCard
+                      investments={investments}
+                      interest={interest}
+                      values={values}
+                      today={today}
+                      cycle={period.startStr}
+                      investedNow={investedNow}
+                      onOpen={() => go("investments")}
+                    />
+                    <PeopleCard entries={txs} today={today} onOpen={() => go("people")} />
+                  </TileGroup>
+                  <TileGroup title="Coming up" sub="Bills and plans">
+                    <CardBills
+                      cards={cards}
+                      entries={txs}
+                      today={today}
+                      onPay={(id) => setPayCard({ cardId: id ?? null })}
+                    />
+                    <TripsCard
+                      trips={trips}
+                      entries={txs}
+                      goals={goals}
+                      contributions={contribs}
+                      today={today}
+                      setAside={model.tripHeld}
+                      onOpen={() => go("trips")}
+                    />
+                  </TileGroup>
+                </div>
+              </>
+            )}
+
+            {/* Phones: budgets, goals, bills and the ledger move to their own pages. */}
+            {(view === "dashboard" || view === "budgets" || view === "goals") && (
+              <div
+                id="budgets"
+                className={`flex scroll-mt-20 flex-wrap gap-3.5 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}
+              >
+                {view !== "goals" && (
+                  <Budgets
+                    flex={model.flex}
+                    spentByCat={model.spentByCat}
+                    flexSpent={model.flexSpent}
+                    flexBudget={model.flexBudget}
+                    onManage={() => setCategoriesOpen(true)}
+                    pending={
+                      reviews?.own?.limits.length
+                        ? {
+                            limits: new Map(reviews.own.limits.map((l) => [l.category_id, Number(l.monthly_limit)])),
+                            from: addDaysStr(period.endStr, 1),
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {view !== "budgets" && (
+                  <Goals
+                    goals={goals}
+                    contributions={contribs}
+                    userId={userId}
+                    today={today}
+                    cycleStart={period.startStr}
+                    onChanged={async () => void (await refreshData())}
+                    onUse={(g) => openExpense({ fromGoal: g, amount: g.held, note: g.name })}
+                    onInvestments={() => go("investments")}
+                    onPlanTrip={(g) => {
+                      setPlanGoal(g.id);
+                      go("trips");
+                    }}
+                  />
+                )}
+              </div>
+            )}
+
+            {(view === "dashboard" || view === "bills") && (
+              <div id="bills" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
+                <BillsRecurring
+                  items={recurringItems}
+                  fixed={model.fixed}
+                  byId={model.byId}
+                  spentByCat={model.spentByCat}
+                  skippedCats={model.skippedCats}
+                  cycleTransactions={model.cycleTransactions as Tx[]}
+                  unpaidBills={model.unpaidBills}
+                  period={period}
+                  today={today}
+                  onRecord={recordItem}
+                  onToggle={toggleItem}
+                  onAddBill={() => openExpense({ repeat: true })}
+                  onPayBill={(c) =>
+                    openExpense({
+                      categoryId: c.id,
+                      amount: Math.max(0, Number(c.monthly_limit) - (model.spentByCat.get(c.id) ?? 0)),
+                      note: c.name,
+                    })
+                  }
+                  onEdit={setEditingItem}
+                  onManage={() => setCategoriesOpen(true)}
+                />
+              </div>
+            )}
+
+            {(view === "dashboard" || view === "ledger") && (
+              <div id="ledger" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
+                <Ledger
+                  entries={txs}
+                  schedule={schedule}
+                  lockedThrough={lockedThrough}
+                  changeTags={changeTags}
+                  byId={model.byId}
+                  cards={cards}
+                  today={today}
+                  onEdit={(t) => setEditing(transactions.find((x) => x.id === t.id) ?? t)}
+                  onExport={exportCsv}
+                  onIncome={() => openIncome()}
+                  onExpense={() => openExpense()}
+                  alwaysOpen={view === "ledger"}
+                  act={act}
+                  onReimburse={setReimb}
+                />
+              </div>
+            )}
+          </>
         )}
-        {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
-        <ReimburseDialog state={reimb} ctx={popupCtx} act={act} onClose={() => setReimb(null)} />
-        <LastCycleDialog
-          open={lastOpen}
-          onClose={() => setLastOpen(false)}
-          cycleName={lastMonth}
-          changes={lastChanges}
-          byId={model.byId}
+        <CookieBanner nav />
+        <BottomNav
+          current={NAV_TAB[view]}
+          onGo={(t) => go(t === "home" ? "dashboard" : t)}
+          onAdd={needsNet(() => openExpense())}
+          addDisabled={offline}
         />
-        {categoriesOpen && <CategoriesDialog ctx={popupCtx} onClose={() => setCategoriesOpen(false)} />}
-        {editingItem && <RecurringDialog ctx={popupCtx} item={editingItem} onClose={() => setEditingItem(null)} />}
-        {payCard && <CardBillDialog ctx={popupCtx} cardId={payCard.cardId} onClose={() => setPayCard(null)} />}
-        {reviewOpen && reviews && (
-          <ReviewDialog
-            ctx={popupCtx}
-            own={reviews.own}
-            last={reviews.last}
-            live={liveGoals(goals, contribs)}
-            onClose={() => {
-              setReviewOpen(false);
-              void loadReviews();
-            }}
-          />
-        )}
       </div>
-    </FirstVisit.Provider>
+
+      {expense && (
+        <ExpenseDialog
+          ctx={popupCtx}
+          prefill={expense}
+          onClose={() => setExpense(null)}
+          onSwitch={
+            Object.keys(expense).length === 0 || expense.typed !== undefined
+              ? (typed) => {
+                  setExpense(null);
+                  setIncome({ typed });
+                }
+              : undefined
+          }
+        />
+      )}
+      {income && (
+        <IncomeDialog
+          ctx={popupCtx}
+          typed={income.typed}
+          onClose={() => setIncome(null)}
+          onSwitch={(typed) => {
+            setIncome(null);
+            setExpense({ typed });
+          }}
+        />
+      )}
+      {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
+      <ReimburseDialog state={reimb} ctx={popupCtx} act={act} onClose={() => setReimb(null)} />
+      <LastCycleDialog
+        open={lastOpen}
+        onClose={() => setLastOpen(false)}
+        cycleName={lastMonth}
+        changes={lastChanges}
+        byId={model.byId}
+      />
+      {categoriesOpen && <CategoriesDialog ctx={popupCtx} onClose={() => setCategoriesOpen(false)} />}
+      {editingItem && <RecurringDialog ctx={popupCtx} item={editingItem} onClose={() => setEditingItem(null)} />}
+      {payCard && <CardBillDialog ctx={popupCtx} cardId={payCard.cardId} onClose={() => setPayCard(null)} />}
+      {reviewOpen && reviews && (
+        <ReviewDialog
+          ctx={popupCtx}
+          own={reviews.own}
+          last={reviews.last}
+          live={liveGoals(goals, contribs)}
+          onClose={() => {
+            setReviewOpen(false);
+            void loadReviews();
+          }}
+        />
+      )}
+    </div>
   );
 }
 

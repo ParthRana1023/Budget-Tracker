@@ -11,6 +11,7 @@ import { monotonePath } from "@/lib/untilPayday.mjs";
 import type { allTripsStats, tripStats } from "@/lib/trips.mjs";
 import { vsOthers } from "@/lib/trips.mjs";
 import type { Trip } from "./types";
+import CountUp from "@/components/ui/CountUp";
 
 type Stats = ReturnType<typeof tripStats>;
 type All = ReturnType<typeof allTripsStats>;
@@ -513,7 +514,9 @@ export function AllTrips({
           All trips
         </h1>
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="tabular font-serif text-[44px] leading-none">{inr(a.total)}</span>
+          <span className="tabular font-serif text-[44px] leading-none">
+            <CountUp text={inr(a.total)} />
+          </span>
           <span className="tabular text-ink-2">your share across every trip, including bookings for planned ones</span>
         </span>
         <p className="m-0 max-w-[640px] text-sm text-pretty text-ink-2">

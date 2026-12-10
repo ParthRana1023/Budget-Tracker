@@ -33,6 +33,7 @@ import SecuritySection from "./SecuritySection";
 import { GOOGLE_ON, GoogleSection, PasswordSection, VerifyBanner } from "./AccountSections";
 import { BTN_LINE, Card, INPUT, Row, SectionHead } from "./parts";
 import CookieBanner from "../CookieBanner";
+import { slideOut } from "@/lib/motion";
 
 export type SettingsPageData = {
   user: AccountUser;
@@ -187,7 +188,9 @@ export default function SettingsClient({
   const goTo = (s: Section, field: string | null = null) => {
     setQ("");
     if (viewOf(s) !== view) {
-      router.push(`${viewOf(s) === "account" ? "/settings/account" : "/settings"}?s=${s}${field ? `&f=${field}` : ""}`);
+      // Settings ↔ Account slide like a page change (v9 §2): into Account is forward.
+      const to = `${viewOf(s) === "account" ? "/settings/account" : "/settings"}?s=${s}${field ? `&f=${field}` : ""}`;
+      void slideOut(document.body, viewOf(s) === "account" ? "forward" : "back").then(() => router.push(to));
       return;
     }
     setSection(s);

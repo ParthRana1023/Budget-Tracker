@@ -437,6 +437,7 @@ export default function ExpenseDialog({
   return (
     <Dialog
       open
+      main
       onClose={onClose}
       eyebrow={`Day ${period.daysElapsed} of ${period.totalDays} · ${inr(model.safe)} safe to spend`}
       title="Log expense"

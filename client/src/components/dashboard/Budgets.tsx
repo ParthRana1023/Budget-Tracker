@@ -1,9 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
 import { formatExact, inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import Reveal from "../ui/Reveal";
 import { CARD_H2, LINK_BUTTON, PILL_LINE, type Category } from "./types";
+import { useNewRows } from "@/lib/motion";
 
 /** Budgets card: flexible categories, spent against their limits. */
 export default function Budgets({
@@ -22,6 +24,10 @@ export default function Budgets({
   flexBudget: number;
   onManage: () => void;
 }) {
+  useNewRows(
+    "data-row-cat",
+    useMemo(() => flex.map((c) => c.id), [flex]),
+  );
   return (
     <Reveal className="flex min-w-0 flex-[3_1_520px] flex-col rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line-2 pb-2.5">
@@ -44,6 +50,7 @@ export default function Budgets({
         return (
           <div
             key={c.id}
+            data-row-cat={c.id}
             className="flex flex-col gap-[7px] border-b border-line py-[11px]"
             data-testid="budget-row"
             data-name={c.name}

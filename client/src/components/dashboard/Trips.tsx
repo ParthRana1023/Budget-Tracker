@@ -4,7 +4,7 @@
 // figures come from lib/trips.mjs (your share only, D7; the goal draw, D8). Writes go through the trips
 // RPCs (save_trip, save_trip_expense, tag_trip, end_trip, undo_end_trip) and repayment entries.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { ArrowRight, Check, ChevronDown, Copy, HandCoins, Plus, TriangleAlert, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
@@ -36,6 +36,8 @@ import type { Contribution, Goal, Trip, Tx } from "./types";
 import { TripDialog, TripExpenseDialog } from "./TripDialogs";
 import { AllTrips, TripAnalysis } from "./TripCharts";
 import ReimburseDialog, { type ReimburseOpen } from "./TripReimburse";
+import CountUp from "@/components/ui/CountUp";
+import { useNewRows } from "@/lib/motion";
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
 const CARD = "flex flex-col rounded-[18px] border border-line bg-tile px-6 py-5 max-[480px]:px-4";
@@ -105,7 +107,7 @@ export function TripsCard({
   return (
     <section
       aria-labelledby="trip-h"
-      className="sf-rise flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
+      className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-[18px] border border-line bg-tile p-[22px]"
       style={{ animationDelay: ".55s" }}
     >
       <span id="trip-h" className="eyebrow">
@@ -120,7 +122,9 @@ export function TripsCard({
       {trip && sm ? (
         <>
           <span className="tabular flex flex-wrap items-baseline gap-x-2">
-            <span className="font-serif text-[44px] leading-none">{inr(sm.spent)}</span>
+            <span className="font-serif text-[44px] leading-none">
+              <CountUp text={inr(sm.spent)} />
+            </span>
             <span className="text-sm text-ink-2">of {inr(sm.budget)}</span>
           </span>
           <SimpleBar sm={sm} />
@@ -182,6 +186,14 @@ export default function Trips({
   planGoal?: string | null;
   onPlanned?: () => void;
 }) {
+  useNewRows(
+    "data-row-trip",
+    useMemo(() => trips.map((t) => t.id), [trips]),
+  );
+  useNewRows(
+    "data-txr",
+    useMemo(() => ctx.transactions.map((t) => t.id), [ctx.transactions]),
+  );
   const { today } = ctx;
   const toast = useToast();
   const entries = ctx.transactions;
@@ -337,7 +349,12 @@ export default function Trips({
       .filter(Boolean)
       .join(" · ");
     return (
-      <div key={t.id} className="flex flex-col border-t border-line first:border-t-0" data-testid="trip-row">
+      <div
+        key={t.id}
+        data-txr={t.id}
+        className="flex flex-col border-t border-line first:border-t-0"
+        data-testid="trip-row"
+      >
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -538,6 +555,7 @@ export default function Trips({
   const chip = (key: string, name: string, sub: string, dot: string, on: boolean, onClick: () => void) => (
     <button
       key={key}
+      data-row-trip={key}
       type="button"
       onClick={onClick}
       aria-current={on || undefined}
@@ -598,7 +616,9 @@ export default function Trips({
             {pastTrip.name}
           </h1>
           <p className="tabular m-0 text-[15px] text-pretty text-ink-2">
-            <span className="font-serif text-[44px] leading-none text-ink">{inr(st.spent)}</span>{" "}
+            <span className="font-serif text-[44px] leading-none text-ink">
+              <CountUp text={inr(st.spent)} />
+            </span>{" "}
             {st.budget
               ? `of ${inr(st.budget)} · ${pastTrip.fund === "goal" ? `from your ${goal?.name ?? "trip"} goal` : "trip limit, from safe to spend"}`
               : "your share"}
@@ -655,7 +675,10 @@ export default function Trips({
             {trip.name}
           </h1>
           <p className="tabular m-0 text-[15px] text-pretty text-ink-2">
-            <span className="font-serif text-[32px] text-ink">{inr(sm.spent)}</span> of {inr(sm.budget)} ·{" "}
+            <span className="font-serif text-[32px] text-ink">
+              <CountUp text={inr(sm.spent)} />
+            </span>{" "}
+            of {inr(sm.budget)} ·{" "}
             {trip.fund === "goal"
               ? `from your ${goalName} goal${goal ? ` · ${inr(Number(goal.target_amount))} target` : ""}`
               : "trip limit, from safe to spend"}

@@ -8,6 +8,7 @@ import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { cardHistory, cardsSummary } from "@/lib/cards.mjs";
 import type { CreditCard, Tx } from "./dashboard/types";
+import CountUp from "@/components/ui/CountUp";
 
 /** One colour per card, in order (as in the handoff). */
 const COLOURS = ["var(--lime)", "#8fb4ff", "#f0a6ff", "#ffb547", "#7fe0d0"];
@@ -22,7 +23,9 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-tile-2 p-3.5">
       <span className="eyebrow">{label}</span>
-      <span className="tabular truncate font-serif text-[28px] leading-[1.1]">{value}</span>
+      <span className="tabular truncate font-serif text-[28px] leading-[1.1]">
+        <CountUp text={value} />
+      </span>
       {sub && <span className="text-xs text-muted">{sub}</span>}
     </div>
   );

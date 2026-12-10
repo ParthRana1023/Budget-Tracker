@@ -28,6 +28,7 @@ import { useToast } from "./ui/Toast";
 import { CARD_H2, type Category, type CreditCard, type RecurringItem, type Settings, type Tx } from "./dashboard/types";
 import CardsReport from "./CardsReport";
 import { categoryParts } from "@/lib/split.mjs";
+import CountUp from "@/components/ui/CountUp";
 
 /** Spend by payment method colours (design handoff v3): Not set is striped and always last. */
 const METHOD_COLOR: Record<string, string> = {
@@ -100,7 +101,9 @@ function Stats({ items }: { items: Array<{ label: string; value: string; note: s
       {items.map((s) => (
         <div key={s.label} className="flex flex-col gap-0.5">
           <span className={SUB}>{s.label}</span>
-          <span className="tabular font-serif text-[28px] leading-none">{s.value}</span>
+          <span className="tabular font-serif text-[28px] leading-none">
+            <CountUp text={s.value} />
+          </span>
           <span className="text-[13px] font-semibold" style={{ color: s.color }}>
             {s.note}
           </span>
@@ -313,7 +316,7 @@ export default function ReportsView({
     return (
       <>
         <div className="flex flex-wrap gap-3.5">
-          <section className={`${CARD} sf-rise flex-[3_1_520px]`}>
+          <section className={`${CARD} flex-[3_1_520px]`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="eyebrow">This month so far · flexible spending</span>
               <button
@@ -326,7 +329,7 @@ export default function ReportsView({
             </div>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <span className="tabular font-serif text-[clamp(56px,9vw,88px)] leading-[.9]" data-testid="so-far">
-                {inr(soFar)}
+                <CountUp text={inr(soFar)} />
               </span>
               <span className="font-serif text-xl text-ink-2">
                 of {inr(budget)} budget ·{" "}
@@ -349,7 +352,7 @@ export default function ReportsView({
               ]}
             />
           </section>
-          <section className={`${CARD} sf-rise flex-[2_1_340px]`}>
+          <section className={`${CARD} flex-[2_1_340px]`}>
             <Head title="What stands out" />
             {insights.slice(0, 4).map((x, i) => (
               <button
@@ -367,7 +370,7 @@ export default function ReportsView({
           </section>
         </div>
 
-        <section className={`${CARD} sf-rise`}>
+        <section className={CARD}>
           <Head title="Month over month">
             <div className="flex flex-wrap gap-3">
               <Key color="var(--fixed)" label="Fixed" />
@@ -418,14 +421,16 @@ export default function ReportsView({
           </span>
         </section>
 
-        <section className={`${CARD} sf-rise`}>
+        <section className={CARD}>
           <Head title="Savings rate" sub="From what reached your bank. Bonuses moved to savings count too.">
             <span className={SUB}>
               Target <strong className="text-ink">{target}%</strong>
             </span>
           </Head>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="tabular font-serif text-[44px] leading-none">{Math.round(avgRate)}%</span>
+            <span className="tabular font-serif text-[44px] leading-none">
+              <CountUp text={`${Math.round(avgRate)}%`} />
+            </span>
             <span className={SUB}>average · last {range} months</span>
             <span
               className="text-[13px] font-semibold"
@@ -513,7 +518,7 @@ export default function ReportsView({
                 <div key={y.label} className="flex flex-col gap-0.5">
                   <span className="eyebrow">{y.label}</span>
                   <span className="tabular font-serif text-[32px] leading-none" style={{ color: y.c }}>
-                    {y.value}
+                    <CountUp text={y.value} />
                   </span>
                   <span className="text-xs text-muted">{y.note}</span>
                 </div>
@@ -598,7 +603,7 @@ export default function ReportsView({
 
     return (
       <>
-        <section className={`${CARD} sf-rise`}>
+        <section className={CARD}>
           <Head title="Spending pace" sub="Flexible spending added up day by day. Select a day for its entries.">
             <div className="flex flex-wrap gap-3">
               <Key color="var(--lime)" label={cur.labelLong} />
@@ -918,7 +923,7 @@ export default function ReportsView({
     const tone = (r: number) => (r > 1 ? "var(--danger)" : r >= 0.8 ? "var(--warn)" : "var(--lime)");
     return (
       <>
-        <section className={`${CARD} sf-rise`}>
+        <section className={CARD}>
           <Head
             title={`${last.labelLong} against your averages`}
             sub="Last full month. Select a category for its history."
@@ -1103,7 +1108,7 @@ export default function ReportsView({
                 className={ROW_BTN}
               >
                 <span className="tabular w-14 font-serif text-[28px] leading-none">
-                  {cols.length ? Math.round((held.length / cols.length) * 100) : 0}%
+                  <CountUp text={`${cols.length ? Math.round((held.length / cols.length) * 100) : 0}%`} />
                 </span>
                 <span className="flex min-w-[140px] flex-1 flex-col">
                   <span className="font-semibold">{c.name}</span>
@@ -1221,7 +1226,7 @@ export default function ReportsView({
 
     return (
       <>
-        <section className={`${CARD} sf-rise`}>
+        <section className={CARD}>
           <Head
             title={`${nextName} forecast`}
             sub="Built from your recurring bills, savings target and planned limits."
@@ -1239,7 +1244,9 @@ export default function ReportsView({
           <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
             <div className="flex flex-col gap-1">
               <span className="eyebrow">Projected safe to spend</span>
-              <span className="tabular font-serif text-[clamp(48px,8vw,72px)] leading-[.9]">{inr(f.left)}</span>
+              <span className="tabular font-serif text-[clamp(48px,8vw,72px)] leading-[.9]">
+                <CountUp text={inr(f.left)} />
+              </span>
               <span className="font-serif text-lg text-ink-2">
                 About <em className="text-ink">{inr(Math.max(0, f.left) / next.totalDays)} a day</em> across{" "}
                 {next.totalDays} days.
@@ -1448,7 +1455,7 @@ export default function ReportsView({
       <div id="rp-panel" role="tabpanel" aria-labelledby={`rtab-${tab}`} className="flex flex-col gap-3.5">
         {empty ? (
           <>
-            <section className={`${CARD} sf-rise`}>
+            <section className={CARD}>
               <span className="eyebrow">{TABS.find(([k]) => k === tab)![1]}</span>
               <h2 className="m-0 font-serif text-[clamp(32px,5vw,44px)] leading-none font-normal text-pretty">
                 {EMPTY[tab][0]}
@@ -1484,7 +1491,7 @@ export default function ReportsView({
           <>
             <span className="eyebrow">Total</span>
             <span className="tabular font-serif text-[32px] leading-none">
-              {inr((drill?.rows ?? []).reduce((s, r) => s + r.amt, 0))}
+              <CountUp text={inr((drill?.rows ?? []).reduce((s, r) => s + r.amt, 0))} />
             </span>
           </>
         }

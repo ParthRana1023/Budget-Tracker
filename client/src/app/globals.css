@@ -171,37 +171,20 @@ html[data-theme="light"] {
     text-transform: uppercase;
     color: var(--muted);
   }
-  /* Cards fade and slide in on load; stagger with style={{ animationDelay }}. */
-  .sf-rise {
-    animation: sf-rise 0.8s var(--ease-out-soft) both;
-  }
   /* Bars fill from empty to their inline width on load (v9 §2: 800ms). */
   .sf-grow {
     animation: sf-grow 0.8s var(--ease-out-curve) both;
   }
-  /* <Reveal>: content rises in once it scrolls into view, like a section on page entry (v9 §2);
-     bars inside fill at the same time. */
-  .rv {
+  /* <Reveal>: hidden until it scrolls into view, then Reveal.tsx animates it in (v9 §2); bars
+     inside fill at the same time. */
+  .rv:not(.rv-on) {
     opacity: 0;
-    transform: translateY(22px) scale(0.97);
-    transition:
-      opacity 0.52s ease,
-      transform 0.52s var(--spring-curve);
-  }
-  .rv.rv-on {
-    opacity: 1;
-    transform: none;
   }
   .rv-bar {
     transition: width 0.8s var(--ease-out-curve);
   }
   .rv-barh {
     transition: height 0.6s var(--spring-curve);
-  }
-  /* Menus drop in from their top-right corner (v9 §2). */
-  [role="menu"] {
-    transform-origin: top right;
-    animation: sf-menu 0.26s var(--spring-curve) both;
   }
   /* Loading skeletons pulse; stagger with style={{ animationDelay }} in 90ms steps (v9 §2). */
   .sf-skel {
@@ -212,12 +195,6 @@ html[data-theme="light"] {
   }
   .rv:not(.rv-on) .rv-barh {
     height: 0 !important;
-  }
-}
-@keyframes sf-menu {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.95);
   }
 }
 @keyframes sf-skel {
@@ -271,7 +248,8 @@ html[data-theme="light"] {
 html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
 html[data-motion="reduce"] *::after {
-  transition: none !important;
+  /* Fades stay (v9 §2); moves, scales and keyframe animations don't. */
+  transition-property: opacity !important;
   animation: none !important;
   scroll-behavior: auto !important;
 }

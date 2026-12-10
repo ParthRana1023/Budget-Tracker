@@ -61,7 +61,7 @@ export default function SafeToSpend({
           className="tabular font-serif text-[clamp(58px,17vw,128px)] leading-[.86] tracking-[-0.025em]"
           data-testid="safe-to-spend"
         >
-          <CountUp rupees={toMajor(model.safe)} />
+          <CountUp value={toMajor(model.safe)} />
         </span>
         {carriedFrom && model.carryIn > 0 && (
           <span className="tabular text-sm font-semibold text-ink-2">

@@ -3,8 +3,16 @@
 // Motion tokens and switches (handoff v9 §2). Components animate with the `motion` package;
 // MotionProvider turns transforms off when Settings › Accessibility or the device asks for less motion.
 
-import { createContext, useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { reducedMotion } from "@/lib/a11y";
+
+/** Menus (v9 §2): drop in from the top-right corner (260ms spring); close toward it (220ms, accelerating). */
+export const MENU = {
+  initial: { opacity: 0, y: -8, scale: 0.95 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.26, ease: [0.34, 1.56, 0.64, 1] } },
+  exit: { opacity: 0, y: -6, scale: 0.92, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } },
+  style: { transformOrigin: "top right" },
+} as const;
 
 /** Base duration, in seconds as `motion` takes it. */
 export const BASE = 0.2;
@@ -41,24 +49,85 @@ export function firstVisit(route: string): boolean {
   return true;
 }
 
-/** Whether the shell view on screen is on its first visit this session (count-ups run then). */
-export const FirstVisit = createContext(true);
-
 const bezier = (c: readonly number[]) => `cubic-bezier(${c.join(",")})`;
-const spring = bezier(SPRING);
-const easeOut = bezier(EASE_OUT);
+/** The spring and ease-out curves as CSS easing strings. */
+export const spring = bezier(SPRING);
+export const easeOut = bezier(EASE_OUT);
 const onScreen = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
 };
 const outermost = (els: Element[]) => els.filter((e) => !els.some((o) => o !== e && o.contains(e)));
+/** The blocks a page animates: the outermost <section> and .bg-tile elements, outside the header and dialogs. */
+const blocksOn = (root: ParentNode) =>
+  outermost([...root.querySelectorAll("section, .bg-tile")].filter((e) => !e.closest('header, [role="dialog"]')))
+    .filter(onScreen)
+    .slice(0, 16);
 
 /**
- * Page entry (v9 §2). First visit: the header drops in, on-screen sections rise in a 55ms stagger
- * (max 16) and charts draw. Later visits: sections rise 10px, 25ms apart; the header stays put.
- * Sections are the outermost <section> and .bg-tile blocks. Reduced motion keeps the fades.
+ * How deep a page sits, for the cross-page slide (v9 §2): Landing and Onboarding 0, Log in and
+ * Sign up 1, the other auth pages 2; app pages 1, Settings 2, Account 3 (Settings → Account is forward).
+ */
+export function depthOf(path: string): number {
+  if (path === "/" || path.startsWith("/onboarding")) return 0;
+  if (/^\/(forgot-password|reset-password|verify)/.test(path)) return 2;
+  if (path.startsWith("/settings/account")) return 3;
+  if (path.startsWith("/settings")) return 2;
+  return 1;
+}
+type Slide = "forward" | "back";
+let lastPath: string | null = null;
+let leaving: Animation[] = [];
+
+/** Which way the page moved since the last call (deeper is forward), and remember where it is now. */
+export function takeSlide(): Slide | null {
+  const from = lastPath;
+  lastPath = location.pathname;
+  leaving.forEach((a) => a.cancel());
+  leaving = [];
+  if (from === null) return null;
+  const a = depthOf(from);
+  const b = depthOf(lastPath);
+  return b > a ? "forward" : b < a ? "back" : null;
+}
+
+/** The new page's sections slide in from the right going deeper, from the left going back (460ms spring, 40ms apart). */
+export function slideIn(root: ParentNode, dir: Slide) {
+  const reduce = reducedMotion();
+  const x = dir === "forward" ? "36px" : "-36px";
+  blocksOn(root).forEach((el, i) =>
+    el.animate(
+      reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [`translateX(${x}) scale(.985)`, "none"] },
+      { duration: 460, easing: spring, delay: i * 40, fill: "backwards" },
+    ),
+  );
+}
+
+/** The current page's sections slide out to the left going deeper (to the right going back), 180ms ease-in. */
+export function slideOut(root: ParentNode, dir: Slide): Promise<void> {
+  if (reducedMotion()) return Promise.resolve();
+  const x = dir === "forward" ? "-28px" : "28px";
+  leaving = blocksOn(root).map((el) =>
+    el.animate(
+      { opacity: [1, 0], transform: ["none", `translateX(${x}) scale(.985)`] },
+      {
+        duration: 180,
+        easing: "ease-in",
+        fill: "forwards",
+      },
+    ),
+  );
+  return new Promise((done) => setTimeout(done, 180));
+}
+
+/**
+ * Page entry (v9 §2). Arriving from a deeper or shallower page: the cross-page slide. Otherwise, on
+ * the first visit the header drops in and on-screen sections rise in a 55ms stagger (max 16); later
+ * visits rise softly (14px at .99, 400ms spring, 35ms apart) and the header stays put.
  */
 export function enterPage(root: HTMLElement, first: boolean) {
+  const dir = takeSlide();
+  if (dir) return slideIn(root, dir);
   const reduce = reducedMotion();
   const fade = { opacity: [0, 1] };
   if (first)
@@ -67,51 +136,189 @@ export function enterPage(root: HTMLElement, first: boolean) {
       easing: easeOut,
       fill: "backwards",
     });
-  const blocks = outermost([...root.querySelectorAll("section, .bg-tile")].filter((e) => !e.closest("header")))
-    .filter(onScreen)
-    .slice(0, 16);
-  blocks.forEach((el, i) =>
+  blocksOn(root).forEach((el, i) =>
     el.animate(
-      reduce ? fade : { ...fade, transform: [first ? "translateY(22px) scale(.97)" : "translateY(10px)", "none"] },
+      reduce
+        ? fade
+        : { ...fade, transform: [first ? "translateY(22px) scale(.97)" : "translateY(14px) scale(.99)", "none"] },
       first
         ? { duration: 520, easing: spring, delay: 60 + i * 55, fill: "backwards" }
-        : { duration: 320, easing: easeOut, delay: i * 25, fill: "backwards" },
+        : { duration: 400, easing: spring, delay: i * 35, fill: "backwards" },
     ),
   );
-  if (first && !reduce) blocks.forEach((b) => b.querySelectorAll("svg").forEach(drawChart));
 }
 
-/** Chart draw-in (v9 §2): lines draw, areas fade, bars grow from the baseline, dots pop; dashes only fade. */
-function drawChart(svg: SVGSVGElement) {
-  if (svg.getAttribute("aria-hidden") === "true" || svg.getBoundingClientRect().width < 80) return;
-  let line = 0;
-  let bar = 0;
-  svg.querySelectorAll<SVGGeometryElement>("path, polyline, polygon, line, rect, circle").forEach((el) => {
-    const css = getComputedStyle(el);
-    const fill = css.fill !== "none" && css.fillOpacity !== "0";
-    const stroke = css.stroke !== "none";
-    const at = { fill: "backwards" as const };
-    if (el.tagName === "circle") {
-      Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "center" });
-      el.animate({ transform: ["scale(0)", "none"] }, { ...at, duration: 500, easing: spring, delay: 300 + line * 50 });
-    } else if (el.tagName === "rect" && fill) {
-      Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "bottom" });
-      el.animate({ transform: ["scaleY(0)", "none"] }, { ...at, duration: 600, easing: spring, delay: bar++ * 22 });
-    } else if (stroke && !fill && css.strokeDasharray !== "none")
-      el.animate({ opacity: [0, 1] }, { ...at, duration: 700, delay: 350 });
-    else if (stroke && !fill && el.getTotalLength) {
-      const len = el.getTotalLength();
-      el.animate(
-        { strokeDasharray: [`${len}`, `${len}`], strokeDashoffset: [len, 0] },
-        { ...at, duration: 950, easing: easeOut, delay: line++ * 50 },
-      );
-    } else if (fill && el.tagName !== "rect") el.animate({ opacity: [0, 1] }, { ...at, duration: 700, delay: 350 });
+const clear = (fill: string) => fill === "none" || fill === "transparent" || /,\s*0\)$/.test(fill);
+const ownSize = (css: CSSStyleDeclaration) =>
+  /\b(all|width|height)\b/.test(css.transitionProperty) && css.transitionDuration !== "0s";
+// A bar is a narrow rect; a wide one (a shaded region, a background band) sweeps in with the lines.
+const wide = (r: Element) =>
+  r.getBoundingClientRect().width > (r as SVGElement).ownerSVGElement!.getBoundingClientRect().width * 0.2;
+const shows = (css: CSSStyleDeclaration) => !clear(css.fill) && css.fillOpacity !== "0" && css.opacity !== "0";
+const bars = (svg: Element) =>
+  [...svg.querySelectorAll<SVGRectElement>("rect")].filter((r) => {
+    const css = getComputedStyle(r);
+    return shows(css) && !ownSize(css) && !wide(r) && r.getBBox().height >= 3;
   });
+/** Lines and areas: paths, polylines, polygons, lines and wide rects that show a stroke or a fill (not hit-zones). */
+const traces = (svg: Element) =>
+  [...svg.querySelectorAll<SVGGraphicsElement>("path, polyline, polygon, line, rect")].filter((el) => {
+    const css = getComputedStyle(el);
+    if (el.tagName === "rect") return shows(css) && wide(el);
+    return css.opacity !== "0" && (css.stroke !== "none" || shows(css));
+  });
+
+/** How long the left-to-right sweep takes across a whole chart. */
+const SWEEP = 1000;
+// Negative insets keep stroke edges and joins from being cut while the clip moves.
+const HIDDEN = "inset(-20px 100% -20px -20px)";
+const SHOWN = "inset(-20px -20px -20px -20px)";
+const span = (el: Element, box: DOMRect) => {
+  const r = el.getBoundingClientRect();
+  const at = (x: number) => Math.min(1, Math.max(0, (x - box.left) / box.width));
+  return [at(r.left), at(r.right)] as const;
+};
+
+/**
+ * Reveals a line or area left to right, in step with one sweep across the chart: it starts when the
+ * sweep reaches its left edge and ends at its right edge. So the actual line finishes at today and
+ * the projection then grows on towards payday. A clip, not a dash offset, so dashed lines and
+ * non-scaling strokes on stretched charts reveal correctly too.
+ */
+const wipe = (el: Element, box: DOMRect, opts: KeyframeAnimationOptions = {}) => {
+  const [from, to] = span(el, box);
+  return el.animate(
+    { clipPath: [HIDDEN, SHOWN] },
+    { duration: Math.max(1, (to - from) * SWEEP), delay: from * SWEEP, easing: "linear", ...opts },
+  );
+};
+
+/**
+ * Chart draw-in (v9 §2). Lines and areas grow left to right in one sweep across the chart, points pop
+ * as the sweep reaches them, and bars grow up from the baseline. Returns paused animations.
+ */
+function drawIn(svg: SVGSVGElement): Animation[] {
+  const box = svg.getBoundingClientRect();
+  // Icons are small; charts are at least 80px wide (most are aria-hidden inside a role="img").
+  if (box.width < 80) return [];
+  const back = { fill: "backwards" as const };
+  const out = traces(svg).map((el) => wipe(el, box, back));
+  svg.querySelectorAll<SVGCircleElement>("circle").forEach((el) => {
+    const [from, to] = span(el, box);
+    Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "center" });
+    out.push(
+      el.animate(
+        { transform: ["scale(0)", "none"] },
+        { ...back, duration: 480, easing: spring, delay: ((from + to) / 2) * SWEEP },
+      ),
+    );
+  });
+  bars(svg).forEach((el, i) => {
+    Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "bottom" });
+    out.push(
+      el.animate({ transform: ["scaleY(0)", "none"] }, { ...back, duration: 640, easing: spring, delay: i * 22 }),
+    );
+  });
+  return out;
 }
 
 /**
- * New list rows (v9 §2): rows whose id wasn't in the list before rise in, 35ms apart (max 12).
- * Rows carry the id in `attr`; the first render only records what's there.
+ * Charts (v9 §2), for the whole app: each chart holds its start frame until 35% of it is on screen,
+ * then draws in once, including charts that mount later (tab switches, range changes). Afterwards a
+ * changed bar morphs from its old size and a changed line redraws left to right. Changes that come
+ * faster than every 120ms (a slider drag, a tween) apply without animation.
+ */
+export function installCharts(): () => void {
+  const known = new WeakSet<SVGSVGElement>();
+  const played = new WeakSet<SVGSVGElement>();
+  const pending = new WeakMap<Element, Animation[]>();
+  const changedAt = new WeakMap<Element, number>();
+  const view = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        pending.get(e.target)?.forEach((a) => a.play());
+        played.add(e.target as SVGSVGElement);
+        view.unobserve(e.target);
+      }
+    },
+    { threshold: 0.35 },
+  );
+  // A chart often mounts before its box has a size: wait for one, then set it up.
+  const sized = new ResizeObserver((entries) => {
+    for (const e of entries)
+      if (e.contentRect.width > 0) {
+        sized.unobserve(e.target);
+        setUp(e.target as SVGSVGElement);
+      }
+  });
+  const setUp = (svg: SVGSVGElement) => {
+    if (known.has(svg) || svg.closest("header, nav, [inert]")) return;
+    if (svg.getBoundingClientRect().width === 0) return sized.observe(svg);
+    known.add(svg);
+    if (reducedMotion()) return played.add(svg);
+    const anims = drawIn(svg);
+    if (!anims.length) return played.add(svg);
+    anims.forEach((a) => a.pause());
+    pending.set(svg, anims);
+    view.observe(svg);
+  };
+  const scan = (n: Node) => {
+    if (n instanceof SVGSVGElement) setUp(n);
+    else if (n instanceof Element) n.querySelectorAll("svg").forEach(setUp);
+  };
+  const morph = (el: Element, attr: string, was: string | null) => {
+    const svg = (el as SVGElement).ownerSVGElement;
+    if (!svg || !played.has(svg) || reducedMotion()) return;
+    const now = performance.now();
+    const quick = now - (changedAt.get(el) ?? -Infinity) < 120;
+    changedAt.set(el, now);
+    if (quick) return;
+    if (el.tagName === "rect" && (attr === "height" || attr === "width")) {
+      const from = Number(was);
+      const to = Number(el.getAttribute(attr));
+      if (!from || !to || from === to) return;
+      Object.assign((el as SVGElement).style, {
+        transformBox: "fill-box",
+        transformOrigin: attr === "height" ? "bottom" : "left",
+      });
+      const s = attr === "height" ? `scaleY(${from / to})` : `scaleX(${from / to})`;
+      el.animate({ transform: [s, "none"] }, { duration: 560, easing: spring });
+    } else if ((attr === "d" || attr === "points") && traces(svg).includes(el as SVGGraphicsElement)) {
+      // A changed line or area redraws left to right across its own extent.
+      el.animate({ clipPath: [HIDDEN, SHOWN] }, { duration: SWEEP, easing: easeOut });
+    }
+  };
+  const watch = new MutationObserver((changes) => {
+    for (const c of changes) {
+      if (c.type === "attributes") morph(c.target as Element, c.attributeName!, c.oldValue);
+      else c.addedNodes.forEach(scan);
+    }
+  });
+  scan(document.body);
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeOldValue: true,
+    attributeFilter: ["d", "points", "height", "width"],
+  });
+  return () => {
+    watch.disconnect();
+    view.disconnect();
+    sized.disconnect();
+  };
+}
+
+/** 22% lime over nothing, as a literal colour WAAPI can interpolate. */
+const limeTint = () =>
+  `color-mix(in srgb, ${getComputedStyle(document.documentElement).getPropertyValue("--lime").trim()} 22%, transparent)`;
+
+/**
+ * New list items (v9 §2): an item whose id wasn't in the list before rises in where it lands
+ * (14px at .97, 400ms spring) with a lime tint that fades to its own background over 1400ms.
+ * Max 3 at once; no tint inside dialogs; never on absolutely positioned overlays. Items carry
+ * the id in `attr`; the first render only records what's there.
  */
 export function useNewRows(attr: string, ids: string[]) {
   const seen = useRef<Set<string> | null>(null);
@@ -120,14 +327,20 @@ export function useNewRows(attr: string, ids: string[]) {
       const reduce = reducedMotion();
       ids
         .filter((id) => !seen.current!.has(id))
-        .flatMap((id) => [...document.querySelectorAll(`[${attr}="${CSS.escape(id)}"]`)])
-        .slice(0, 12)
-        .forEach((el, i) =>
+        .flatMap((id) => [...document.querySelectorAll<HTMLElement>(`[${attr}="${CSS.escape(id)}"]`)])
+        .filter((el) => !/^(absolute|fixed)$/.test(getComputedStyle(el).position))
+        .slice(0, 3)
+        .forEach((el) => {
           el.animate(
-            reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ["translateY(12px) scale(.985)", "none"] },
-            { duration: 340, easing: spring, delay: i * 35, fill: "backwards" },
-          ),
-        );
+            reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ["translateY(14px) scale(.97)", "none"] },
+            { duration: 400, easing: spring, fill: "backwards" },
+          );
+          if (!el.closest('[role="dialog"]'))
+            el.animate(
+              { backgroundColor: [limeTint(), getComputedStyle(el).backgroundColor] },
+              { duration: 1400, easing: "ease-out" },
+            );
+        });
     }
     seen.current = new Set(ids);
   }, [attr, ids]);

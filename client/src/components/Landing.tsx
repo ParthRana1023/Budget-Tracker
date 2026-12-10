@@ -127,7 +127,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
 
       {/* Hero */}
       <section className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 pt-[72px] pb-24">
-        <div className="sf-rise flex min-w-0 flex-[1_1_460px] flex-col gap-[26px]">
+        <div className="flex min-w-0 flex-[1_1_460px] flex-col gap-[26px]">
           <span className="eyebrow">Budgeting for a monthly salary</span>
           <h1 className="m-0 font-serif text-[clamp(52px,7vw,92px)] leading-[.95] font-normal tracking-[-0.02em] text-balance">
             Know what’s safe to spend, <em className="text-lime-text">every day</em> of the month.
@@ -166,12 +166,12 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             </div>
             <div className="flex flex-col gap-2">
               <span className="tabular font-serif text-[clamp(54px,15vw,96px)] leading-[.86] tracking-[-0.025em]">
-                <CountUp rupees={16800} />
+                <CountUp value={16800} />
               </span>
               <span className="font-serif text-[21px] text-ink-2">
                 That’s{" "}
                 <em className="text-ink">
-                  <CountUp rupees={1120} /> a day
+                  <CountUp value={1120} /> a day
                 </em>{" "}
                 for the next fifteen days.
               </span>
@@ -212,7 +212,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             </div>
           </div>
           <div
-            className="sf-rise absolute -bottom-6 left-[-20px] flex max-w-[calc(100%-24px)] items-center gap-2.5 rounded-[14px] border border-line-2 bg-tile-2 px-3.5 py-2.5 text-[13px] shadow-[0_30px_80px_-30px_rgba(0,0,0,.7)] max-[600px]:left-3"
+            className="absolute -bottom-6 left-[-20px] flex max-w-[calc(100%-24px)] items-center gap-2.5 rounded-[14px] border border-line-2 bg-tile-2 px-3.5 py-2.5 text-[13px] shadow-[0_30px_80px_-30px_rgba(0,0,0,.7)] max-[600px]:left-3"
             style={{ animationDelay: "1.7s" }}
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-lime text-lime-ink">
@@ -241,7 +241,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
               up before it happens.
             </p>
           </div>
-          <Reveal className={`${CARD} px-[26px] py-2`}>
+          <Reveal landing className={`${CARD} px-[26px] py-2`}>
             {STEPS.map(([n, title, desc, left, w, color, amt, amtColor], i) => (
               <div
                 key={n}
@@ -285,7 +285,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
           </div>
 
           <div className="flex flex-wrap gap-3.5">
-            <Reveal className={`${CARD} flex min-w-0 flex-[1_1_420px] flex-col gap-[22px] p-7`}>
+            <Reveal landing className={`${CARD} flex min-w-0 flex-[1_1_420px] flex-col gap-[22px] p-7`}>
               <div className="flex flex-col gap-2">
                 <span className="eyebrow text-warn">Investments</span>
                 <h3 className="m-0 font-serif text-[34px] leading-[1.05] font-normal">
@@ -327,6 +327,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             </Reveal>
 
             <Reveal
+              landing
               className={`${CARD} flex min-w-0 flex-[1_1_420px] flex-col gap-[22px] p-7`}
               style={{ transitionDelay: ".1s" }}
             >
@@ -393,7 +394,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             </Reveal>
           </div>
 
-          <Reveal className={`${CARD} flex flex-wrap items-center gap-x-12 gap-y-7 p-7`}>
+          <Reveal landing className={`${CARD} flex flex-wrap items-center gap-x-12 gap-y-7 p-7`}>
             <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2">
               <span className="eyebrow">Warnings</span>
               <h3 className="m-0 font-serif text-[34px] leading-[1.05] font-normal">
@@ -441,7 +442,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
               Monthly trends are measured against regular take-home pay, so a one-off bonus doesn’t skew them.
             </p>
           </div>
-          <Reveal className={`${CARD} overflow-hidden`}>
+          <Reveal landing className={`${CARD} overflow-hidden`}>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] border-b border-line">
               {(
                 [
@@ -509,7 +510,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             <span className="eyebrow">FAQ</span>
             <h2 className="m-0 font-serif text-[clamp(40px,5vw,64px)] leading-none font-normal">Questions</h2>
           </div>
-          <Reveal className="min-w-0 flex-[2_1_520px] border-t border-line-2">
+          <Reveal landing className="min-w-0 flex-[2_1_520px] border-t border-line-2">
             {FAQ.map(([q, a], i) => {
               const open = faq === i;
               return (
@@ -546,7 +547,10 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
 
       {/* Call to action */}
       <section className="px-6 pb-24">
-        <Reveal className="mx-auto flex max-w-[1152px] flex-wrap items-end justify-between gap-8 rounded-3xl bg-lime p-[clamp(36px,6vw,72px)] text-lime-ink">
+        <Reveal
+          landing
+          className="mx-auto flex max-w-[1152px] flex-wrap items-end justify-between gap-8 rounded-3xl bg-lime p-[clamp(36px,6vw,72px)] text-lime-ink"
+        >
           <h2 className="m-0 max-w-[680px] font-serif text-[clamp(40px,5.6vw,72px)] leading-[.98] font-normal tracking-[-0.015em] text-balance">
             Start this month with your savings <em>already set aside.</em>
           </h2>

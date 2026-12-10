@@ -4,7 +4,7 @@
 // sub-goals, "No end date", the ⋯ menu, Split, and delete with Undo).
 
 import DatePicker from "../ui/DatePicker";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { ChevronDown, CornerDownRight, Ellipsis, Lock, Pencil, Plane, Split, Trash2, Wallet } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cleanTyped, currencySymbol, formatExact, inr, showTyped, toMajor, toMinor } from "@/lib/money.mjs";
@@ -18,6 +18,8 @@ import { CARD_H2, LINK_BUTTON, type Contribution, type Goal } from "./types";
 import { FIELD, SAVE_FAILED, cleanAmount, paise, useForeign } from "./popups/parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
 import SplitGoalDialog from "./popups/SplitGoalDialog";
+import { MENU, useNewRows } from "@/lib/motion";
+import { AnimatePresence, motion } from "motion/react";
 
 const thisMonth = (today: string) => today.slice(0, 7);
 /** Months from this month to 'YYYY-MM' (the handoff's monthsTo). */
@@ -106,37 +108,41 @@ export function GoalMenu({ label, items }: { label: string; items: MenuItem[] })
       >
         <Ellipsis size={16} aria-hidden />
       </button>
-      {open && (
-        <div
-          ref={box}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onKey}
-          className="absolute top-10 right-0 z-30 flex w-[264px] max-w-[calc(100vw-32px)] flex-col rounded-[14px] border border-line-2 bg-tile-2 p-1.5 shadow-[0_20px_50px_-20px_rgba(0,0,0,.6)]"
-        >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close(false);
-                it.onPick();
-              }}
-              className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-sm font-semibold hover:bg-tile focus-visible:bg-tile"
-              style={{ color: it.danger ? "var(--danger)" : "var(--ink)" }}
-            >
-              <span className="flex pt-0.5" aria-hidden>
-                {it.icon}
-              </span>
-              <span className="flex flex-col gap-0.5">
-                {it.label}
-                {it.why && <span className="text-xs font-normal text-pretty text-muted">{it.why}</span>}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="menu"
+            {...MENU}
+            ref={box}
+            role="menu"
+            aria-label={label}
+            onKeyDown={onKey}
+            className="absolute top-10 right-0 z-30 flex w-[264px] max-w-[calc(100vw-32px)] flex-col rounded-[14px] border border-line-2 bg-tile-2 p-1.5 shadow-[0_20px_50px_-20px_rgba(0,0,0,.6)]"
+          >
+            {items.map((it) => (
+              <button
+                key={it.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close(false);
+                  it.onPick();
+                }}
+                className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-sm font-semibold hover:bg-tile focus-visible:bg-tile"
+                style={{ color: it.danger ? "var(--danger)" : "var(--ink)" }}
+              >
+                <span className="flex pt-0.5" aria-hidden>
+                  {it.icon}
+                </span>
+                <span className="flex flex-col gap-0.5">
+                  {it.label}
+                  {it.why && <span className="text-xs font-normal text-pretty text-muted">{it.why}</span>}
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -167,6 +173,10 @@ export default function Goals({
   /** "Use this money" on a reached goal: Log expense paid from it (handoff v5 §4). */
   onUse?: (goal: { id: string; name: string; held: number }) => void;
 }) {
+  useNewRows(
+    "data-row-goal",
+    useMemo(() => goals.map((g) => g.id), [goals]),
+  );
   const toast = useToast();
   const [mode, setMode] = useState<Mode>(null);
   const [form, setForm] = useState({
@@ -465,6 +475,7 @@ export default function Goals({
     return (
       <div
         key={g.id}
+        data-row-goal={g.id}
         className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line py-3.5"
         data-testid="goal-row"
         data-name={g.name}
@@ -600,6 +611,7 @@ export default function Goals({
                   return (
                     <div
                       key={x.id}
+                      data-row-goal={x.id}
                       data-testid="sub-goal-row"
                       data-name={x.name}
                       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-l-2 border-line-2 py-2.5 pl-3.5"

@@ -196,6 +196,7 @@ export default function IncomeDialog({
   return (
     <Dialog
       open
+      main
       onClose={onClose}
       eyebrow={`Income · ${month} cycle`}
       title="Record income"

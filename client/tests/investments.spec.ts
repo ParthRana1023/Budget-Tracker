@@ -141,7 +141,11 @@ test("investments v8: charts, type filter, maturities, update value, type picker
   test.setTimeout(90_000);
   const email = await setUpAccount(page);
   const { admin, userId } = await asAdmin(email);
-  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  // Local dates, like the app: an ISO (UTC) date is a day behind after midnight east of UTC.
+  const day = (n: number) => {
+    const d = new Date(Date.now() + n * 864e5);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   // One insert each: a bulk insert sends null for the columns a row leaves out (payout).
   for (const row of [
     { kind: "mf", name: "Index fund", amount: 5000000, start_date: day(-40) },

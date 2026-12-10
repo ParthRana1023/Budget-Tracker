@@ -43,6 +43,8 @@ import type { PopupContext } from "../dashboard/popups/context";
 import type { Person, Trip } from "../dashboard/types";
 import type { RecurringItem } from "@/lib/recurringTypes";
 import { AddPerson, RuleDialog, SettleUp, type RuleOp } from "./PeopleDialogs";
+import CountUp from "@/components/ui/CountUp";
+import { useNewRows } from "@/lib/motion";
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
 const NARROW = "(max-width: 759.98px)";
@@ -117,6 +119,10 @@ export default function People({
   const list = useMemo(
     () => peopleList({ people, items, trips, rules: rules.filter((r) => r.split) }),
     [people, items, trips, rules],
+  );
+  useNewRows(
+    "data-row-person",
+    useMemo(() => list.map((p) => p.name), [list]),
   );
   const cur = ctx.period.startStr;
   const ym = (key: string) => cycleMonth(key, schedule);
@@ -247,7 +253,7 @@ export default function People({
             const on = !narrow && picked?.name === p.name;
             const n = netText(p.net);
             return (
-              <li key={p.name}>
+              <li key={p.name} data-row-person={p.name}>
                 <button
                   type="button"
                   aria-current={on ? "true" : undefined}
@@ -493,7 +499,7 @@ function Detail({
           <div key={l} className="flex flex-col gap-1 bg-tile p-4">
             <span className="text-xs text-muted">{l}</span>
             <span className="tabular font-serif text-4xl leading-none" style={{ color: c }}>
-              {v}
+              <CountUp text={v} />
             </span>
           </div>
         ))}
