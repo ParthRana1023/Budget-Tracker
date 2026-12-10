@@ -7,6 +7,7 @@ import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
 import { cardStatus, DUE_SOON_DAYS } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
+import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -281,3 +282,44 @@ export const weeklyPush = (spent, safe, cycleEnd, currency = "INR") => ({
   url: "/dashboard?view=reports",
   tag: "weekly",
 });
+
+/** Whole months from a to b ('YYYY-MM-DD', b ≥ a), counting a month once its day comes round. */
+const monthsSince = (/** @type {string} */ a, /** @type {string} */ b) => {
+  const [y1, m1, d1] = a.split("-").map(Number),
+    [y2, m2, d2] = b.split("-").map(Number);
+  return (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+};
+
+/**
+ * Late recurring-share reminders (v8 D7, handoff §7): a share still open LATE_DAYS (7) after it was
+ * added, then once a month until it's paid. `ref` names the share and which month of lateness, so
+ * each goes out once (notification_log, kind "bill").
+ * @param {any[]} entries the user's expenses and payments @param {string} today 'YYYY-MM-DD' (local)
+ * @returns {Array<{ ref: string, item: import("../_shared/budget/people.mjs").Item }>} oldest first
+ */
+export const lateReminders = (entries, today) =>
+  peopleLate(peopleItems(entries), today).map((item) => ({
+    ref: `late:${item.id}:${monthsSince(addDays(item.date, LATE_DAYS), today)}`,
+    item,
+  }));
+
+/**
+ * Lock-screen text for late shares: the title is the People tile's late line for the oldest one
+ * ("Rohan hasn’t paid for Electricity · Oct · 1 more late"). Tapping opens that person on People.
+ * @param {import("../_shared/budget/people.mjs").Item[]} late oldest first, at least one
+ * @param {string} [currency]
+ */
+export function latePush(late, currency = "INR") {
+  const i = late[0];
+  const when = MON[Number(i.date.slice(5, 7)) - 1];
+  const more = late.length > 1 ? ` · ${late.length - 1} more late` : "";
+  return {
+    title:
+      (i.kind === "owed"
+        ? `${i.name} hasn’t paid for ${label(i)} · ${when}`
+        : `You haven’t paid ${i.name} for ${label(i)} · ${when}`) + more,
+    body: `${money(i.left, currency)} still open. Tap to settle up.`,
+    url: `/people?p=${encodeURIComponent(i.name)}`,
+    tag: "people-late",
+  };
+}

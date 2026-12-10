@@ -9,6 +9,8 @@ import {
   channels,
   inTodaysBase,
   isQuiet,
+  latePush,
+  lateReminders,
   localParts,
   money,
   safeNow,
@@ -248,4 +250,53 @@ test("withTripEntries: older trip bookings join the recent entries once", () => 
     withTripEntries(recent, [{ id: "b" }, { id: "old" }]).map((t) => t.id),
     ["a", "b", "old"],
   );
+});
+
+test("late recurring shares: 7 days after they were added, then once a month until paid (v8 D7)", () => {
+  const rule = "11111111-1111-4111-8111-111111111111";
+  const elec = {
+    id: "t1",
+    type: "expense",
+    amount: 120000,
+    date: "2026-10-05",
+    note: "Electricity",
+    shares: { Rohan: 60000 },
+    external_id: `recurring:${rule}:2026-10-01`,
+    trip_id: null,
+  };
+  assert.deepEqual(lateReminders([elec], "2026-10-11"), []);
+  assert.deepEqual(
+    lateReminders([elec], "2026-10-12").map((r) => r.ref),
+    ["late:t1|Rohan:0"],
+  );
+  assert.equal(lateReminders([elec], "2026-11-11")[0].ref, "late:t1|Rohan:0");
+  assert.equal(lateReminders([elec], "2026-11-12")[0].ref, "late:t1|Rohan:1");
+  const paid = {
+    id: "p1",
+    type: "repayment",
+    amount: 60000,
+    payee: "Rohan",
+    repays: "t1",
+    date: "2026-10-20",
+    trip_id: null,
+  };
+  assert.deepEqual(lateReminders([elec, paid], "2026-11-12"), []);
+  // An everyday split (not from a recurring item) is never late.
+  assert.deepEqual(lateReminders([{ ...elec, external_id: null }], "2026-11-12"), []);
+
+  const net = {
+    ...elec,
+    id: "t2",
+    date: "2026-11-02",
+    note: "ACT Fibernet",
+    shares: null,
+    paid_by: "Rohan",
+    my_share: 60000,
+  };
+  const late = lateReminders([elec, net], "2026-11-20").map((r) => r.item);
+  const msg = latePush(late);
+  assert.equal(msg.title, "Rohan hasn’t paid for Electricity · Oct · 1 more late");
+  assert.match(msg.body, /^₹600 still open\. Tap to settle up\.$/);
+  assert.equal(msg.url, "/people?p=Rohan");
+  assert.equal(latePush([late[1]]).title, "You haven’t paid Rohan for ACT Fibernet · Nov");
 });

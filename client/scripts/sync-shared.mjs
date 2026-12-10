@@ -16,6 +16,11 @@ export const SHARED = [
   "split.mjs",
   "goalSplit.mjs",
   "rollover.mjs",
+  // Late recurring-share reminders (v8): People's items and what they need.
+  "money.mjs",
+  "moneySplit.mjs",
+  "trips.mjs",
+  "people.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

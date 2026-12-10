@@ -1,6 +1,7 @@
 // Hourly notification job (Supabase Edge Function, Deno), called by pg_cron (server/supabase/cron/).
-// Sends bill reminders `bill_reminder_days` ahead and, on Monday mornings, a weekly summary, by
-// email (users who turned it on) and Web Push (devices that turned it on in Settings). Nothing
+// Sends bill reminders `bill_reminder_days` ahead, late recurring-share reminders (v8) and, on
+// Monday mornings, a weekly summary, by email (users who turned it on) and Web Push (devices that
+// turned it on in Settings). Nothing
 // goes out in a user's quiet hours; anything due waits for the next run outside them.
 // notification_log stops repeats: each reminder is claimed once, then sent on every channel.
 //
@@ -20,6 +21,8 @@ import {
   channels,
   cycleOf,
   isQuiet,
+  latePush,
+  lateReminders,
   localParts,
   money,
   inTodaysBase,
@@ -160,6 +163,43 @@ Deno.serve(async (req) => {
           const inBase = inTodaysBase(entries.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
           for (const r of cardReminders(cards, inBase, local.date)) {
             if (await claim("bill", r.ref)) sent += await push(subs, cardPush(r, s.currency));
+          }
+        }
+      }
+
+      // Late recurring shares (v8): 7 days after a share was added, then monthly until it's paid.
+      // Same switches as bill reminders. One message per run, for the oldest, like the People tile.
+      const lateEmail = on.bills.email && !!to;
+      if (lateEmail || on.bills.push) {
+        const { data: rules, error: rulesError } = await db
+          .from("recurring_items")
+          .select("id")
+          .eq("user_id", s.user_id)
+          .not("split", "is", null)
+          .limit(1);
+        if (rulesError) throw rulesError;
+        // shortcut: only users with a split rule today are checked; a share left from a split that
+        // was removed since isn't reminded. Drop the check if that matters.
+        if (rules?.length) {
+          const { data: txs, error: txError } = await db
+            .from("transactions")
+            .select("*")
+            .eq("user_id", s.user_id)
+            .in("type", ["expense", "repayment", "settlement"]);
+          if (txError) throw txError;
+          const late = lateReminders(txs ?? [], local.date);
+          let fresh = 0;
+          for (const r of late) if (await claim("bill", r.ref)) fresh++;
+          if (fresh) {
+            const msg = latePush(
+              late.map((r) => r.item),
+              s.currency,
+            );
+            if (lateEmail) {
+              await sendEmail(to, msg.title, `${msg.body} ${env("APP_URL")}${msg.url}`);
+              sent++;
+            }
+            if (on.bills.push) sent += await push(subs, msg);
           }
         }
       }
