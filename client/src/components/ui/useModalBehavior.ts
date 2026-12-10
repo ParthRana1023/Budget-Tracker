@@ -47,7 +47,8 @@ export function useModalBehavior<T extends HTMLElement>(open: boolean, onEscape:
     const token = {};
     const opener = document.activeElement as HTMLElement | null;
     stack.push(token);
-    document.body.style.overflow = "hidden";
+    // Lock <html>, not <body>: with html,body{overflow-x:clip}, a locked body jumps the page to the top in Chromium (v9 §4).
+    document.documentElement.style.overflow = "hidden";
     setMounted(true);
 
     let raf = requestAnimationFrame(() => {
@@ -57,10 +58,10 @@ export function useModalBehavior<T extends HTMLElement>(open: boolean, onEscape:
         if (el && !el.contains(document.activeElement)) {
           // An explicit autofocus wins, then the first field, then anything (e.g. the Close button).
           const target =
-            el.querySelector<HTMLElement>("[autofocus]") ??
+            el.querySelector<HTMLElement>("[data-autofocus]") ??
             el.querySelector<HTMLElement>("input:not([disabled]),select:not([disabled]),textarea:not([disabled])") ??
             el.querySelector<HTMLElement>(FOCUSABLE);
-          target?.focus();
+          target?.focus({ preventScroll: true });
         }
       });
     });
@@ -95,9 +96,9 @@ export function useModalBehavior<T extends HTMLElement>(open: boolean, onEscape:
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
       stack.splice(stack.indexOf(token), 1);
-      if (!stack.length) document.body.style.overflow = "";
+      if (!stack.length) document.documentElement.style.overflow = "";
       setShown(false);
-      if (opener && document.contains(opener)) opener.focus();
+      if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };
   }, [open]);
 

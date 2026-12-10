@@ -67,11 +67,11 @@ export function GoalMenu({ label, items }: { label: string; items: MenuItem[] })
   const list = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
   const close = (focus = true) => {
     setOpen(false);
-    if (focus) button.current?.focus();
+    if (focus) button.current?.focus({ preventScroll: true });
   };
   useEffect(() => {
     if (!open) return;
-    list()[0]?.focus();
+    list()[0]?.focus({ preventScroll: true });
     const away = (e: PointerEvent) => !box.current?.parentElement?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);

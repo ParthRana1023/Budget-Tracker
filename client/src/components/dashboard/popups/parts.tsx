@@ -193,7 +193,7 @@ export function AmountField({
           type="text"
           inputMode={whole ? "numeric" : "decimal"}
           autoComplete="off"
-          autoFocus
+          data-autofocus
           placeholder="0"
           value={showTyped(value)}
           onChange={(e) => {

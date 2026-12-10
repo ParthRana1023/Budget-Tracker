@@ -131,7 +131,10 @@ test.describe("Phones", () => {
     ]) {
       await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(nav(page).getByRole("button", { name: "More", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(nav(page).getByRole("button", { name: "More", exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
       await page.getByRole("button", { name: "More", exact: true }).first().click();
       await expect(page).toHaveURL(/\/more$/);
     }

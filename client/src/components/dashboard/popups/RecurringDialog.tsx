@@ -185,7 +185,7 @@ export default function RecurringDialog({
         <input
           id="ru-name"
           type="text"
-          autoFocus
+          data-autofocus
           value={form.name}
           onChange={(e) => set({ name: e.target.value })}
           className={FIELD}

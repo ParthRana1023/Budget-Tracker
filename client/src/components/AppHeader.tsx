@@ -162,11 +162,11 @@ function AccountMenu({
   const items = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
   const close = (focusButton = true) => {
     setOpen(false);
-    if (focusButton) button.current?.focus();
+    if (focusButton) button.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
-    if (open) items()[0]?.focus();
+    if (open) items()[0]?.focus({ preventScroll: true });
   }, [open]);
 
   const onKey = (e: KeyboardEvent) => {
