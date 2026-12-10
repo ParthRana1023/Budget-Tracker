@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { peopleShares, YOU } from "@/lib/trips.mjs";
+import { isSelf } from "@/lib/people.mjs";
 import { check, init, plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
 import { cleanAmount, FIELD, toField } from "./popups/parts";
 
@@ -17,37 +18,65 @@ export const pill = (on: boolean) => ({
 export const CHIP =
   "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200";
 
-/** An "Add a name" field and an Add button (Enter adds too). */
-export function AddName({ id, onAdd, small }: { id: string; onAdd: (name: string) => void; small?: boolean }) {
+/**
+ * An "Add a name" field and an Add button (Enter adds too). Yourself is never a person (v8 §5):
+ * a name for you shows `self` and isn't added.
+ */
+export function AddName({
+  id,
+  onAdd,
+  small,
+  self,
+}: {
+  id: string;
+  onAdd: (name: string) => void;
+  small?: boolean;
+  /** Why yourself can't be added here. */
+  self: string;
+}) {
   const [v, setV] = useState("");
+  const [err, setErr] = useState("");
   const add = () => {
+    if (isSelf(v)) return setErr(self);
     if (v.trim()) onAdd(v.trim());
     setV("");
   };
   return (
-    <div className="flex gap-1.5">
-      <input
-        id={id}
-        value={v}
-        maxLength={40}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          add();
-        }}
-        placeholder="Add a name"
-        autoComplete="off"
-        aria-label={small ? "Add a person" : undefined}
-        className={`${FIELD} ${small ? "h-10" : ""}`}
-      />
-      <button
-        type="button"
-        onClick={add}
-        className={`${small ? "h-10" : "h-12"} flex-none cursor-pointer rounded-xl border border-line-2 bg-transparent px-4 text-sm font-semibold text-ink hover:border-ink-2`}
-      >
-        Add
-      </button>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex gap-1.5">
+        <input
+          id={id}
+          value={v}
+          maxLength={40}
+          aria-invalid={!!err || undefined}
+          aria-describedby={err ? `${id}-err` : undefined}
+          onChange={(e) => {
+            setV(e.target.value);
+            setErr("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            add();
+          }}
+          placeholder="Add a name"
+          autoComplete="off"
+          aria-label={small ? "Add a person" : undefined}
+          className={`${FIELD} ${small ? "h-10" : ""}`}
+        />
+        <button
+          type="button"
+          onClick={add}
+          className={`${small ? "h-10" : "h-12"} flex-none cursor-pointer rounded-xl border border-line-2 bg-transparent px-4 text-sm font-semibold text-ink hover:border-ink-2`}
+        >
+          Add
+        </button>
+      </div>
+      {err && (
+        <span id={`${id}-err`} role="alert" className="text-[13px] font-semibold text-pretty text-danger">
+          {err}
+        </span>
+      )}
     </div>
   );
 }
@@ -110,8 +139,11 @@ export default function PeopleSplit({
   onChange,
   backOf,
   sub,
+  self = "You’re already included. Your share is the You row.",
 }: {
   id: string;
+  /** Why yourself can't be added (you're the You row). */
+  self?: string;
   /** A line under each row's name (e.g. "Owes you"); custom amounts show their own. */
   sub?: (row: string) => string;
   /** The total, in minor units of the base currency. */
@@ -160,8 +192,8 @@ export default function PeopleSplit({
       <AddName
         id={`${id}-ppl`}
         small
+        self={self}
         onAdd={(n) => {
-          if (n.toLowerCase() === YOU.toLowerCase()) return;
           const known = people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
           const nv = { ...v, dests: withYou([...new Set([...picked, known])]) };
           onChange({

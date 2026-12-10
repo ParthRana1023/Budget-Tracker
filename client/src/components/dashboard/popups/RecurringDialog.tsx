@@ -270,6 +270,7 @@ export default function RecurringDialog({
               amount={billAmount}
               people={form.people}
               value={form.owed}
+              self={them ? "Add the person who pays the bill. You’re already included." : undefined}
               onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { owed: c.value }) })}
               sub={(k) => (k === YOU ? (them ? "You owe this" : "Your share") : them ? "Pays the bill" : "Owes you")}
             />

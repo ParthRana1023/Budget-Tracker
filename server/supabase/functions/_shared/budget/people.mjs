@@ -27,6 +27,24 @@ export const LATE_DAYS = 7;
 /** Context of everyday splits (no trip, no recurring item). */
 export const DAY = "day";
 
+/** Words that mean yourself (handoff v8 §5, "Yourself is never a person"). */
+const SELF_WORDS = new Set(["me", "you", "myself", "self", "i", "mine", "yourself"]);
+let selfName = "";
+/** The profile's name, refused as a person too. Set where settings load, like setCurrency. */
+export const setSelfName = (/** @type {string | null | undefined} */ name) => {
+  selfName = (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+};
+/**
+ * You're in every split already (the You row), so you're never added as a name: me, you, myself,
+ * self, i, mine, yourself, and the profile's full or first name, ignoring case.
+ * @param {string} name
+ */
+export function isSelf(name) {
+  const k = name.trim().replace(/\s+/g, " ").toLowerCase();
+  if (!k) return false;
+  return SELF_WORDS.has(k) || (!!selfName && (k === selfName || k === selfName.split(" ")[0]));
+}
+
 /** Same person: names match ignoring case and spaces at the ends. */
 export const same = (/** @type {string} */ a, /** @type {string} */ b) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -217,7 +235,7 @@ export function peopleList({ people = [], items, trips = [], rules = [] }) {
   const byKey = new Map();
   const add = (/** @type {string} */ name, /** @type {(typeof people)[number] | null} */ row = null) => {
     const k = name.trim().toLowerCase();
-    if (!k || k === YOU.toLowerCase()) return;
+    if (!k || k === YOU.toLowerCase() || isSelf(name)) return;
     const was = byKey.get(k);
     if (!was || (row && !was.row)) byKey.set(k, { name: row?.name ?? was?.name ?? name, row });
   };

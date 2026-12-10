@@ -7,7 +7,16 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { shortDate } from "@/lib/cycle.mjs";
 import { inr, showTyped } from "@/lib/money.mjs";
-import { SETTLE_METHODS, editSplit, label, nameClash, shareFor, type Item, type RecSplit } from "@/lib/people.mjs";
+import {
+  SETTLE_METHODS,
+  editSplit,
+  isSelf,
+  label,
+  nameClash,
+  shareFor,
+  type Item,
+  type RecSplit,
+} from "@/lib/people.mjs";
 import type { RecurringItem } from "@/lib/recurringTypes";
 import Dialog from "../ui/Dialog";
 import { CASH_WHOLE, FIELD, Labeled, cleanAmount, notWhole, paise, toField } from "../dashboard/popups/parts";
@@ -197,6 +206,7 @@ export function AddPerson({
       onSubmit={(e) => {
         e.preventDefault();
         if (!clean) return setErr("Add a name.");
+        if (isSelf(clean)) return setErr("That’s you. People is for the others you split with.");
         if (clash?.kind === "dup") return setErr(`${clash.name} is already in People.`);
         onSave(clean, note.trim());
       }}

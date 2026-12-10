@@ -13,6 +13,8 @@ import {
   peopleLate,
   nearMatch,
   nameClash,
+  isSelf,
+  setSelfName,
   settleRows,
   cycleShift,
   cycleMonth,
@@ -350,4 +352,19 @@ test("editSplit: change, pause and end, with the §2.4 errors", () => {
     "January 2027 is already paused.",
   );
   assert.equal(editSplit(me, { op: "end", month: "2027-02-01", amount: 1200 }, money, "x").split?.end, "2027-02-01");
+});
+
+test("isSelf: words for yourself and the profile's full or first name, never a person (v8 §5)", () => {
+  setSelfName("  Parth   Rana ");
+  for (const n of ["me", "You", " MYSELF ", "self", "I", "mine", "yourself", "parth rana", "Parth  Rana", "parth"])
+    assert.equal(isSelf(n), true, n);
+  for (const n of ["Rohan", "Parth R", "Rana", "", "meera"]) assert.equal(isSelf(n), false, n);
+  setSelfName(null);
+  assert.equal(isSelf("parth"), false);
+  assert.equal(isSelf("me"), true);
+  // So yourself never shows on People.
+  assert.deepEqual(
+    peopleList({ people: [{ name: "Me" }, { name: "Rohan" }], items: [] }).map((p) => p.name),
+    ["Rohan"],
+  );
 });

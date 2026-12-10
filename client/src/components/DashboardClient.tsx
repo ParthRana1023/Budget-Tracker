@@ -12,7 +12,7 @@ import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
-import { splitFor, splitLive } from "@/lib/people.mjs";
+import { setSelfName, splitFor, splitLive } from "@/lib/people.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
 import { baseCurrency, currencySymbol, formatExact, inr, setCurrency, setNumberFormat, toMinor } from "@/lib/money.mjs";
 import { fetchRate, repricePatches, staleCurrencies } from "@/lib/fx.mjs";
@@ -174,6 +174,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   // Every amount below is shown and typed in the user's number format.
   setNumberFormat(settings?.number_format);
   setCurrency(settings?.currency);
+  setSelfName(settings?.display_name);
   const [categories, setCategories] = useState(props.initialCategories);
   const [transactions, setTransactions] = useState(props.initialTransactions);
   const [goals, setGoals] = useState(props.initialSavingsGoals);

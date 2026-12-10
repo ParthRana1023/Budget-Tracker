@@ -4,11 +4,11 @@
 // too" (screenshot 09). Saved with save_trip and save_trip_expense; only your share counts (D7).
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Trash2, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
-import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras, YOU } from "@/lib/trips.mjs";
+import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras } from "@/lib/trips.mjs";
 import { useExtraChoice } from "./ExtraChoice";
 import { tripCharge } from "@/lib/cycleModel.mjs";
 import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
@@ -265,32 +265,36 @@ export function TripDialog({
         <label htmlFor="tr-ppl" className="eyebrow">
           Who’s going <span className="font-normal tracking-normal normal-case"> · besides you</span>
         </label>
-        {form.people.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {form.people.map((p) => (
-              <span key={p} className={CHIP} style={pill(true)}>
-                {p}
-                <button
-                  type="button"
-                  onClick={() => set({ people: form.people.filter((x) => x !== p) })}
-                  aria-label={`Remove ${p}`}
-                  className="-mr-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-2 hover:text-ink"
-                >
-                  <X size={14} aria-hidden />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1.5">
+          {/* You're always on the trip (v8 §5): a fixed chip, never a name. */}
+          <span className={CHIP} style={pill(true)} title="You’re on every trip">
+            <Check size={12} aria-hidden />
+            You
+          </span>
+          {form.people.map((p) => (
+            <span key={p} className={CHIP} style={pill(true)}>
+              {p}
+              <button
+                type="button"
+                onClick={() => set({ people: form.people.filter((x) => x !== p) })}
+                aria-label={`Remove ${p}`}
+                className="-mr-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-2 hover:text-ink"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
         <AddName
           id="tr-ppl"
+          self="You’re already on this trip."
           onAdd={(n) =>
-            !form.people.some((p) => p.toLowerCase() === n.toLowerCase()) &&
-            n.toLowerCase() !== YOU.toLowerCase() &&
-            set({ people: [...form.people, n] })
+            !form.people.some((p) => p.toLowerCase() === n.toLowerCase()) && set({ people: [...form.people, n] })
           }
         />
-        <span className="text-[13px] text-muted">They show up when you split an expense. You can add more later.</span>
+        <span className="text-[13px] text-pretty text-muted">
+          You’re always included. Add the others; they show up when you split an expense. You can add more later.
+        </span>
       </div>
 
       <button
@@ -871,8 +875,8 @@ export function TripExpenseDialog({
               <AddName
                 id="tx-payer"
                 small
+                self="Pick who paid. If you paid, switch Who paid to Me."
                 onAdd={(n) => {
-                  if (n.toLowerCase() === YOU.toLowerCase()) return;
                   const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
                   set({ paidBy: known, people: form.people.includes(known) ? form.people : [...form.people, known] });
                 }}
@@ -952,6 +956,7 @@ export function TripExpenseDialog({
                 amount={amount}
                 people={form.people}
                 value={v}
+                self="You’re already on this trip. Your share is the You row."
                 onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { split: c.value }) })}
                 backOf={(p) => back[p] ?? 0}
               />
