@@ -46,6 +46,7 @@ import BillsRecurring from "./dashboard/BillsRecurring";
 import Ledger from "./dashboard/Ledger";
 import CardBills from "./dashboard/CardBills";
 import PeopleCard from "./dashboard/PeopleCard";
+import People from "./people/People";
 import {
   LINK_BUTTON,
   type Category,
@@ -55,6 +56,7 @@ import {
   type Investment,
   type InvestmentInterest,
   type InvestmentValue,
+  type Person,
   type Trip,
   type RecurringItem,
   type Settings,
@@ -97,13 +99,13 @@ const NOTES_OFF_KEY = "sf-notes-off";
  * /ledger, /more and, from More, /bills, /budgets, /goals. They switch in place with the
  * URL kept in step; on 720px and wider a phone page becomes /dashboard#section.
  */
-export type View = Tab | "ledger" | "more" | MoreView;
+export type View = Tab | "ledger" | "more" | MoreView | "people";
 const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
 const urlFor = (v: View) => (v === "dashboard" ? "/dashboard" : v === "reports" ? "/dashboard?view=reports" : `/${v}`);
 const viewAt = (path: string, search: string): View => {
   const v = path.slice(1) as View;
   // Investments and Trips are their own pages on every screen size.
-  if (PHONE_VIEWS.includes(v) || v === "investments" || v === "trips") return v;
+  if (PHONE_VIEWS.includes(v) || v === "investments" || v === "trips" || v === "people") return v;
   return new URLSearchParams(search).get("view") === "reports" ? "reports" : "dashboard";
 };
 const NAV_TAB: Record<View, NavTab> = {
@@ -116,6 +118,7 @@ const NAV_TAB: Record<View, NavTab> = {
   goals: "more",
   investments: "home",
   trips: "home",
+  people: "home",
 };
 /** Where a phone page lives on the wide Dashboard. */
 const SECTION: Partial<Record<View, string>> = {
@@ -135,6 +138,7 @@ const OFFLINE_EYEBROW: Record<View, string> = {
   goals: "Goals",
   investments: "Investments",
   trips: "Trips",
+  people: "People",
 };
 
 interface DashboardClientProps {
@@ -149,6 +153,7 @@ interface DashboardClientProps {
   initialInvestments: Investment[];
   initialInterest: InvestmentInterest[];
   initialValues: InvestmentValue[];
+  initialPeople: Person[];
   initialTrips: Trip[];
   /** "reports" for /dashboard?view=reports; a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
@@ -178,6 +183,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [investments, setInvestments] = useState(props.initialInvestments);
   const [interest, setInterest] = useState(props.initialInterest);
   const [values, setValues] = useState(props.initialValues);
+  const [people, setPeople] = useState(props.initialPeople);
   const [trips, setTrips] = useState(props.initialTrips);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
@@ -626,7 +632,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals] = await Promise.all([
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
@@ -645,8 +651,9 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
       supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
       supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", userId),
+      supabase.from("people").select("id, name, note, kept_apart").eq("user_id", userId).order("name"),
     ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals].find((r) => r.error);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -665,6 +672,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     setInterest(intr.data as InvestmentInterest[]);
     setTrips(trip.data as Trip[]);
     setValues(vals.data as InvestmentValue[]);
+    setPeople(ppl.data as Person[]);
     return true;
   };
 
@@ -951,6 +959,8 @@ export default function DashboardClient(props: DashboardClientProps) {
             onPlanned={() => setPlanGoal(null)}
             onBack={() => go("dashboard")}
           />
+        ) : view === "people" ? (
+          <People ctx={popupCtx} people={people} trips={trips} act={act} onBack={() => go("dashboard")} />
         ) : view === "investments" ? (
           <Investments
             investments={investments}

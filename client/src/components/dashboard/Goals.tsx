@@ -57,10 +57,10 @@ function Labeled({
   );
 }
 
-type MenuItem = { label: string; icon: ReactNode; why?: string; danger?: boolean; onPick: () => void };
+export type MenuItem = { label: string; icon: ReactNode; why?: string; danger?: boolean; onPick: () => void };
 
 /** The ⋯ menu on a goal (role="menu", arrow keys, Esc and a click outside close it). */
-function GoalMenu({ label, items }: { label: string; items: MenuItem[] }) {
+export function GoalMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);

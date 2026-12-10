@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { isPhone, setUpAccount } from "./helpers";
+import { asAdmin, isPhone, setUpAccount } from "./helpers";
 
 // Design handoff v3, Mobile: bottom nav, phone pages, the Add sheet. Phone tests run in the
 // mobile-chrome project; the wide-screen redirect runs in chromium.
@@ -103,6 +103,22 @@ test.describe("Phones", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await drag();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("People: the list, then a person with a back arrow (v8 §2.1)", async ({ page }) => {
+    const email = await setUpAccount(page);
+    const { admin, userId } = await asAdmin(email);
+    expect((await admin.from("people").insert({ user_id: userId, name: "Meera", note: "Flatmate" })).error).toBeNull();
+    await page.goto("/people");
+    await expect(page.getByTestId("person")).toHaveCount(0);
+    await page
+      .getByRole("list", { name: "Everyone" })
+      .getByRole("button", { name: /^Meera/ })
+      .click();
+    await expect(page.getByTestId("person").getByRole("heading", { name: "Meera" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Everyone" })).toHaveCount(0);
+    await page.getByRole("button", { name: "People", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Everyone" })).toBeVisible();
   });
 
   test("Settings keeps the bottom nav, with More active", async ({ page }) => {

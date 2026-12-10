@@ -216,6 +216,8 @@ export type Investment = {
   contrib?: number | null;
   created_at?: string;
 };
+/** Someone added on the People page (v8 D1); everyone else comes from the entries. */
+export type Person = { id: string; name: string; note: string; kept_apart: string[] };
 /** What a market-linked investment was worth on a day ("Update value", v8 §3.5). */
 export type InvestmentValue = { id: string; investment_id: string; date: string; value: number };
 /** A trip (v6 §7): one active at a time (ended_at null). Its entries carry trip_id. */

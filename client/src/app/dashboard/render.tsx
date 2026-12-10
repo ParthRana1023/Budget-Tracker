@@ -98,16 +98,18 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     .eq("user_id", user.id)
     .order("created_at");
   if (cardsError) throw new Error(`Could not load your cards: ${cardsError.message}`);
-  const [inv, interest, trips, values] = await Promise.all([
+  const [inv, interest, trips, values, people] = await Promise.all([
     supabase.from("investments").select("*").eq("user_id", user.id).order("start_date"),
     supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", user.id),
     supabase.from("trips").select("*").eq("user_id", user.id).order("start_date"),
     supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", user.id),
+    supabase.from("people").select("id, name, note, kept_apart").eq("user_id", user.id).order("name"),
   ]);
   if (inv.error) throw new Error(`Could not load your investments: ${inv.error.message}`);
   if (interest.error) throw new Error(`Could not load your investment interest: ${interest.error.message}`);
   if (trips.error) throw new Error(`Could not load your trips: ${trips.error.message}`);
   if (values.error) throw new Error(`Could not load your investment values: ${values.error.message}`);
+  if (people.error) throw new Error(`Could not load your people: ${people.error.message}`);
 
   return (
     <DashboardClient
@@ -123,6 +125,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialInterest={(interest.data || []) as any}
       initialTrips={(trips.data || []) as any}
       initialValues={(values.data || []) as any}
+      initialPeople={(people.data || []) as any}
       initialView={page ?? (view === "reports" ? "reports" : "dashboard")}
       initialAdd={add === "expense"}
     />

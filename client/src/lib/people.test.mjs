@@ -14,6 +14,9 @@ import {
   nearMatch,
   nameClash,
   settleRows,
+  cycleShift,
+  cycleMonth,
+  editSplit,
   DAY,
 } from "./people.mjs";
 
@@ -291,4 +294,60 @@ test("shareFor / splitLive / splitFor: changes from a cycle, pauses and the end"
   assert.equal(splitFor(sp, "2026-12-01"), null);
   assert.deepEqual(splitFor(sp, "2027-01-01")?.shares, { Rohan: 1300 });
   assert.equal(splitFor(null, "2027-01-01"), null);
+});
+
+test("cycleShift / cycleMonth: cycles from pay day, named by their middle day", () => {
+  const first = [{ payDay: 1 }];
+  assert.equal(cycleShift("2026-12-01", 1, first), "2027-01-01");
+  assert.equal(cycleShift("2026-12-01", -2, first), "2026-10-01");
+  assert.equal(cycleMonth("2026-12-01", first), "2026-12");
+  const late = [{ payDay: 25 }];
+  assert.equal(cycleShift("2026-11-25", 1, late), "2026-12-25");
+  assert.equal(cycleMonth("2026-11-25", late), "2026-12");
+});
+
+test("editSplit: change, pause and end, with the §2.4 errors", () => {
+  const me = {
+    dir: /** @type {const} */ ("me"),
+    people: ["Rohan"],
+    shares: { Rohan: 600 },
+    mine: 600,
+    start: "2026-10-01",
+  };
+  const ch = editSplit(
+    me,
+    { op: "change", month: "2027-01-01", amount: 1200, shares: { Rohan: 400 } },
+    money,
+    "January 2027",
+  );
+  assert.deepEqual(ch.split?.changes, [{ from: "2027-01-01", shares: { Rohan: 400 }, mine: 800 }]);
+  assert.equal(
+    editSplit(me, { op: "change", month: "2027-01-01", amount: 1200, shares: {} }, money, "x").error,
+    "Enter at least one share.",
+  );
+  assert.equal(
+    editSplit(me, { op: "change", month: "2027-01-01", amount: 1200, shares: { Rohan: 1300 } }, money, "x").error,
+    "Their shares add up to more than the ₹1200 bill.",
+  );
+  const them = { ...me, dir: /** @type {const} */ ("them") };
+  assert.deepEqual(
+    editSplit(them, { op: "change", month: "2027-01-01", amount: 1200, mine: 500 }, money, "x").split?.changes,
+    [{ from: "2027-01-01", mine: 500, shares: { Rohan: 700 } }],
+  );
+  assert.equal(
+    editSplit(them, { op: "change", month: "2027-01-01", amount: 1200 }, money, "x").error,
+    "Enter your share.",
+  );
+  assert.equal(
+    editSplit(me, { op: "pause", month: "2026-12-01", amount: 1200, recorded: true }, money, "December 2026").error,
+    "December 2026 is already recorded. Pick a later month.",
+  );
+  const pz = editSplit(me, { op: "pause", month: "2027-01-01", amount: 1200 }, money, "January 2027");
+  assert.deepEqual(pz.split?.paused, ["2027-01-01"]);
+  assert.equal(
+    editSplit(/** @type {any} */ (pz.split), { op: "pause", month: "2027-01-01", amount: 1200 }, money, "January 2027")
+      .error,
+    "January 2027 is already paused.",
+  );
+  assert.equal(editSplit(me, { op: "end", month: "2027-02-01", amount: 1200 }, money, "x").split?.end, "2027-02-01");
 });

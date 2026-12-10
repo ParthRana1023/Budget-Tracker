@@ -8,6 +8,7 @@
 
 import { backByTx, outByTx, owedBy, iOwe, YOU } from "./trips.mjs";
 import { addDaysStr } from "./cycle.mjs";
+import { cycleFor } from "./periods.mjs";
 
 /**
  * @typedef {{ dir: "me" | "them", mode?: "equal" | "custom" | "ratio", ratios?: Record<string, number> | null,
@@ -207,7 +208,7 @@ export function peopleBal(items) {
 /**
  * Everyone, once each (names matched ignoring case): people added on the People page, anyone in a
  * split, a trip or a recurring split. Open balances first, by size of the net (§2.2).
- * @param {{ people?: Array<{ id?: string, name: string, note?: string, kept_apart?: string[] }>, items: Item[],
+ * @param {{ people?: Array<{ id?: string, name: string, note?: string | null, kept_apart?: string[] }>, items: Item[],
  *   trips?: Array<{ people?: string[] | null }>, rules?: Array<{ split?: RecSplit | null }> }} d
  */
 export function peopleList({ people = [], items, trips = [], rules = [] }) {
@@ -343,4 +344,69 @@ export function settleRows(items, f, money) {
     });
   }
   return { rows, total: rows.reduce((s, r) => s + Number(r.amount), 0) };
+}
+
+const dateOf = (/** @type {string} */ d) =>
+  new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+
+/**
+ * The key of the cycle `n` cycles after `key` (before, when negative).
+ * @param {string} key @param {number} n @param {import("./periods.mjs").PayDayEntry[]} schedule
+ */
+export function cycleShift(key, n, schedule) {
+  let k = key;
+  for (let i = 0; i < Math.abs(n); i++) {
+    const p = cycleFor(dateOf(k), schedule);
+    k = cycleFor(dateOf(n > 0 ? addDaysStr(p.endStr, 1) : addDaysStr(p.startStr, -1)), schedule).startStr;
+  }
+  return k;
+}
+
+/**
+ * The month a cycle is named by (D5): the one its middle day falls in, 'YYYY-MM'. A cycle from
+ * 25 Nov to 24 Dec is December's.
+ * @param {string} key @param {import("./periods.mjs").PayDayEntry[]} schedule
+ */
+export function cycleMonth(key, schedule) {
+  const p = cycleFor(dateOf(key), schedule);
+  const days = Math.round((dateOf(p.endStr).getTime() - dateOf(p.startStr).getTime()) / 864e5);
+  return addDaysStr(p.startStr, Math.floor(days / 2)).slice(0, 7);
+}
+
+/**
+ * A recurring split edited from the People page (§2.4): "change" (new shares from a month),
+ * "pause" (one month not split), "end" (no longer split from a month). Months are cycle keys.
+ * @param {RecSplit} sp
+ * @param {{ op: "change" | "pause" | "end", month: string, amount: number, recorded?: boolean,
+ *   mine?: number, shares?: Record<string, number> }} f amount: the bill; recorded: that month has an entry
+ * @param {(minor: number) => string} money @param {string} monthName "December 2026"
+ * @returns {{ split: RecSplit, error?: undefined } | { error: string }}
+ */
+export function editSplit(sp, f, money, monthName) {
+  if (f.op === "end") return { split: { ...sp, end: f.month } };
+  if (f.op === "pause") {
+    if ((sp.paused ?? []).includes(f.month)) return { error: `${monthName} is already paused.` };
+    if (f.recorded) return { error: `${monthName} is already recorded. Pick a later month.` };
+    return { split: { ...sp, paused: [...(sp.paused ?? []), f.month].sort() } };
+  }
+  /** @type {{ from: string, shares: Record<string, number>, mine: number }} */
+  let ch;
+  if (sp.dir === "them") {
+    const mine = Math.round(f.mine ?? 0);
+    if (!(mine > 0)) return { error: "Enter your share." };
+    if (mine > f.amount) return { error: `Your share can’t be more than the ${money(f.amount)} bill.` };
+    ch = { from: f.month, mine, shares: { [sp.people[0]]: f.amount - mine } };
+  } else {
+    /** @type {Record<string, number>} */
+    const shares = {};
+    for (const [n, v] of Object.entries(f.shares ?? {})) if (Math.round(v) > 0) shares[n] = Math.round(v);
+    const sum = Object.values(shares).reduce((a, v) => a + v, 0);
+    if (!sum) return { error: "Enter at least one share." };
+    if (sum > f.amount) return { error: `Their shares add up to more than the ${money(f.amount)} bill.` };
+    ch = { from: f.month, shares, mine: f.amount - sum };
+  }
+  const changes = [...(sp.changes ?? []).filter((c) => c.from !== f.month), ch].sort((a, b) =>
+    a.from < b.from ? -1 : 1,
+  );
+  return { split: { ...sp, changes } };
 }

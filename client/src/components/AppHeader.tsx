@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, Landmark, LogOut, MailWarning, Plane, Settings as SettingsIcon, User } from "lucide-react";
+import { Download, Landmark, LogOut, MailWarning, Plane, Settings as SettingsIcon, User, Users } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
 import { savePreferences } from "@/lib/settings.mjs";
@@ -226,6 +226,10 @@ function AccountMenu({
             <Link role="menuitem" href="/trips" onClick={() => close(false)} className={ITEM}>
               <Plane size={15} className="flex-none" />
               Trips
+            </Link>
+            <Link role="menuitem" href="/people" onClick={() => close(false)} className={ITEM}>
+              <Users size={15} className="flex-none" />
+              People
             </Link>
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>
               <SettingsIcon size={15} className="flex-none" />
