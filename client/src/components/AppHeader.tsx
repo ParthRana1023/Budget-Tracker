@@ -7,9 +7,11 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import { Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
+import { SPRING } from "@/lib/motion";
 import { savePreferences } from "@/lib/settings.mjs";
 import { clearDeviceOnSignOut } from "@/lib/push.mjs";
 import ThemeToggle from "./ThemeToggle";
@@ -31,7 +33,7 @@ export const tabHref = (t: Tab) => `/${t}`;
 export type HeaderAccount = { name: string | null; email: string; avatarUrl: string | null; verified: boolean };
 
 const TAB =
-  "flex h-full cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-4 text-sm font-semibold transition-colors duration-200 hover:text-ink";
+  "relative isolate flex h-full cursor-pointer items-center whitespace-nowrap rounded-full border-0 bg-transparent px-4 text-sm font-semibold hover:text-ink";
 const ITEM =
   "flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-3 text-left text-sm font-medium text-ink outline-none hover:bg-tile-2 hover:text-ink focus-visible:bg-tile-2";
 const RING = "0 0 0 2px var(--bg), 0 0 0 4px var(--lime)";
@@ -64,18 +66,29 @@ export default function AppHeader({
     const props = {
       className: TAB,
       "aria-current": current === t ? ("page" as const) : undefined,
-      style: {
-        background: current === t ? "var(--tile-2)" : "transparent",
-        color: current === t ? "var(--ink)" : "var(--muted)",
-      },
+      style: { color: current === t ? "var(--ink)" : "var(--muted)" },
     };
+    // One chip slides behind the labels (v9 §2): 360ms spring; reduced motion makes it jump.
+    const label = (
+      <>
+        {current === t && (
+          <motion.span
+            layoutId="nav-chip"
+            aria-hidden
+            className="absolute inset-0 -z-10 rounded-full bg-tile-2"
+            transition={{ duration: 0.36, ease: SPRING }}
+          />
+        )}
+        {text}
+      </>
+    );
     return onTab ? (
       <button key={t} type="button" onClick={() => onTab(t)} {...props}>
-        {text}
+        {label}
       </button>
     ) : (
       <Link key={t} href={tabHref(t)} {...props}>
-        {text}
+        {label}
       </Link>
     );
   };

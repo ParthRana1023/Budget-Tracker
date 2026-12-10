@@ -56,3 +56,22 @@ test("Settings shows the five pills as links into the shell", async ({ page }) =
   await expect(page).toHaveURL(/\/trips$/);
   await expect(page.getByRole("heading", { level: 1, name: "Trips" })).toBeVisible();
 });
+
+// v9 §2: one chip slides behind the active pill; with reduced motion it jumps there.
+for (const reduce of [false, true]) {
+  test(`the nav chip follows the active pill${reduce ? " and jumps with reduced motion" : ""}`, async ({ page }) => {
+    test.skip(isPhone(page), "Wide screens only");
+    if (reduce) await page.emulateMedia({ reducedMotion: "reduce" });
+    await setUpAccount(page);
+    const pills = page.getByRole("navigation", { name: "Main" });
+    const chip = pills.locator('span[aria-hidden="true"]');
+    await expect(chip).toHaveCount(1);
+
+    await pills.getByRole("button", { name: "Investments" }).click();
+    const target = await pills.getByRole("button", { name: "Investments" }).boundingBox();
+    await expect
+      .poll(async () => Math.round((await chip.boundingBox())!.x - target!.x), { timeout: reduce ? 250 : 2000 })
+      .toBe(0);
+    await expect(pills.getByRole("button", { name: "Investments" }).locator('span[aria-hidden="true"]')).toHaveCount(1);
+  });
+}

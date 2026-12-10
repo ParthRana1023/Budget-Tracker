@@ -19,6 +19,7 @@ import ConsentedAnalytics from "@/components/ConsentedAnalytics";
 import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
+import MotionProvider from "@/components/ui/MotionProvider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import "./globals.css";
@@ -93,10 +94,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased flex flex-col">
         <ErrorReporter />
-        <ToastProvider>
-          <PwaRegister />
-          {children}
-        </ToastProvider>
+        <MotionProvider>
+          <ToastProvider>
+            <PwaRegister />
+            {children}
+          </ToastProvider>
+        </MotionProvider>
         {/* Their scripts live at /_vercel/*, which only exists on Vercel. */}
         {process.env.VERCEL && <ConsentedAnalytics />}
       </body>
