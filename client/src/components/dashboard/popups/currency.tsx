@@ -207,7 +207,7 @@ export function RateLine({
           Getting this cycle’s rate…
         </span>
         <span aria-hidden className="h-1 overflow-hidden rounded-full bg-track">
-          <span className="block h-full w-1/3 animate-pulse rounded-full bg-line-2" />
+          <span className="block sf-skel h-full w-1/3 rounded-full bg-line-2" />
         </span>
       </div>
     );

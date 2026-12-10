@@ -58,6 +58,7 @@ import {
   PAYMENT_METHODS,
 } from "@/lib/paymentMethods.mjs";
 import Reveal from "../ui/Reveal";
+import { useNewRows } from "@/lib/motion";
 import { rateText } from "./popups/currency";
 import { useDragScroll } from "../ui/useDragScroll";
 import {
@@ -213,6 +214,11 @@ export default function Ledger({
   const spent = shown.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
   const earned = shown.filter((t) => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
   const n = shown.length;
+  // A newly logged entry rises into its day (v9 §2).
+  useNewRows(
+    "data-txr",
+    useMemo(() => entries.map((t) => t.id), [entries]),
+  );
   const cycles = useMemo(
     () => ledgerCycles({ transactions: entries, schedule, today, lockedThrough }),
     [entries, schedule, today, lockedThrough],

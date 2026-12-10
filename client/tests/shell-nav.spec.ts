@@ -68,9 +68,12 @@ for (const reduce of [false, true]) {
     await expect(chip).toHaveCount(1);
 
     await pills.getByRole("button", { name: "Investments" }).click();
-    const target = await pills.getByRole("button", { name: "Investments" }).boundingBox();
+    const pill = pills.getByRole("button", { name: "Investments" });
+    // Both measured together: the pill itself scales while pressed.
     await expect
-      .poll(async () => Math.round((await chip.boundingBox())!.x - target!.x), { timeout: reduce ? 250 : 2000 })
+      .poll(async () => Math.round((await chip.boundingBox())!.x - (await pill.boundingBox())!.x), {
+        timeout: reduce ? 250 : 2000,
+      })
       .toBe(0);
     await expect(pills.getByRole("button", { name: "Investments" }).locator('span[aria-hidden="true"]')).toHaveCount(1);
   });

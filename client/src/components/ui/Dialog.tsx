@@ -100,8 +100,9 @@ export default function Dialog({
     <div
       {...scrim}
       className={clsx(
-        "fixed inset-0 z-60 flex items-center justify-center bg-scrim p-6 transition-opacity duration-[220ms] max-[640px]:items-end max-[640px]:p-0",
-        shown ? "opacity-100" : "opacity-0",
+        "fixed inset-0 z-60 flex items-center justify-center bg-scrim p-6 transition-opacity max-[640px]:items-end max-[640px]:p-0",
+        // v9 §2: the backdrop fades in over 200ms and out over 180ms.
+        shown ? "opacity-100 duration-200" : "opacity-0 duration-[180ms]",
       )}
       style={keyboard ? { paddingBottom: keyboard } : undefined}
     >
@@ -115,9 +116,13 @@ export default function Dialog({
         aria-labelledby={titleId}
         className={clsx(
           "flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-[22px] border border-line-2 bg-tile shadow-[0_40px_100px_-30px_rgba(0,0,0,.7)] max-[640px]:max-h-[calc(100dvh-env(safe-area-inset-top)-12px)] max-[640px]:rounded-b-none",
-          dragY === null && "transition-transform duration-[340ms] ease-sheet",
+          // v9 §2: in with a 340ms spring from 16px down at .93 (70px on the phone sheet); out in 180ms.
+          dragY === null &&
+            (shown
+              ? "transition-transform duration-[340ms] ease-spring"
+              : "transition-transform duration-[180ms] ease-out"),
           WIDTHS[size],
-          !shown && "translate-y-4 scale-[.98] max-[640px]:translate-y-12 max-[640px]:scale-100",
+          !shown && "translate-y-4 scale-[.93] max-[640px]:translate-y-[70px] max-[640px]:scale-100",
         )}
         style={{
           ...(dragY ? { transform: `translateY(${dragY}px)` } : null),

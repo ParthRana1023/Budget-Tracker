@@ -82,8 +82,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           role="status"
           className={clsx(
-            "fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-70 flex w-[min(calc(100vw-32px),460px)] items-center gap-3 rounded-2xl border border-line-2 bg-tile-2 py-2.5 pr-2.5 pl-3.5 shadow-[0_20px_50px_-20px_rgba(0,0,0,.6)] transition-[opacity,transform] duration-300 ease-sheet min-[720px]:bottom-[calc(20px+env(safe-area-inset-bottom))]",
-            shown ? "-translate-x-1/2 translate-y-0 opacity-100" : "-translate-x-1/2 translate-y-4 opacity-0",
+            "fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-70 flex w-[min(calc(100vw-32px),460px)] items-center gap-3 rounded-2xl border border-line-2 bg-tile-2 py-2.5 pr-2.5 pl-3.5 shadow-[0_20px_50px_-20px_rgba(0,0,0,.6)] transition-[opacity,transform] duration-[400ms] ease-spring min-[720px]:bottom-[calc(20px+env(safe-area-inset-bottom))]",
+            shown
+              ? "-translate-x-1/2 translate-y-0 opacity-100"
+              : "-translate-x-1/2 translate-y-[26px] scale-90 opacity-0",
           )}
         >
           {toast.tone ? (
