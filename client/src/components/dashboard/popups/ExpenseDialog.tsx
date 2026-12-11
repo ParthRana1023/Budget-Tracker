@@ -91,11 +91,14 @@ export default function ExpenseDialog({
   ctx,
   prefill,
   onClose,
+  onSaved,
   onSwitch,
 }: {
   ctx: PopupContext;
   prefill: ExpensePrefill;
   onClose: () => void;
+  /** Called once the expense is saved (after onClose). */
+  onSaved?: () => void;
   /** Opened from Add: the sheet shows Expense | Income tabs; switching passes the typed amount. */
   onSwitch?: (typed: string) => void;
 }) {
@@ -359,6 +362,7 @@ export default function ExpenseDialog({
             setPref(lastCardKey(ctx.userId), card_id);
           } catch {}
         onClose();
+        onSaved?.();
         const madeRule = form.repeat && !form.itemId;
         if (goal)
           return ctx.saved(`Paid ${inr(amount)} from ${goal.name} · safe to spend unchanged`, () =>

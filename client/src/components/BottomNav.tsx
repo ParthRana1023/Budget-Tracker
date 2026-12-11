@@ -82,6 +82,7 @@ export default function BottomNav({
               onClick={onAdd}
               aria-label={addDisabled ? "Add an entry, needs a connection" : "Add an entry"}
               aria-disabled={addDisabled || undefined}
+              data-log-bounce
               className={`${addClass} aria-disabled:bg-tile-2 aria-disabled:text-muted aria-disabled:shadow-none`}
             >
               <Plus size={24} aria-hidden />

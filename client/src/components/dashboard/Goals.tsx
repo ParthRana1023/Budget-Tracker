@@ -18,7 +18,7 @@ import { CARD_H2, LINK_BUTTON, type Contribution, type Goal } from "./types";
 import { FIELD, SAVE_FAILED, cleanAmount, paise, useForeign } from "./popups/parts";
 import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
 import SplitGoalDialog from "./popups/SplitGoalDialog";
-import { MENU, useNewRows } from "@/lib/motion";
+import { confetti, MENU, useNewRows } from "@/lib/motion";
 import { AnimatePresence, motion } from "motion/react";
 
 const thisMonth = (today: string) => today.slice(0, 7);
@@ -271,13 +271,20 @@ export default function Goals({
     message: string,
     undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
   ) => {
-    if (!navigator.onLine) return setError("You’re offline, so this wasn’t saved. Reconnect and try again.");
+    if (!navigator.onLine) {
+      setError("You’re offline, so this wasn’t saved. Reconnect and try again.");
+      return false;
+    }
     setBusy(true);
     const { error, data } = await write();
     setBusy(false);
-    if (error) return setError(SAVE_FAILED);
+    if (error) {
+      setError(SAVE_FAILED);
+      return false;
+    }
     close();
     await done(message, undo && (() => undo(data)));
+    return true;
   };
 
   const kids = mode && "goal" in mode ? kidsOf(mode.goal.id) : [];
@@ -295,7 +302,10 @@ export default function Goals({
       const amount = paise(form.amount);
       if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
       if (form.date < cycleStart || form.date > today) return setError("Pick a date in this cycle, up to today.");
-      return run(
+      // Goal reached (v9 §2): confetti when this takes it from below its target to at or above it.
+      const a = info.get(mode.goal.id)?.a;
+      const reaches = !!a && a.targetAmount > 0 && a.current < a.targetAmount && a.current + amount >= a.targetAmount;
+      return void run(
         () =>
           supabase.rpc("record_goal_contribution", {
             p_goal_id: mode.goal.id,
@@ -307,7 +317,7 @@ export default function Goals({
         form.from === "held"
           ? `Moved ${inr(amount)} of earlier savings to ${mode.goal.name} · safe to spend unchanged`
           : `Moved ${inr(amount)} to ${mode.goal.name}`,
-      );
+      ).then((ok) => ok && reaches && setTimeout(() => confetti(), 380));
     }
     if (mode.kind === "delete") {
       const g = mode.goal;

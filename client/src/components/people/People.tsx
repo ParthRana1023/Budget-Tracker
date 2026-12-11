@@ -44,7 +44,7 @@ import type { Person, Trip } from "../dashboard/types";
 import type { RecurringItem } from "@/lib/recurringTypes";
 import { AddPerson, RuleDialog, SettleUp, type RuleOp } from "./PeopleDialogs";
 import CountUp from "@/components/ui/CountUp";
-import { useNewRows } from "@/lib/motion";
+import { confetti, useNewRows } from "@/lib/motion";
 
 const FAIL = "Couldn’t save. Check your connection and try again.";
 const NARROW = "(max-width: 759.98px)";
@@ -172,6 +172,8 @@ export default function People({
     picks: Array<{ item: string; amount: number }>,
     how: string,
     msg: (total: number) => string,
+    /** Settle up saved (v9 §2): a confetti burst once it's saved. */
+    celebrate = false,
   ) => {
     const group = crypto.randomUUID();
     const r = settleRows(its, { dir, picks, how, date: today, group }, inr);
@@ -182,7 +184,7 @@ export default function People({
       msg(r.total),
       FAIL,
       () => db.from("transactions").delete().eq("pay_group", group),
-    );
+    ).then((ok) => ok && celebrate && confetti());
     return null;
   };
 
@@ -383,6 +385,7 @@ export default function People({
               picks,
               how,
               (t) => (dir === "in" ? `Got ${inr(t)} from ${dlg.name}` : `Paid ${dlg.name} ${inr(t)}`),
+              true,
             );
             if (!err) setDlg(null);
             return err;

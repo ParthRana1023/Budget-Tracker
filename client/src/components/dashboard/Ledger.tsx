@@ -147,7 +147,7 @@ export default function Ledger({
     message: string,
     failMessage: string,
     undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
-  ) => Promise<void>;
+  ) => Promise<unknown>;
   /** Every entry ever logged (in today's base). */
   entries: Tx[];
   byId: Map<string, Category>;

@@ -80,6 +80,7 @@ export default function SafeToSpend({
         <span
           className="tabular font-serif text-[clamp(58px,17vw,128px)] leading-[.86] tracking-[-0.025em]"
           data-testid="safe-to-spend"
+          data-log-bounce
         >
           <CountUp value={toMajor(model.safe)} />
         </span>

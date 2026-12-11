@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { isPhone, setUpAccount } from "./helpers";
+import { isPhone, setUpAccount, show } from "./helpers";
 
 // Handoff v9 §2 (v9.1): page entry on first and later visits, cross-page slides, menus, the main
 // sheet, new rows, fades only with reduced motion, and press.
@@ -123,4 +123,61 @@ test("line charts sweep left to right: the actual line to today, then the projec
   expect(
     Math.abs(Number(timing.solid!.delay) + Number(timing.solid!.duration) - Number(timing.dashed!.delay)),
   ).toBeLessThan(30);
+});
+
+test("reaching a goal bursts confetti, adding below the target doesn't", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  await setUpAccount(page);
+  await show(page, "Goals");
+  await page.getByRole("button", { name: "New goal" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Goal name").fill("Bike");
+  await dialog.getByLabel("Target amount").fill("6000");
+  await dialog.getByLabel(/Already saved/).fill("1000");
+  await dialog.getByRole("button", { name: "Create goal" }).click();
+  const goal = page.locator('[data-testid="goal-row"][data-name="Bike"]');
+  const add = async (amount: string) => {
+    await goal.getByRole("button", { name: "Add money to Bike" }).click();
+    await page.getByRole("dialog").getByLabel("Amount").fill(amount);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Add ₹/ })
+      .click();
+  };
+
+  // Still below the target: no confetti.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await add("1000");
+  await expect(goal).toContainText("₹2,000 of ₹6,000");
+  await page.waitForTimeout(600);
+  await expect(page.locator("canvas[data-confetti]")).toHaveCount(0);
+
+  // This one reaches it.
+  await add("4000");
+  await expect(page.locator("canvas[data-confetti]")).toHaveCount(1);
+  await expect(page.locator("canvas[data-confetti]")).toHaveCount(0, { timeout: 4000 });
+});
+
+test("logging an expense bounces the Safe to spend figure and the Log expense button", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  await setUpAccount(page);
+  // The bounce is short (560ms): record every element that starts it.
+  await page.evaluate(() => {
+    const w = window as unknown as { bounced: string[] };
+    w.bounced = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, frames, opts) {
+      if (Array.isArray(frames) && frames.some((f) => f.transform === "scale(1.12)"))
+        w.bounced.push(this.id || (this as HTMLElement).dataset.testid || this.tagName);
+      return animate.call(this, frames, opts);
+    };
+  });
+  await page.getByRole("button", { name: "Log expense" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Log expense" });
+  await sheet.getByLabel("Amount").fill("300");
+  await sheet.getByRole("button", { name: /^Groceries/ }).click();
+  await sheet.getByRole("button", { name: "Log ₹300" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { bounced: string[] }).bounced.sort()))
+    .toEqual(["open-fast-expense-btn", "safe-to-spend"]);
 });

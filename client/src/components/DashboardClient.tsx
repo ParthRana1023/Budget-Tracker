@@ -20,7 +20,7 @@ import { baseOn, inTodaysBase, lastSwitch, otherBases, ratesFromRows } from "@/l
 import { transactionsToCsv } from "@/lib/csvExport.mjs";
 import { syncSavedTheme } from "@/lib/theme";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
-import { enterPage, firstVisit } from "@/lib/motion";
+import { bounce, enterPage, firstVisit } from "@/lib/motion";
 import AppHeader, { TABS, type Tab } from "./AppHeader";
 import BottomNav, { type NavTab } from "./BottomNav";
 import More, { type MoreView } from "./dashboard/More";
@@ -698,11 +698,15 @@ export default function DashboardClient(props: DashboardClientProps) {
     failMessage: string,
     undo?: (data: unknown) => PromiseLike<{ error: unknown }>,
   ) => {
-    if (!navigator.onLine) return toast("You’re offline, so this wasn’t saved.", { error: true });
+    if (!navigator.onLine) {
+      toast("You’re offline, so this wasn’t saved.", { error: true });
+      return false;
+    }
     const { error, data } = await write();
     if (error) {
       reportClientError("dashboard_action_failed", { userId, ...errorFields(error), message });
-      return toast(failMessage, { error: true });
+      toast(failMessage, { error: true });
+      return false;
     }
     await refreshData();
     toast(
@@ -715,6 +719,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         },
       },
     );
+    return true;
   };
 
   const db = () => createClient();
@@ -931,6 +936,7 @@ export default function DashboardClient(props: DashboardClientProps) {
               <button
                 type="button"
                 id="open-fast-expense-btn"
+                data-log-bounce
                 onClick={needsNet(() => openExpense())}
                 aria-disabled={offline || undefined}
                 className="flex h-[38px] cursor-pointer aria-disabled:opacity-45 items-center gap-2 rounded-full border-0 bg-lime px-4 text-sm font-bold text-lime-ink transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96] max-[720px]:hidden"
@@ -1238,6 +1244,8 @@ export default function DashboardClient(props: DashboardClientProps) {
           ctx={popupCtx}
           prefill={expense}
           onClose={() => setExpense(null)}
+          // Expense logged (v9 §2): once the sheet has gone (220ms), the figure and the button bounce.
+          onSaved={() => setTimeout(() => bounce(document.querySelectorAll("[data-log-bounce]")), 240)}
           onSwitch={
             Object.keys(expense).length === 0 || expense.typed !== undefined
               ? (typed) => {

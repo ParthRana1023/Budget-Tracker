@@ -348,6 +348,85 @@ export function useNewRows(attr: string, ids: string[]) {
 
 const PRESSABLE = 'button, a[href], [role="button"], [role="tab"], [role="switch"], [role="radio"], [role="menuitem"]';
 
+let lastBurst = 0;
+/**
+ * Celebration (v9 §2, goal reached / settle up): ~140 pieces in lime, ink, warn, blue and pink burst
+ * up from a point (default: centre, a third down), fall with gravity and fade out over 1.8s. One
+ * burst at a time; none with reduced motion.
+ */
+export function confetti(x = innerWidth / 2, y = innerHeight / 3) {
+  if (reducedMotion() || performance.now() - lastBurst < 1500) return;
+  lastBurst = performance.now();
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const colors = [v("--lime", "#c8f25a"), v("--ink", "#fff"), v("--warn", "#f5a524"), "#7cc4ff", "#ff7aa8"];
+  const canvas = document.createElement("canvas");
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.dataset.confetti = "";
+  canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999";
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+  document.body.appendChild(canvas);
+  const g = canvas.getContext("2d");
+  if (!g) return canvas.remove();
+  g.scale(dpr, dpr);
+  const pieces = Array.from({ length: 140 }, (_, i) => {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9,
+      s = 6 + Math.random() * 11;
+    return {
+      x,
+      y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      r: Math.random() * 6,
+      vr: (Math.random() - 0.5) * 0.4,
+      w: 5 + Math.random() * 5,
+      h: 8 + Math.random() * 6,
+      c: colors[i % colors.length],
+    };
+  });
+  const start = performance.now();
+  const frame = () => {
+    const t = performance.now() - start;
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    g.globalAlpha = Math.max(0, 1 - t / 1800);
+    for (const p of pieces) {
+      p.vy += 0.32;
+      p.vx *= 0.985;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.r += p.vr;
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(p.r);
+      g.fillStyle = p.c;
+      g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)));
+      g.restore();
+    }
+    if (t < 1800) requestAnimationFrame(frame);
+    else canvas.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+/** Expense logged (v9 §2): a quick 1 → 1.12 → .96 → 1 bounce over 560ms, on top of any transform. */
+export function bounce(els: Iterable<Element>) {
+  if (reducedMotion()) return;
+  for (const el of els) {
+    if (!el.getClientRects().length) continue; // not shown (e.g. the phone Add button on wide screens)
+    el.animate(
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(1.12)", offset: 0.35 },
+        { transform: "scale(.96)", offset: 0.7 },
+        { transform: "scale(1)" },
+      ],
+      { duration: 560, easing: "ease-out", composite: "add" },
+    );
+  }
+}
+
 /**
  * Press, hover lift and invalid-input shake for the whole app (v9 §2). They use the `scale` and
  * `translate` properties, so they stack on any transform an element already has. Off with reduced motion.
