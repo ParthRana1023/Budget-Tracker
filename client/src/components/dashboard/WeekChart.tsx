@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { shortDate } from "@/lib/cycle.mjs";
 import { inr } from "@/lib/money.mjs";
-import { spring, useReducedMotion } from "@/lib/motion";
+import { spring, useFromServer, useReducedMotion } from "@/lib/motion";
 import type { weekVsUsual } from "@/lib/weekSpend.mjs";
 
 type Week = ReturnType<typeof weekVsUsual>;
@@ -18,13 +18,15 @@ export default function WeekChart({ week }: { week: Week }) {
   const [bar, setBar] = useState<"usual" | "week">("week");
   const bars = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
+  // Server-rendered bars are already on screen: no grow-in for them.
+  const fromServer = useRef(useFromServer()).current;
   const max = Math.max(1, ...days.map((d) => Math.max(d.usual, d.spent ?? 0))) * 1.08;
   const h = (v: number) => `${((v / max) * 100).toFixed(1)}%`;
 
   // Bars grow up from the baseline the first time a third of the chart is on screen (§2 draw-in).
   useEffect(() => {
     const root = bars.current;
-    if (!root || reduced) return;
+    if (!root || reduced || fromServer) return;
     const anims = [...root.querySelectorAll<HTMLElement>("[data-bar]")].map((el, i) =>
       el.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], {
         duration: 640,
@@ -47,7 +49,7 @@ export default function WeekChart({ week }: { week: Week }) {
       io.disconnect();
       anims.forEach((a) => a.cancel());
     };
-  }, [reduced]);
+  }, [reduced, fromServer]);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {

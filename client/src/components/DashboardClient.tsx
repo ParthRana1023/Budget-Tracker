@@ -20,7 +20,7 @@ import { baseOn, inTodaysBase, lastSwitch, otherBases, ratesFromRows } from "@/l
 import { transactionsToCsv } from "@/lib/csvExport.mjs";
 import { syncSavedTheme } from "@/lib/theme";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
-import { bounce, enterPage, firstVisit } from "@/lib/motion";
+import { bounce, enterPage, firstVisit, useFromServer } from "@/lib/motion";
 import AppHeader, { TABS, type Tab } from "./AppHeader";
 import BottomNav, { type NavTab } from "./BottomNav";
 import More, { type MoreView } from "./dashboard/More";
@@ -174,7 +174,14 @@ export default function DashboardClient(props: DashboardClientProps) {
   // count-ups; later switches a softer rise. Runs before paint so nothing flashes in place first.
   const shell = useRef<HTMLDivElement>(null);
   const first = useMemo(() => firstVisit(view), [view]);
+  // Opened with a full page load (e.g. the installed app): the server's HTML is already showing, so
+  // the first view stays as it is instead of being hidden for its entrance.
+  const hydrating = useRef(useFromServer());
   useLayoutEffect(() => {
+    if (hydrating.current) {
+      hydrating.current = false;
+      return;
+    }
     if (shell.current) enterPage(shell.current, first);
   }, [view, first]);
   const go = (v: View) => {

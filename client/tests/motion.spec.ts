@@ -107,7 +107,7 @@ test("line charts sweep left to right: the actual line to today, then the projec
   await page.setViewportSize({ width: 1280, height: 120 });
   await setUpAccount(page);
   // Until payday: a solid line up to today and a dashed projection after it, in one stretched svg.
-  const timing = await page.evaluate(() => {
+  const read = () => page.evaluate(() => {
     const dashed = [...document.querySelectorAll<SVGPathElement>("svg path")].find(
       (p) => getComputedStyle(p).strokeDasharray !== "none" && getComputedStyle(p).fill === "none",
     )!;
@@ -117,6 +117,9 @@ test("line charts sweep left to right: the actual line to today, then the projec
     const t = (el: Element) => el.getAnimations()[0]?.effect?.getTiming();
     return { solid: t(solid), dashed: t(dashed) };
   });
+  // Under load the chart may still be waiting for a size, so wait for its draw-in to be set up.
+  await expect.poll(async () => (await read()).dashed?.delay).toBeGreaterThan(0);
+  const timing = await read();
   expect(timing.solid?.delay).toBe(0);
   expect(timing.dashed?.delay).toBeGreaterThan(0);
   // The projection starts where the actual line ends.

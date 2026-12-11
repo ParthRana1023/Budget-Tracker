@@ -175,9 +175,10 @@ html[data-theme="light"] {
   .sf-grow {
     animation: sf-grow 0.8s var(--ease-out-curve) both;
   }
-  /* <Reveal>: hidden until it scrolls into view, then Reveal.tsx animates it in (v9 §2); bars
-     inside fill at the same time. */
-  .rv:not(.rv-on) {
+  /* <Reveal>: hidden while it waits to scroll into view, then Reveal.tsx animates it in (v9 §2);
+     bars inside fill at the same time. Server-rendered blocks never start hidden, so a slow phone
+     doesn't see a blank page while the app's JavaScript loads. */
+  .rv-wait {
     opacity: 0;
   }
   .rv-bar {

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
 import { clsx } from "clsx";
 import { reducedMotion } from "@/lib/a11y";
-import { easeOut, spring } from "@/lib/motion";
+import { easeOut, spring, useFromServer } from "@/lib/motion";
 
 type RevealProps = HTMLAttributes<HTMLDivElement> & {
   /** Reveal right after mount (above-the-fold content) instead of on scroll. */
@@ -29,11 +29,25 @@ export default function Reveal({
   ...rest
 }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const server = useFromServer();
+  /** Hydrated from the server's HTML: it may already be on screen, so it doesn't start hidden. */
+  const fromServer = useRef(server).current;
   const [on, setOn] = useState(false);
+  const [wait, setWait] = useState(!fromServer);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
+    if (fromServer && el) {
+      // Already painted on screen: switch it on in place rather than hide it to fade it in.
+      const r = el.getBoundingClientRect();
+      if (r.top < innerHeight && r.bottom > 0) {
+        setOn(true);
+        return;
+      }
+      setWait(true);
+    }
     const show = () => {
+      setWait(false);
       setOn(true);
       if (!el || byPage) return;
       const reduce = reducedMotion();
@@ -65,7 +79,7 @@ export default function Reveal({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [immediate, landing, byPage]);
+  }, [immediate, landing, byPage, fromServer]);
 
-  return <div ref={ref} className={clsx("rv", on && "rv-on", className)} {...rest} />;
+  return <div ref={ref} className={clsx("rv", on && "rv-on", wait && "rv-wait", className)} {...rest} />;
 }

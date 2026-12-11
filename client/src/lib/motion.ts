@@ -6,6 +6,20 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { reducedMotion } from "@/lib/a11y";
 
+const noSubscribe = () => () => {};
+/**
+ * True while a component renders for hydration, i.e. its markup came from the server and is
+ * already on screen (a full page load, such as opening the installed app); false for client
+ * renders. Keep the first value in a ref: entrances skip content that was painted before the app's
+ * JavaScript ran, instead of hiding it to fade it back in.
+ */
+export const useFromServer = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => false,
+    () => true,
+  );
+
 /** Menus (v9 §2): drop in from the top-right corner (260ms spring); close toward it (220ms, accelerating). */
 export const MENU = {
   initial: { opacity: 0, y: -8, scale: 0.95 },
