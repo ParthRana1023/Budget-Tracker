@@ -108,7 +108,7 @@ export default function UntilPayday({
 
   return (
     <Reveal
-      immediate
+      byPage
       aria-labelledby="run-h"
       className="flex min-w-0 flex-[3_1_520px] flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]"
       style={{ transitionDelay: ".5s" }}

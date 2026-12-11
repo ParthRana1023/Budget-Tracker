@@ -122,6 +122,26 @@ test("each past day lists its top 3 flexible expenses and how many more", () => 
   assert.deepEqual(w.days[5].top, [], "future days list nothing");
 });
 
+test("each weekday lists the top 3 expenses behind its usual, from the previous 8 weeks", () => {
+  const w = run([
+    ex("2026-11-30", 90, { note: "Dinner" }), // Mon
+    ex("2026-11-23", 40, { note: "Cab" }), // Mon
+    ex("2026-11-16", 300, { note: "Shoes" }), // Mon
+    ex("2026-11-16", 10, { note: "Tea" }), // Mon
+    ex("2026-10-05", 999, { note: "Too old" }), // Mon, 9 weeks back
+    ex("2026-12-07", 500, { note: "This week" }), // Mon, this week: not part of the usual
+    ex("2026-11-24", 70, { note: "Tue lunch" }),
+  ]);
+  assert.deepEqual(w.days[0].usualTop, [
+    { label: "Shoes", amount: 300 },
+    { label: "Dinner", amount: 90 },
+    { label: "Cab", amount: 40 },
+  ]);
+  assert.equal(w.days[0].usualMore, 1);
+  assert.deepEqual(w.days[1].usualTop, [{ label: "Tue lunch", amount: 70 }]);
+  assert.deepEqual(w.days[6].usualTop, [], "no Sundays with spending");
+});
+
 test("over usual gives a negative diff", () => {
   const w = run([ex("2026-12-07", 1000)]);
   assert.equal(w.usualToDate, 400);

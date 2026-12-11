@@ -1063,6 +1063,14 @@ export default function DashboardClient(props: DashboardClientProps) {
                     carriedFrom={lastMonth}
                     onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
                     invested={investedNow}
+                    transactions={txs}
+                    today={today}
+                    cycleDays={period.totalDays}
+                    onLogAgain={(c) =>
+                      needsNet(() =>
+                        openExpense({ amount: c.amount, note: c.note, categoryId: c.category_id ?? undefined }),
+                      )()
+                    }
                   />
                   <UntilPayday
                     model={model}

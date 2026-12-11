@@ -4,7 +4,7 @@ import { useRef, type MouseEvent, type PointerEvent } from "react";
 
 /**
  * Horizontal chip rows (design handoff v3, Mobile): touch already swipes; this adds a mouse
- * drag. More than 5px starts a drag (cursor grabbing), and a drag never counts as a click.
+ * drag. More than 4px starts a drag (cursor grabbing), and a drag never counts as a click.
  * Spread the result on the scrolling element.
  */
 export function useDragScroll<T extends HTMLElement>() {
@@ -26,7 +26,7 @@ export function useDragScroll<T extends HTMLElement>() {
       if (!s) return;
       const dx = e.clientX - s.x;
       if (!s.moved) {
-        if (Math.abs(dx) <= 5) return;
+        if (Math.abs(dx) <= 4) return;
         s.moved = true;
         e.currentTarget.setPointerCapture?.(e.pointerId);
         e.currentTarget.style.cursor = "grabbing";

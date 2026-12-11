@@ -104,7 +104,8 @@ test.describe("Account and data", () => {
     await expect(dialog).toContainText("Everything in this file is already saved.");
     await page.keyboard.press("Escape");
     await page.goto("/ledger"); // phones: the Ledger page; wide screens: /dashboard#ledger
-    await expect(page.getByText("Imported milk")).toBeVisible();
+    // A ledger row (the Dashboard also offers it as a Log again chip).
+    await expect(page.locator("[data-txr]").filter({ hasText: "Imported milk" })).toBeVisible();
   });
 
   test("security: this device, sign-in history with a failed attempt, password change", async ({ page }) => {

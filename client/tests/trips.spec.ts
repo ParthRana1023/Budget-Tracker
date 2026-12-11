@@ -6,6 +6,7 @@ import { asAdmin, setUpAccount } from "./helpers";
 // and keeps what's still owed under Past trips.
 
 test("trips: new goal trip, split expense, record payment, end trip with the leftover", async ({ page }) => {
+  test.setTimeout(60_000); // a long flow; the settle-up toast covers End trip for its 6s
   await setUpAccount(page);
   // No trip open: the Dashboard has no Trip tile (v8 §1.1); Trips is in the account menu.
   await expect(page.locator("#trip-h")).toHaveCount(0);

@@ -10,6 +10,9 @@ type RevealProps = HTMLAttributes<HTMLDivElement> & {
   immediate?: boolean;
   /** Landing marketing block (v9 §2): a bigger rise, and its children follow one after another. */
   landing?: boolean;
+  /** Above the fold in the app shell, where the page entry (enterPage) already moves it: only switch
+   * it on (its bars still fill), so a later visit doesn't rise twice. */
+  byPage?: boolean;
 };
 
 /**
@@ -18,7 +21,13 @@ type RevealProps = HTMLAttributes<HTMLDivElement> & {
  * 420ms ease-out, 60ms apart). Inside it, `.rv-bar` (width) and `.rv-barh` (height) fill from empty
  * at the same moment (globals.css). Reduced motion keeps the fade.
  */
-export default function Reveal({ immediate = false, landing = false, className, ...rest }: RevealProps) {
+export default function Reveal({
+  immediate = false,
+  landing = false,
+  byPage = false,
+  className,
+  ...rest
+}: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(false);
 
@@ -26,7 +35,7 @@ export default function Reveal({ immediate = false, landing = false, className, 
     const el = ref.current;
     const show = () => {
       setOn(true);
-      if (!el) return;
+      if (!el || byPage) return;
       const reduce = reducedMotion();
       const from = landing ? "translateY(40px) scale(.96)" : "translateY(22px) scale(.97)";
       el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [from, "none"] }, {
@@ -41,7 +50,7 @@ export default function Reveal({ immediate = false, landing = false, className, 
           ),
         );
     };
-    if (immediate || !el || !("IntersectionObserver" in window)) {
+    if (immediate || byPage || !el || !("IntersectionObserver" in window)) {
       const t = setTimeout(show, 60);
       return () => clearTimeout(t);
     }
@@ -56,7 +65,7 @@ export default function Reveal({ immediate = false, landing = false, className, 
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [immediate, landing]);
+  }, [immediate, landing, byPage]);
 
   return <div ref={ref} className={clsx("rv", on && "rv-on", className)} {...rest} />;
 }

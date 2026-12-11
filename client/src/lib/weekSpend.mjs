@@ -20,7 +20,8 @@ const dayIndex = (/** @type {string} */ d) => (parseLocalDate(d).getDay() + 6) %
  * less what others owe and what a goal paid), only the flexible parts of a split, uncategorised
  * spending included; reserve and trip spending left out.
  * Usual = that weekday's average over the previous 8 weeks, from the first logged expense on;
- * a weekday with no such days falls back to flexible budget ÷ cycle length.
+ * a weekday with no such days falls back to flexible budget ÷ cycle length. Each day lists its top 3
+ * expenses this week (top) and the top 3 behind its usual (usualTop), with how many more.
  * @param {{ transactions: Array<any>, categories: Array<{ id: string, name: string, type: string }>,
  *   today: string, flexBudget: number, cycleDays: number }} input
  */
@@ -52,18 +53,24 @@ export function weekVsUsual({ transactions, categories, today, flexBudget, cycle
 
   const sum = Array(7).fill(0),
     cnt = Array(7).fill(0);
+  /** @type {Array<Array<{ label: string, amount: number }>>} the expenses behind each weekday's usual */
+  const behind = LABELS.map(() => []);
   for (let date = from > first ? from : first; date < monday; date = addDaysStr(date, 1)) {
     const i = dayIndex(date);
     sum[i] += byDay.get(date)?.total ?? 0;
     cnt[i]++;
+    behind[i].push(...(byDay.get(date)?.items ?? []));
   }
+  const byAmount = (/** @type {Array<{ label: string, amount: number }>} */ list) =>
+    [...list].sort((a, b) => b.amount - a.amount);
   const fallback = flexBudget / Math.max(1, cycleDays);
 
   const todayIndex = dayIndex(today);
   const days = LABELS.map((lbl, i) => {
     const date = addDaysStr(monday, i);
     const past = i <= todayIndex;
-    const items = past ? [...(byDay.get(date)?.items ?? [])].sort((a, b) => b.amount - a.amount) : [];
+    const items = past ? byAmount(byDay.get(date)?.items ?? []) : [];
+    const usualItems = byAmount(behind[i]);
     return {
       date,
       label: lbl,
@@ -71,6 +78,8 @@ export function weekVsUsual({ transactions, categories, today, flexBudget, cycle
       spent: past ? (byDay.get(date)?.total ?? 0) : null,
       top: items.slice(0, 3),
       more: Math.max(0, items.length - 3),
+      usualTop: usualItems.slice(0, 3),
+      usualMore: Math.max(0, usualItems.length - 3),
     };
   });
   const thisWeek = days.reduce((s, d) => s + (d.spent ?? 0), 0);

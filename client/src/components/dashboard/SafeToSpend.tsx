@@ -1,11 +1,15 @@
 "use client";
 
+import { useMemo } from "react";
 import { ChevronRight, History } from "lucide-react";
 import { inr, toMajor } from "@/lib/money.mjs";
 import { Legend } from "../DemoSplit";
 import CountUp from "../ui/CountUp";
 import Reveal from "../ui/Reveal";
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
+import { quickLogChips, weekVsUsual } from "@/lib/weekSpend.mjs";
+import LogAgain from "./LogAgain";
+import WeekChart from "./WeekChart";
 
 type Model = ReturnType<typeof buildCycleModel>;
 
@@ -16,8 +20,18 @@ export default function SafeToSpend({
   carriedFrom,
   onLastCycle,
   invested = 0,
+  transactions,
+  today,
+  cycleDays,
+  onLogAgain,
 }: {
   model: Model;
+  /** All entries (the week chart's usual looks back 8 weeks, Log again 60 days). */
+  transactions: Parameters<typeof weekVsUsual>[0]["transactions"];
+  today: string;
+  cycleDays: number;
+  /** A Log again chip: opens Log expense pre-filled (handoff v9 §3.2). */
+  onLogAgain: (chip: ReturnType<typeof quickLogChips>[number]) => void;
   /** This cycle's investment outflow (handoff v6 §1): shown apart from savings. */
   invested?: number;
   daysLeft: number;
@@ -26,6 +40,12 @@ export default function SafeToSpend({
   /** Opens the list of changes to last cycle after its payday (handoff v5 §3). */
   onLastCycle?: () => void;
 }) {
+  const categories = useMemo(() => [...model.byId.values()], [model.byId]);
+  const week = useMemo(
+    () => weekVsUsual({ transactions, categories, today, flexBudget: model.flexBudget, cycleDays }),
+    [transactions, categories, today, model.flexBudget, cycleDays],
+  );
+  const chips = useMemo(() => quickLogChips({ transactions, categories, today }), [transactions, categories, today]);
   const lc = model.lastCycleChange;
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
@@ -47,7 +67,7 @@ export default function SafeToSpend({
 
   return (
     <Reveal
-      immediate
+      byPage
       className="flex min-w-0 flex-[2_1_420px] flex-col gap-[22px] rounded-[18px] border border-line bg-tile p-[30px] max-[480px]:p-[22px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,7 +106,9 @@ export default function SafeToSpend({
           {inr(model.savedTotal)} to savings and {inr(model.unpaidBills)} in bills still due.
         </p>
       </div>
-      <div className="mt-auto flex flex-col gap-2.5">
+      <WeekChart week={week} />
+      <LogAgain chips={chips} onLog={onLogAgain} />
+      <div className="flex flex-col gap-2.5">
         <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">
           {bar.map(([v, c], i) => (
             <div
