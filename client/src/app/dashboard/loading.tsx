@@ -3,12 +3,14 @@ import { StatusShell } from "@/components/StatusPage";
 const STEPS = [
   "Confirming your salary",
   "Setting aside savings",
+  "Counting investments",
   "Reserving fixed bills",
   "Working out today’s number",
 ];
-// Decorative split of the pay-yourself-first bar: savings, fixed bills, spent, safe.
+// Decorative split of the pay-yourself-first bar: savings, invested, fixed bills, spent, safe.
 const SEGS: Array<[string, string]> = [
-  ["31.6%", "var(--lime)"],
+  ["23.6%", "var(--lime)"],
+  ["8%", "var(--invested)"],
   ["37.2%", "var(--fixed)"],
   ["13.6%", "var(--flex)"],
   ["17.6%", "var(--ink)"],
@@ -29,10 +31,17 @@ export default function DashboardLoading() {
       <div role="status" aria-live="polite" className="flex w-full max-w-[520px] flex-col gap-[22px]">
         <span className="eyebrow">Loading your cycle</span>
         <h1 className="m-0 grid font-serif text-[clamp(44px,9vw,72px)] leading-[.95] font-normal tracking-[-0.02em] text-balance">
-          <span className="col-start-1 row-start-1 opacity-0" style={{ animation: `sf-gone ${done(3)} both` }}>
+          <span
+            className="col-start-1 row-start-1 opacity-0"
+            style={{ animation: `sf-gone ${done(STEPS.length - 1)} both` }}
+          >
             Paying yourself first…
           </span>
-          <span aria-hidden className="col-start-1 row-start-1" style={{ animation: `sf-late ${done(3)} both` }}>
+          <span
+            aria-hidden
+            className="col-start-1 row-start-1"
+            style={{ animation: `sf-late ${done(STEPS.length - 1)} both` }}
+          >
             Almost there.
           </span>
         </h1>

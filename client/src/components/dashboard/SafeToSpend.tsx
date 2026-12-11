@@ -52,7 +52,7 @@ export default function SafeToSpend({
   const investedW = Math.min(Math.max(0, invested), Math.max(0, model.bar.savings));
   const bar: Array<[number, string]> = [
     [model.bar.savings - investedW, "var(--lime)"],
-    ...(investedW > 0 ? [[investedW, "var(--invested)"] as [number, string]] : []),
+    [investedW, "var(--invested)"],
     [model.bar.bills, "var(--fixed)"],
     [model.bar.spent, "var(--flex)"],
     [model.bar.safe, "var(--ink)"],
@@ -115,24 +115,27 @@ export default function SafeToSpend({
             <div
               key={c}
               className="rv-bar rounded-md"
-              style={{ width: pct(v), background: c, transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s` }}
+              style={{
+                width: pct(v),
+                background: c,
+                transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s`,
+              }}
             />
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <Legend
-            items={[
-              ["var(--lime)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
-              ...(invested > 0 ? [["var(--invested)", "Invested", inr(invested)] as [string, string, string]] : []),
-              ["var(--fixed)", "Bills", inr(model.fixedCommitted)],
-              ["var(--flex)", "Spent", inr(model.flexSpent + model.tripSpent + model.tripHeld)],
-              ["var(--ink)", "Safe", inr(model.safe)],
-            ]}
-          />
-          <span className="tabular text-[13px] whitespace-nowrap text-muted">
+        <Legend
+          items={[
+            ["var(--lime)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
+            ["var(--invested)", "Invested", inr(Math.max(0, invested))],
+            ["var(--fixed)", "Bills", inr(model.fixedCommitted)],
+            ["var(--flex)", "Spent", inr(model.flexSpent + model.tripSpent + model.tripHeld)],
+            ["var(--ink)", "Safe", inr(model.safe)],
+          ]}
+        >
+          <span>
             of <strong className="font-semibold text-ink">{inr(model.income)}</strong> income
           </span>
-        </div>
+        </Legend>
       </div>
     </Reveal>
   );
