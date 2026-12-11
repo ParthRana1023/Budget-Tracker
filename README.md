@@ -12,7 +12,9 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 ## Features
 
 - **Save-First Allocation**: Sets aside your savings first on payday, as a percentage of salary or a fixed amount, before budgeting flexible spending.
-- **Dynamic Safe to Spend**: Real-time daily spending allowance calculated across your actual pay cycle with instant visual feedback.
+- **Dynamic Safe to Spend**: Real-time daily spending allowance calculated across your actual pay cycle with instant visual feedback. Under it, **This week vs your usual week** compares each day's flexible spending (your share only) with that weekday's average over the last 8 weeks; hover, tap or use the arrow keys to see a day's usual, its spend, the difference and its top expenses. **Log again** chips offer your most repeated recent expenses, pre-filled in Log expense with one tap.
+- **One App Shell**: Dashboard, Reports, Trips, Investments and People are five pills in the header (a sliding highlight marks the active one) and switch in place without a reload, with Back, Forward and refresh restoring the view. Reports has its own address, `/reports`. On phones, Trips, Investments and People sit under More.
+- **Motion**: Pages rise in on first visit and more softly after; Settings, Account and the sign-in pages slide forward and back. Large figures count up and charts draw in the first time you see them, line charts left to right up to today and then the projection. Dialogs, menus and new rows animate in and out, a reached goal or a settle-up bursts confetti, and logging an expense bounces the Safe to spend figure. Reduce motion keeps only fades.
 - **Dashboard**: Tiles in three titled groups: Money you have (account balance, cash in hand), Money elsewhere (investments, people) and Coming up (card bills, the current trip). The People tile shows who owes what and the oldest late shared bill; the Investments tile asks for an update when fund and stock values are over a month old; the card list opens over the tile without moving the page.
 - **Pay Cycle Intelligence**:
   - Flexible paydays (1st–28th, or 31st for the last day of the month).
@@ -57,22 +59,22 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Number formatting: Indian (`1,00,000`), International (`100,000`), and European (`100.000`). Amounts show in whole units (the account balance and bank check show decimals); exports and exchange rates keep the exact figure.
   - Weekday start preference (Monday or Sunday).
   - Dark, light, and system theme support.
-  - Accessibility: reduce motion (or follow the device), larger text, higher contrast, underlined links and a stronger focus ring.
+  - Accessibility: reduce motion (fades only; or follow the device), larger text, higher contrast, underlined links and a stronger focus ring.
 - **Cookies & Privacy**: A first-visit banner and Settings › Cookies & privacy. Essential storage is always on; preferences, the offline copy and analytics (Vercel Analytics, off by default) are your choice per device. `/cookies` lists every key the app stores.
 
 ---
 
 ## Tech Stack
 
-| Layer               | Technologies                                                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Frontend**        | [Next.js](https://nextjs.org/) 16 (App Router), [React](https://react.dev/) 19, [Tailwind CSS](https://tailwindcss.com/) 4, Lucide Icons |
-| **Backend & DB**    | [Supabase](https://supabase.com/) (PostgreSQL 15+), Row-Level Security (RLS), PL/pgSQL stored procedures                                 |
-| **Auth & Security** | Supabase Auth via `@supabase/ssr` (PKCE, cookie sessions)                                                                                |
-| **Background Jobs** | Supabase Edge Functions (Deno), `pg_cron`, `pg_net`, Resend API, Web Push (VAPID)                                                        |
-| **Exchange Rates**  | [Frankfurter](https://frankfurter.dev/) (ECB reference rates), cached in Postgres                                                        |
-| **Hosting**         | Vercel, with Vercel Analytics and Speed Insights (only after the user allows analytics)                                                  |
-| **Tooling & Tests** | TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                       |
+| Layer               | Technologies                                                                                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Frontend**        | [Next.js](https://nextjs.org/) 16 (App Router), [React](https://react.dev/) 19, [Tailwind CSS](https://tailwindcss.com/) 4, [Motion](https://motion.dev/), Lucide Icons |
+| **Backend & DB**    | [Supabase](https://supabase.com/) (PostgreSQL 15+), Row-Level Security (RLS), PL/pgSQL stored procedures                                                                |
+| **Auth & Security** | Supabase Auth via `@supabase/ssr` (PKCE, cookie sessions)                                                                                                               |
+| **Background Jobs** | Supabase Edge Functions (Deno), `pg_cron`, `pg_net`, Resend API, Web Push (VAPID)                                                                                       |
+| **Exchange Rates**  | [Frankfurter](https://frankfurter.dev/) (ECB reference rates), cached in Postgres                                                                                       |
+| **Hosting**         | Vercel, with Vercel Analytics and Speed Insights (only after the user allows analytics)                                                                                 |
+| **Tooling & Tests** | TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                                                      |
 
 ---
 
@@ -263,6 +265,7 @@ Budget-Tracker/
 │   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   ├── people/         # People page (balances, settle up, recurring splits)
+│   │   │   ├── reports/        # Reports (same app shell as the Dashboard)
 │   │   │   ├── settings/       # Settings and Account management views
 │   │   │   └── trips/          # Trips page
 │   │   ├── components/         # React UI components & dialog popups
