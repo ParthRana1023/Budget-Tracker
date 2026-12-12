@@ -21,6 +21,8 @@ export const SHARED = [
   "moneySplit.mjs",
   "trips.mjs",
   "people.mjs",
+  // Category alerts (v10).
+  "categoryPace.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

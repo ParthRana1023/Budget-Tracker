@@ -8,6 +8,7 @@ import { cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
 import { cardStatus, DUE_SOON_DAYS } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
+export { categoryAlerts } from "../_shared/budget/categoryPace.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -141,8 +142,25 @@ export function channels(s, { emailReady, pushReady, devices }) {
     bills: { email: emailReady && !!s.email_notifications && !!s.notify_due, push: push && s.push_bills !== false },
     weekly: { email: emailReady && !!s.weekly_summary, push: push && s.push_weekly !== false },
     cards: { push: push && s.push_cards !== false },
+    category: { push: push && s.push_category_alerts !== false },
   };
 }
+
+/** Category alerts go out once a day, from this local hour (the day's spending mostly logged). */
+export const ALERT_HOUR = 18;
+
+/**
+ * Lock-screen text for a category running above its usual pace (v10). Opens Reports; the tag
+ * makes a newer alert for the same category replace the older one.
+ * @param {{ categoryId: string, name: string, spent: number, usual: number, pct: number }} a
+ * @param {number} day day of the cycle @param {string} [currency]
+ */
+export const categoryPush = (a, day, currency = "INR") => ({
+  title: `${a.name} is ${a.pct}% above your usual pace`,
+  body: `${money(a.spent, currency)} so far this cycle, against a usual ${money(a.usual, currency)} by day ${day}.`,
+  url: "/reports",
+  tag: `category:${a.categoryId}`,
+});
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

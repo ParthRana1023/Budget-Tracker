@@ -169,6 +169,11 @@ export interface Settings {
   timezone?: string;
   /** Card bill reminders (push only): 3 days before and on each card's due day. */
   push_cards?: boolean;
+  /** Category alerts (v10): push when a category runs this % above its usual pace, and at least
+   * category_alert_min (minor units) over it. */
+  push_category_alerts?: boolean;
+  category_alert_pct?: 25 | 40 | 60;
+  category_alert_min?: number;
 }
 
 /** A credit card (credit_cards; lib/cards.mjs). Removing one archives it. */

@@ -5,6 +5,8 @@ import {
   billPush,
   billsDueOn,
   cardPush,
+  categoryAlerts,
+  categoryPush,
   cardReminders,
   channels,
   inTodaysBase,
@@ -79,12 +81,18 @@ test("channels: email needs a sender and the switch, push needs a device and the
     bills: { email: true, push: true },
     weekly: { email: false, push: false },
     cards: { push: true },
+    category: { push: true },
   });
   assert.deepEqual(channels(s, { emailReady: false, pushReady: true, devices: 0 }), {
     bills: { email: false, push: false },
     weekly: { email: false, push: false },
     cards: { push: false },
+    category: { push: false },
   });
+  assert.equal(
+    channels({ ...s, push_category_alerts: false }, { emailReady: true, pushReady: true, devices: 1 }).category.push,
+    false,
+  );
   assert.equal(
     channels({ ...s, push_cards: false }, { emailReady: true, pushReady: true, devices: 1 }).cards.push,
     false,
@@ -299,4 +307,18 @@ test("late recurring shares: 7 days after they were added, then once a month unt
   assert.match(msg.body, /^₹600 still open\. Tap to settle up\.$/);
   assert.equal(msg.url, "/people?p=Rohan");
   assert.equal(latePush([late[1]]).title, "You haven’t paid Rohan for ACT Fibernet · Nov");
+});
+
+test("category alert push: what it says and where it opens", () => {
+  assert.deepEqual(categoryPush({ categoryId: "c1", name: "Food", spent: 620000, usual: 410000, pct: 51 }, 12), {
+    title: "Food is 51% above your usual pace",
+    body: "₹6,200 so far this cycle, against a usual ₹4,100 by day 12.",
+    url: "/reports",
+    tag: "category:c1",
+  });
+});
+
+test("the job's categoryAlerts is the shared Dashboard maths", () => {
+  const r = categoryAlerts({ transactions: [], categories: [], settings: { month_start_day: 1 }, today: "2026-12-12" });
+  assert.deepEqual(r, { cycleStart: "2026-12-01", day: 12, alerts: [] });
 });

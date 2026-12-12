@@ -14,6 +14,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import {
   addDays,
+  ALERT_HOUR,
+  categoryAlerts,
+  categoryPush,
   billPush,
   billsDueOn,
   cardPush,
@@ -72,7 +75,7 @@ Deno.serve(async (req) => {
     .from("user_settings")
     .select(
       // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
-      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
     )
     .or(filters.join(","));
   if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -269,6 +272,30 @@ Deno.serve(async (req) => {
             });
             sent += await push(subs, weeklyPush(total, cycle.safe, cycle.cycleEnd, s.currency));
           }
+        }
+      }
+
+      // Category alerts (v10): checked once a day from ALERT_HOUR; each category alerts once a cycle.
+      if (on.category.push && local.hour >= ALERT_HOUR && (await claim("bill", `category-check:${local.date}`))) {
+        // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
+        const [cats, items, txs] = await Promise.all([
+          db.from("categories").select("*").eq("user_id", s.user_id),
+          db.from("recurring_items").select("*").eq("user_id", s.user_id),
+          db.from("transactions").select("*").eq("user_id", s.user_id).gte("date", addDays(local.date, -240)),
+        ]);
+        const failedRead = [cats, items, txs].find((r) => r.error);
+        if (failedRead) throw failedRead.error;
+        const { cycleStart, day, alerts } = categoryAlerts({
+          transactions: inTodaysBase(txs.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+          categories: cats.data ?? [],
+          settings: s,
+          today: local.date,
+          thresholdPct: s.category_alert_pct ?? 40,
+          minAmount: Number(s.category_alert_min ?? 50000),
+        });
+        for (const a of alerts) {
+          if (await claim("bill", `category:${cycleStart}:${a.categoryId}`))
+            sent += await push(subs, categoryPush(a, day, s.currency));
         }
       }
     } catch (e) {

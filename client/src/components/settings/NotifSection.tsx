@@ -36,6 +36,8 @@ import { AppIcon } from "../dashboard/InstallCard";
 import type { CreditCard, Settings } from "../dashboard/types";
 import { Card, Row, SaveState, SELECT, SectionHead, useSave } from "./parts";
 import BankSmsCard from "./BankSmsCard";
+import { inr, toMajor, toMinor } from "@/lib/money.mjs";
+import { ALERT_PCTS } from "@/lib/categoryPace.mjs";
 
 const EMAIL_ON = process.env.NEXT_PUBLIC_EMAIL_NOTIFICATIONS === "1";
 const VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
@@ -87,6 +89,14 @@ export default function NotifSection({
     void save.run(() => savePreferences(createClient(), changes));
   };
   const on = (k: keyof Settings) => settings[k] !== false;
+  const alertPct = settings.category_alert_pct ?? 40;
+  const alertMin = Number(settings.category_alert_min ?? 50000);
+  const [minText, setMinText] = useState(String(toMajor(alertMin)));
+  const saveMin = () => {
+    const v = Number(minText);
+    if (!Number.isFinite(v) || v < 0) return setMinText(String(toMajor(alertMin)));
+    if (toMinor(v) !== alertMin) set({ category_alert_min: toMinor(v) });
+  };
   const qOn = settings.quiet_hours_on !== false;
   const qFrom = settings.quiet_from ?? 22,
     qTo = settings.quiet_to ?? 8;
@@ -246,6 +256,11 @@ export default function NotifSection({
                           "Weekly summary",
                           "Mondays at 9:00 am: last week’s spending and what’s safe now",
                         ],
+                        [
+                          "push_category_alerts",
+                          "Category alerts",
+                          `At 6:00 pm, when a category is ${alertPct}% above its usual pace and ${inr(alertMin)} over it`,
+                        ],
                       ] as const
                     ).map(([k, label, sub], i) => (
                       <div
@@ -342,6 +357,34 @@ export default function NotifSection({
             <option value={3}>3 days before</option>
             <option value={7}>A week before</option>
           </select>
+        </Row>
+        <Row
+          label="Category alerts"
+          help="How far above its usual pace a category goes, and by how much, before you hear about it"
+          htmlFor="f-alert-pct"
+        >
+          <div className="flex items-center gap-2.5">
+            <select
+              id="f-alert-pct"
+              value={alertPct}
+              onChange={(e) => set({ category_alert_pct: +e.target.value as 25 | 40 | 60 })}
+              className={`${SELECT} h-10 text-sm`}
+            >
+              {ALERT_PCTS.map((p) => (
+                <option key={p} value={p}>
+                  {p}% above
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Category alerts: at least this much over"
+              inputMode="decimal"
+              value={minText}
+              onChange={(e) => setMinText(e.target.value.replace(/[^\d.]/g, ""))}
+              onBlur={saveMin}
+              className={`${SELECT} h-10 w-28 text-sm`}
+            />
+          </div>
         </Row>
         <div className="flex flex-col gap-3.5 px-6 py-5">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
