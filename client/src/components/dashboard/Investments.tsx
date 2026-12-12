@@ -359,6 +359,7 @@ export default function Investments({
             <span>{when(v.start_date, today)}</span>
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-track">
               <span
+                data-grow
                 className="block h-full"
                 style={{
                   width: `${Math.round(progress * 100)}%`,

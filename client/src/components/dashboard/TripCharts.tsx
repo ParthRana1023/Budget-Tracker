@@ -76,7 +76,11 @@ function CatRows({ rows }: { rows: Array<{ name: string; amount: number; pct: nu
         </span>
       </span>
       <span className="h-1.5 overflow-hidden rounded-full bg-track">
-        <span className={`block h-full rounded-full bg-lime ${BAR}`} style={{ width: `${(c.amount / top) * 100}%` }} />
+        <span
+          data-grow
+          className={`block h-full rounded-full bg-lime ${BAR}`}
+          style={{ width: `${(c.amount / top) * 100}%` }}
+        />
       </span>
     </div>
   ));
@@ -619,8 +623,8 @@ export function AllTrips({
                 </span>
               </span>
               <span aria-hidden className="relative flex h-2.5 w-full gap-0.5 rounded-full bg-track">
-                <span className={`rounded-full bg-ink-2 ${BAR}`} style={{ width: pc(x.pre) }} />
-                <span className={`rounded-full bg-lime ${BAR}`} style={{ width: pc(x.during) }} />
+                <span data-grow className={`rounded-full bg-ink-2 ${BAR}`} style={{ width: pc(x.pre) }} />
+                <span data-grow className={`rounded-full bg-lime ${BAR}`} style={{ width: pc(x.during) }} />
                 {x.budget > 0 && (
                   <span
                     className="absolute -top-1 -bottom-1 -ml-px w-0.5 rounded-[1px] bg-ink"
@@ -727,6 +731,7 @@ export function AllTrips({
                       <span
                         key={k}
                         title={`${k === "Other" && others.length ? others.join(", ") : k} · ${inr(g[k])} · ${Math.round((g[k] / tot) * 100)}%`}
+                        data-grow
                         className={BAR}
                         style={{ width: `${(g[k] / tot) * 100}%`, background: c }}
                       />

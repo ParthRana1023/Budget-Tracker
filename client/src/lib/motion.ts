@@ -240,11 +240,13 @@ function drawIn(svg: SVGSVGElement): Animation[] {
  * Charts (v9 §2), for the whole app: each chart holds its start frame until 35% of it is on screen,
  * then draws in once, including charts that mount later (tab switches, range changes). Afterwards a
  * changed bar morphs from its old size and a changed line redraws left to right. Changes that come
- * faster than every 120ms (a slider drag, a tween) apply without animation.
+ * faster than every 120ms (a slider drag, a tween) apply without animation. HTML line bars marked
+ * data-grow fill from empty, left to right, when their card comes into view.
  */
 export function installCharts(): () => void {
   const known = new WeakSet<SVGSVGElement>();
-  const played = new WeakSet<SVGSVGElement>();
+  const played = new WeakSet<Element>();
+  const grown = new WeakSet<Element>();
   const pending = new WeakMap<Element, Animation[]>();
   const changedAt = new WeakMap<Element, number>();
   const view = new IntersectionObserver(
@@ -252,7 +254,7 @@ export function installCharts(): () => void {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         pending.get(e.target)?.forEach((a) => a.play());
-        played.add(e.target as SVGSVGElement);
+        played.add(e.target);
         view.unobserve(e.target);
       }
     },
@@ -277,9 +279,32 @@ export function installCharts(): () => void {
     pending.set(svg, anims);
     view.observe(svg);
   };
+  // HTML line bars (data-grow) fill from empty, left to right and one after another like the Safe to
+  // spend bar, once their card (closest section) is in view. Bars added after that just show.
+  const grow = (bar: HTMLElement) => {
+    if (grown.has(bar) || !bar.style.width || reducedMotion()) return;
+    const group = bar.closest("section") ?? bar.parentElement!;
+    if (played.has(group)) return grown.add(bar);
+    const bars = [...group.querySelectorAll<HTMLElement>("[data-grow]")].filter((b) => !grown.has(b) && b.style.width);
+    const anims = bars.map((b, i) => {
+      grown.add(b);
+      const a = b.animate(
+        { width: ["0px", b.style.width] },
+        { duration: 800, easing: easeOut, delay: Math.min(i, 8) * 80, fill: "backwards" },
+      );
+      a.pause();
+      return a;
+    });
+    pending.set(group, [...(pending.get(group) ?? []), ...anims]);
+    view.observe(group);
+  };
   const scan = (n: Node) => {
     if (n instanceof SVGSVGElement) setUp(n);
-    else if (n instanceof Element) n.querySelectorAll("svg").forEach(setUp);
+    else if (n instanceof Element) {
+      n.querySelectorAll("svg").forEach(setUp);
+      if (n instanceof HTMLElement && n.matches("[data-grow]")) grow(n);
+      n.querySelectorAll<HTMLElement>("[data-grow]").forEach(grow);
+    }
   };
   const morph = (el: Element, attr: string, was: string | null) => {
     const svg = (el as SVGElement).ownerSVGElement;

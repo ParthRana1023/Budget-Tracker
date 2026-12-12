@@ -531,6 +531,7 @@ export default function ReportsView({
               {dist.map((d, i) => (
                 <span
                   key={d.c.id}
+                  data-grow
                   style={{ width: `${(d.v / Math.max(1, distTotal)) * 100}%`, background: palette[i % palette.length] }}
                 />
               ))}
@@ -756,6 +757,7 @@ export default function ReportsView({
                 <span className="w-9 text-[13px] text-muted">{WEEKDAYS[i]}</span>
                 <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-track">
                   <div
+                    data-grow
                     className="h-full rounded-full"
                     style={{ width: `${(wk[i] / wkMax) * 100}%`, background: i >= 5 ? "var(--warn)" : "var(--lime)" }}
                   />
@@ -799,6 +801,7 @@ export default function ReportsView({
                 </span>
                 <span className="relative h-2.5 min-w-[120px] flex-1 rounded-full bg-track">
                   <span
+                    data-grow
                     className="absolute inset-y-0 left-0 rounded-full bg-lime"
                     style={{ width: `${(p.amount / payMax) * 100}%` }}
                   />
@@ -843,7 +846,8 @@ export default function ReportsView({
                 {methods.map((m) => (
                   <span
                     key={m.label}
-                    className="sf-grow rounded-md"
+                    data-grow
+                    className="rounded-md"
                     style={{
                       width: `${((m.amount / methodTotal) * 100).toFixed(2)}%`,
                       background: METHOD_COLOR[m.key ?? "none"],
@@ -994,6 +998,7 @@ export default function ReportsView({
                 </span>
                 <span className="relative h-2.5 min-w-[100px] flex-1 rounded-full bg-track">
                   <span
+                    data-grow
                     className="absolute inset-y-0 left-0 rounded-full"
                     style={{
                       width: `${Math.min(100, (v / top) * 100)}%`,
@@ -1284,6 +1289,7 @@ export default function ReportsView({
                   </span>
                   <span className="relative h-3 min-w-[120px] flex-1 rounded-md bg-track">
                     <span
+                      data-grow
                       className="absolute inset-y-0 rounded-md"
                       style={{
                         left: `${Math.max(0, left)}%`,

@@ -491,6 +491,7 @@ export function TypeSplit({
         {rows.map((r) => (
           <span
             key={r.g}
+            data-grow
             style={{
               width: `${((r.val / all) * 100).toFixed(1)}%`,
               background: r.c,

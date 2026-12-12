@@ -74,8 +74,14 @@ function SimpleBar({ sm }: { sm: Summary }) {
   const total = Math.max(sm.spent, sm.budget) || 1;
   return (
     <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
-      <span className="rounded-full bg-lime" style={{ width: `${(Math.min(sm.spent, sm.budget) / total) * 100}%` }} />
-      {sm.over > 0 && <span className="rounded-full bg-warn" style={{ width: `${(sm.over / total) * 100}%` }} />}
+      <span
+        data-grow
+        className="rounded-full bg-lime"
+        style={{ width: `${(Math.min(sm.spent, sm.budget) / total) * 100}%` }}
+      />
+      {sm.over > 0 && (
+        <span data-grow className="rounded-full bg-warn" style={{ width: `${(sm.over / total) * 100}%` }} />
+      )}
     </div>
   );
 }
@@ -415,6 +421,7 @@ export default function Trips({
           </span>
           <span className="flex h-1.5 overflow-hidden rounded-full bg-track" aria-hidden>
             <span
+              data-grow
               className="rounded-full bg-lime"
               style={{ width: `${p.owed ? Math.min(100, (p.back / p.owed) * 100) : 100}%` }}
             />
@@ -484,6 +491,7 @@ export default function Trips({
               </span>
               <span className="flex h-1.5 overflow-hidden rounded-full bg-track" aria-hidden>
                 <span
+                  data-grow
                   className="rounded-full bg-ink-2"
                   style={{ width: `${p.owe ? Math.min(100, (p.paid / p.owe) * 100) : 100}%` }}
                 />
@@ -687,9 +695,11 @@ export default function Trips({
             <p className="tabular m-0 text-sm text-pretty text-ink-2">{shareLine(sm)}</p>
           )}
           <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
-            {sm.bar.pre > 0 && <span className="rounded-full bg-ink-2" style={{ width: seg(sm.bar.pre) }} />}
-            {sm.bar.during > 0 && <span className="rounded-full bg-lime" style={{ width: seg(sm.bar.during) }} />}
-            {sm.bar.over > 0 && <span className="rounded-full bg-warn" style={{ width: seg(sm.bar.over) }} />}
+            {sm.bar.pre > 0 && <span data-grow className="rounded-full bg-ink-2" style={{ width: seg(sm.bar.pre) }} />}
+            {sm.bar.during > 0 && (
+              <span data-grow className="rounded-full bg-lime" style={{ width: seg(sm.bar.during) }} />
+            )}
+            {sm.bar.over > 0 && <span data-grow className="rounded-full bg-warn" style={{ width: seg(sm.bar.over) }} />}
           </div>
           <div className="tabular flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
             {(

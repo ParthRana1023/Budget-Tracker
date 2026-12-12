@@ -206,6 +206,30 @@ test("a rescale mid-drag never redraws the actual line", async ({ page }) => {
   expect(await redrawn(page)).toEqual([1]);
 });
 
+test("line bars wait for their card, then fill from empty one after another", async ({ page }) => {
+  await setUpAccount(page);
+  // A card below the fold with a two-segment bar, like Where flexible money went.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="probe" style="margin-top:300vh;display:flex;height:12px;width:300px">
+        <span data-grow style="width:40%;background:red"></span>
+        <span data-grow style="width:60%;background:blue"></span>
+      </section>`,
+    );
+  });
+  const widths = () =>
+    page.$$eval("#probe [data-grow]", (els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+  await page.waitForTimeout(300);
+  expect(await widths()).toEqual([0, 0]); // held empty until it's on screen
+  const delays = await page.$$eval("#probe [data-grow]", (els) =>
+    els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
+  );
+  expect(delays).toEqual([0, 80]); // the second segment follows the first
+  await page.locator("#probe").scrollIntoViewIfNeeded();
+  await expect.poll(widths, { timeout: 3000 }).toEqual([120, 180]);
+});
+
 test("reaching a goal bursts confetti, adding below the target doesn't", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
