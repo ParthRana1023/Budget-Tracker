@@ -287,6 +287,11 @@ export function installCharts(): () => void {
     const now = performance.now();
     const quick = now - (changedAt.get(el) ?? -Infinity) < 120;
     changedAt.set(el, now);
+    if ((attr === "d" || attr === "points") && traces(svg).includes(el as SVGGraphicsElement)) {
+      // Lines are decided per chart below, quick ones included, so a rescale can't pass for a change.
+      redraw.set(svg, [...(redraw.get(svg) ?? []), [el, quick]]);
+      return;
+    }
     if (quick) return;
     if (el.tagName === "rect" && (attr === "height" || attr === "width")) {
       const from = Number(was);
@@ -298,16 +303,28 @@ export function installCharts(): () => void {
       });
       const s = attr === "height" ? `scaleY(${from / to})` : `scaleX(${from / to})`;
       el.animate({ transform: [s, "none"] }, { duration: 560, easing: spring });
-    } else if ((attr === "d" || attr === "points") && traces(svg).includes(el as SVGGraphicsElement)) {
-      // A changed line or area redraws left to right across its own extent.
-      el.animate({ clipPath: [HIDDEN, SHOWN] }, { duration: SWEEP, easing: easeOut });
     }
   };
+  let redraw = new Map<SVGSVGElement, Array<[Element, boolean]>>();
   const watch = new MutationObserver((changes) => {
+    redraw = new Map();
     for (const c of changes) {
       if (c.type === "attributes") morph(c.target as Element, c.attributeName!, c.oldValue);
       else c.addedNodes.forEach(scan);
     }
+    // Changed lines redraw left to right across their own extent. When several change at once, only
+    // those starting furthest right do: the rest moved because the axis rescaled (a projection that
+    // runs short deepens the chart), so the actual line stays put while the projection regrows. A
+    // quick change (mid-drag) still counts towards furthest right but doesn't animate.
+    redraw.forEach((els, svg) => {
+      const box = svg.getBoundingClientRect();
+      const from = els.map(([el]) => span(el, box)[0]);
+      const last = Math.max(...from);
+      els.forEach(([el, quick], i) => {
+        if (!quick && from[i] >= last - 0.01)
+          el.animate({ clipPath: [HIDDEN, SHOWN] }, { duration: SWEEP, easing: easeOut });
+      });
+    });
   });
   scan(document.body);
   watch.observe(document.body, {

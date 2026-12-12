@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { isPhone, setUpAccount, show } from "./helpers";
+import { asAdmin, isPhone, setUpAccount, show } from "./helpers";
 
 // Handoff v9 §2 (v9.1): page entry on first and later visits, cross-page slides, menus, the main
 // sheet, new rows, fades only with reduced motion, and press.
@@ -13,6 +13,23 @@ const transforms = (page: Page) =>
       .getAnimations()
       .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform ?? k.scale ?? ""))),
   );
+
+/**
+ * Records every chart path that animates from now on, by its place in its svg. In Until payday:
+ * 0 the actual area, 1 the projected area, 2 the actual line, 3 the projection.
+ */
+const spyPaths = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { redrawn: number[] };
+    w.redrawn = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args: Parameters<Element["animate"]>) {
+      if (this instanceof SVGPathElement)
+        w.redrawn.push([...this.ownerSVGElement!.querySelectorAll("path")].indexOf(this));
+      return animate.apply(this, args);
+    };
+  });
+const redrawn = (page: Page) => page.evaluate(() => (window as unknown as { redrawn: number[] }).redrawn);
 
 test("page entry: a first visit rises in, a later visit rises softly", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
@@ -107,16 +124,17 @@ test("line charts sweep left to right: the actual line to today, then the projec
   await page.setViewportSize({ width: 1280, height: 120 });
   await setUpAccount(page);
   // Until payday: a solid line up to today and a dashed projection after it, in one stretched svg.
-  const read = () => page.evaluate(() => {
-    const dashed = [...document.querySelectorAll<SVGPathElement>("svg path")].find(
-      (p) => getComputedStyle(p).strokeDasharray !== "none" && getComputedStyle(p).fill === "none",
-    )!;
-    const solid = [...dashed.ownerSVGElement!.querySelectorAll<SVGPathElement>("path")].find(
-      (p) => getComputedStyle(p).strokeDasharray === "none" && getComputedStyle(p).fill === "none",
-    )!;
-    const t = (el: Element) => el.getAnimations()[0]?.effect?.getTiming();
-    return { solid: t(solid), dashed: t(dashed) };
-  });
+  const read = () =>
+    page.evaluate(() => {
+      const dashed = [...document.querySelectorAll<SVGPathElement>("svg path")].find(
+        (p) => getComputedStyle(p).strokeDasharray !== "none" && getComputedStyle(p).fill === "none",
+      )!;
+      const solid = [...dashed.ownerSVGElement!.querySelectorAll<SVGPathElement>("path")].find(
+        (p) => getComputedStyle(p).strokeDasharray === "none" && getComputedStyle(p).fill === "none",
+      )!;
+      const t = (el: Element) => el.getAnimations()[0]?.effect?.getTiming();
+      return { solid: t(solid), dashed: t(dashed) };
+    });
   // Under load the chart may still be waiting for a size, so wait for its draw-in to be set up.
   await expect.poll(async () => (await read()).dashed?.delay).toBeGreaterThan(0);
   const timing = await read();
@@ -126,6 +144,66 @@ test("line charts sweep left to right: the actual line to today, then the projec
   expect(
     Math.abs(Number(timing.solid!.delay) + Number(timing.solid!.duration) - Number(timing.dashed!.delay)),
   ).toBeLessThan(30);
+});
+
+test("a projection that runs short regrows from today; the actual line only rescales", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  const email = await setUpAccount(page);
+  // ₹75,000 spent early in the cycle: the projection runs below ₹0, so the axis follows the slider.
+  const { admin, userId } = await asAdmin(email);
+  const t = new Date();
+  const day = (d: number) => {
+    const x = new Date(t.getFullYear(), t.getMonth(), Math.min(d, t.getDate()));
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  };
+  const { error } = await admin
+    .from("transactions")
+    .insert(
+      [1, 2, 3, 4, 5].map((d) => ({ user_id: userId, type: "expense", amount: 1500000, date: day(d), note: "Big" })),
+    );
+  if (error) throw error;
+  await page.reload();
+  await expect(page.getByText(/Runs short around/).first()).toBeVisible();
+  await page.waitForTimeout(1500); // let the draw-in finish
+  await spyPaths(page);
+  await page.locator("#run-burn").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(200);
+  // Only the projection redraws (its area is hidden while short); the actual line and area keep their place.
+  expect(await redrawn(page)).toEqual([3]);
+});
+
+test("a rescale mid-drag never redraws the actual line", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  await setUpAccount(page);
+  // A two-line chart: the actual line to the middle, the projection after it.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<svg id="probe" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:fixed;top:0;left:0;width:400px;height:100px;z-index:99">
+        <path d="M0 20 L50 40" style="fill:none;stroke:white;stroke-width:2" />
+        <path d="M50 40 L100 60" style="fill:none;stroke:red;stroke-width:2;stroke-dasharray:6 5" />
+      </svg>`,
+    );
+  });
+  await page.waitForTimeout(1500); // let the draw-in finish
+  await spyPaths(page);
+  // A drag: the projection changes every few ms, then the axis rescales and the actual line moves
+  // in the same render as the projection.
+  await page.evaluate(async () => {
+    const [actual, projection] = document.querySelectorAll<SVGPathElement>("#probe path");
+    const tick = () => new Promise((r) => setTimeout(r, 10));
+    for (const y of [62, 64, 66, 68]) {
+      projection.setAttribute("d", `M50 40 L100 ${y}`);
+      await tick();
+    }
+    actual.setAttribute("d", "M0 15 L50 30");
+    projection.setAttribute("d", "M50 30 L100 70");
+    await tick();
+  });
+  await page.waitForTimeout(100);
+  // The first change redraws the projection; after that it's mid-drag, and the actual line never redraws.
+  expect(await redrawn(page)).toEqual([1]);
 });
 
 test("reaching a goal bursts confetti, adding below the target doesn't", async ({ page }) => {
