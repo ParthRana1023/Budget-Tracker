@@ -40,24 +40,33 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
   const badge = page.getByTestId("bank-drafts").filter({ visible: true });
   await expect(badge).toContainText("2 bank messages to review");
 
-  // Log the Swiggy one: Log expense opens with its amount, payee and UPI.
-  await badge.click();
-  await page.getByTestId("bank-draft").filter({ hasText: "SWIGGY" }).getByRole("button", { name: "Log" }).click();
+  // Log the Swiggy one with a category picked on its chip: Log expense opens with its amount, payee,
+  // UPI and that category.
+  await badge.getByRole("button", { name: "Review" }).click();
+  const swiggy = page.getByTestId("bank-draft").filter({ hasText: "SWIGGY" });
+  await expect(swiggy).toContainText("No guess");
+  await swiggy.getByLabel("Category for SWIGGY").selectOption({ label: "Groceries" });
+  await expect(swiggy).toContainText("Changed");
+  await swiggy.getByRole("button", { name: "Log", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Amount")).toHaveValue("450");
   await expect(dialog.getByRole("radio", { name: "UPI" })).toHaveAttribute("aria-checked", "true");
-  await dialog.getByRole("button", { name: /^Groceries/ }).click();
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
   await expect(dialog).toHaveCount(0);
   await expect(badge).toContainText("1 bank message to review");
 
   const { data: tx } = await admin
     .from("transactions")
-    .select("id, amount, source, external_id, payee")
+    .select("id, amount, source, external_id, payee, categories(name)")
     .eq("user_id", userId)
     .eq("source", "sms")
     .single();
-  expect(tx).toMatchObject({ amount: 45000, external_id: "sms:upi:634512345678", payee: "SWIGGY" });
+  expect(tx).toMatchObject({
+    amount: 45000,
+    external_id: "sms:upi:634512345678",
+    payee: "SWIGGY",
+    categories: { name: "Groceries" },
+  });
   const { data: logged } = await admin
     .from("bank_drafts")
     .select("status, raw, transaction_id")
@@ -65,11 +74,21 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
     .eq("dedupe_key", "upi:634512345678")
     .single();
   expect(logged).toEqual({ status: "logged", raw: null, transaction_id: tx!.id });
+  // The ATM draft: dismissing the last one leaves the sheet open on "All caught up".
 
-  // Dismiss the ATM one, then Undo brings it back.
-  await badge.click();
-  await page.getByTestId("bank-draft").filter({ hasText: "ATM" }).getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByTestId("bank-drafts")).toHaveCount(0);
+  await badge.getByRole("button", { name: "Review" }).click();
+  const sheet = page.getByRole("dialog", { name: "Bank messages" });
+  await sheet.getByTestId("bank-draft").getByRole("button", { name: "Dismiss" }).click();
+  await expect(sheet).toContainText("All caught up");
+  await expect(page.getByText(/draft dismissed$/)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
+  await expect(sheet.getByTestId("bank-draft")).toHaveCount(1);
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(badge).toContainText("1 bank message to review");
+
+  // Already logged also takes it off, with Undo.
+  await badge.getByRole("button", { name: "Review" }).click();
+  await sheet.getByRole("button", { name: "Already logged" }).click();
+  await expect(page.getByText(/marked as already logged$/)).toBeVisible();
+  await expect(page.getByTestId("bank-drafts")).toHaveCount(0);
 });

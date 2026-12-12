@@ -1081,6 +1081,12 @@ export default function DashboardClient(props: DashboardClientProps) {
                   </span>
                 </div>
 
+                <BankDrafts
+                  ctx={popupCtx}
+                  offline={offline}
+                  onLog={(d, categoryId) => needsNet(() => logDraft(d, categoryId))()}
+                />
+
                 <InstallCard />
 
                 <Notices
@@ -1093,8 +1099,6 @@ export default function DashboardClient(props: DashboardClientProps) {
                   onSkip={skipItem}
                   onDismiss={dismiss}
                 />
-
-                <BankDrafts ctx={popupCtx} onLog={(d, categoryId) => needsNet(() => logDraft(d, categoryId))()} />
 
                 <div className="flex flex-wrap gap-3.5">
                   <SafeToSpend
