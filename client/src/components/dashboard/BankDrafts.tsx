@@ -283,7 +283,7 @@ export default function BankDrafts({
                   Log opens Log expense with these details filled in. Already logged and Dismiss remove the draft
                   without adding anything.
                 </span>
-                <Link href="/settings?s=notif#bank-msgs" className="self-start text-[13px] font-semibold">
+                <Link href="/settings?s=notif&f=bank-msgs" className="self-start text-[13px] font-semibold">
                   Bank message settings
                 </Link>
               </div>

@@ -13,7 +13,8 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
 
   await page.goto("/settings?s=notif");
   const settings = page.getByTestId("bank-sms-settings");
-  await settings.getByRole("button", { name: "Make a token" }).click();
+  await settings.getByRole("switch", { name: "Turn bank texts into drafts" }).click();
+  await expect(settings).toContainText("Paste it into step 4.");
   const token = (await settings.getByTestId("ingest-token").textContent())!.trim();
   expect(token).toMatch(/^sf_[0-9a-f]{64}$/);
 
@@ -91,4 +92,55 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
   await sheet.getByRole("button", { name: "Already logged" }).click();
   await expect(page.getByText(/marked as already logged$/)).toBeVisible();
   await expect(page.getByTestId("bank-drafts")).toHaveCount(0);
+});
+
+test("bank messages settings: token shown once, made and last used after, new token, turn off, search", async ({
+  page,
+}) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+
+  await page.goto("/settings?s=notif");
+  const settings = page.getByTestId("bank-sms-settings");
+  const toggle = settings.getByRole("switch", { name: "Turn bank texts into drafts" });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  const first = (await settings.getByTestId("ingest-token").textContent())!.trim();
+  await expect(settings.getByRole("button", { name: "Copy" })).toBeVisible();
+  await expect(settings).toContainText("Shown once.");
+  const r = await page.request.post("/api/ingest/sms", {
+    headers: { Authorization: `Bearer ${first}` },
+    data: { text: SWIGGY },
+  });
+  expect(r.status()).toBe(200);
+
+  // After a reload the token is never shown again: only when it was made and last used.
+  await page.reload();
+  await expect(settings.getByTestId("ingest-token")).toHaveCount(0);
+  await expect(settings.getByTestId("ingest-token-made")).toContainText(/Made \d+ \w+ \d{4} · Last used \d+ \w+ \d{4}/);
+  await expect(settings).toContainText("Lost it? A new token stops the old one working.");
+
+  // A new token replaces the old one, which stops working.
+  await settings.getByRole("button", { name: "Make new token" }).click();
+  await expect(settings).toContainText("The old token has stopped working.");
+  const second = (await settings.getByTestId("ingest-token").textContent())!.trim();
+  expect(second).not.toBe(first);
+  const old = await page.request.post("/api/ingest/sms", {
+    headers: { Authorization: `Bearer ${first}` },
+    data: { text: SWIGGY },
+  });
+  expect(old.status()).toBe(401);
+
+  // Turning it off revokes the token.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect
+    .poll(async () => (await admin.from("ingest_tokens").select("user_id").eq("user_id", userId)).data?.length)
+    .toBe(0);
+
+  // Settings search finds it.
+  await page.goto("/settings?s=prefs");
+  await page.getByLabel("Search settings").fill("token");
+  await page.getByRole("option", { name: /^Bank messages/ }).click();
+  await expect(settings).toBeFocused();
 });
