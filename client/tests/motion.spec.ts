@@ -69,6 +69,24 @@ test("a button presses in and springs back", async ({ page }) => {
   await page.mouse.up();
 });
 
+test("anything clickable lifts on hover by its size and settles back on leave", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  await setUpAccount(page);
+  const lift = (name: string) =>
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name })
+      .evaluate((el) =>
+        el.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => k.translate)),
+      );
+  const pill = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Reports" });
+  const h = (await pill.boundingBox())!.height;
+  await pill.hover();
+  expect(await lift("Reports")).toContain(`0px -${h >= 56 ? 3 : h >= 32 ? 2 : 1}px`);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => lift("Reports")).toEqual([]);
+});
+
 test("Settings → Account slides forward", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);

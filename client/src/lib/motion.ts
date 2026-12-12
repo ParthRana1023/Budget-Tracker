@@ -528,10 +528,16 @@ export function installGestures(): () => void {
   const over = (e: PointerEvent) => {
     if (e.pointerType !== "mouse" || reducedMotion()) return;
     const el = (e.target as Element).closest(PRESSABLE);
-    if (!el || lifted.has(el) || el.closest('header, nav, [role="dialog"]')) return;
+    // Elements with their own CSS hover lift (hover:-translate-y-*) keep just that one.
+    if (!el || lifted.has(el) || el.matches(":disabled, [aria-disabled='true'], [class*='hover:-translate-y']")) return;
     const r = el.getBoundingClientRect();
-    if (r.width < 140 || r.height < 56 || r.height > 420) return;
-    lifted.set(el, el.animate({ translate: ["0 0", "0 -3px"] }, { duration: 220, easing: spring, fill: "forwards" }));
+    if (r.height > 420) return;
+    // Everything clickable lifts on hover, by its size: rows and cards 3px, buttons 2px, small chips 1px.
+    const by = r.height >= 56 ? 3 : r.height >= 32 ? 2 : 1;
+    lifted.set(
+      el,
+      el.animate({ translate: ["0 0", `0 -${by}px`] }, { duration: 220, easing: spring, fill: "forwards" }),
+    );
     const leave = () => {
       lifted.get(el)?.reverse();
       lifted.delete(el);
