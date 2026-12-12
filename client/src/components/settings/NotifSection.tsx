@@ -36,7 +36,7 @@ import { AppIcon } from "../dashboard/InstallCard";
 import type { CreditCard, Settings } from "../dashboard/types";
 import { Card, Row, SaveState, SELECT, SectionHead, useSave } from "./parts";
 import BankSmsCard from "./BankSmsCard";
-import { inr, toMajor, toMinor } from "@/lib/money.mjs";
+import { currencySymbol, toMajor, toMinor } from "@/lib/money.mjs";
 import { ALERT_PCTS } from "@/lib/categoryPace.mjs";
 
 const EMAIL_ON = process.env.NEXT_PUBLIC_EMAIL_NOTIFICATIONS === "1";
@@ -79,14 +79,15 @@ export default function NotifSection({
     check();
   }, []);
 
-  const set = (patch: Partial<Settings>) => {
+  const alertSave = useSave();
+  const set = (patch: Partial<Settings>, saver = save) => {
     // The notification job reads hours in this time zone; keep it in step with the device.
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const sends = EMAIL_ON || here;
     const changes = sends && timezone && timezone !== settings.timezone ? { ...patch, timezone } : patch;
     if (!Object.keys(changes).length) return;
     onSaved(changes);
-    void save.run(() => savePreferences(createClient(), changes));
+    void saver.run(() => savePreferences(createClient(), changes));
   };
   const on = (k: keyof Settings) => settings[k] !== false;
   const alertPct = settings.category_alert_pct ?? 40;
@@ -95,7 +96,7 @@ export default function NotifSection({
   const saveMin = () => {
     const v = Number(minText);
     if (!Number.isFinite(v) || v < 0) return setMinText(String(toMajor(alertMin)));
-    if (toMinor(v) !== alertMin) set({ category_alert_min: toMinor(v) });
+    if (toMinor(v) !== alertMin) set({ category_alert_min: toMinor(v) }, alertSave);
   };
   const qOn = settings.quiet_hours_on !== false;
   const qFrom = settings.quiet_from ?? 22,
@@ -259,15 +260,11 @@ export default function NotifSection({
                         [
                           "push_category_alerts",
                           "Category alerts",
-                          `At 6:00 pm, when a category is ${alertPct}% above its usual pace and ${inr(alertMin)} over it`,
+                          `When a category is ${alertPct}% above your usual. Set the limits in Timing.`,
                         ],
-                        [
-                          "recaps",
-                          "Recaps",
-                          "When a cycle ends and on 1 January: what you saved, spent and skipped. By email too with the weekly summary",
-                        ],
-                      ] as const
-                    ).map(([k, label, sub], i) => (
+                        ["recaps", "Recaps", "When a pay cycle or a year ends", "By email too with the weekly summary"],
+                      ] as [keyof Settings, string, string, string?][]
+                    ).map(([k, label, sub, more], i) => (
                       <div
                         key={k}
                         className="flex items-center gap-3.5 px-4 py-3.5"
@@ -276,6 +273,7 @@ export default function NotifSection({
                         <div className="flex min-w-0 flex-1 flex-col">
                           <span className="text-sm font-semibold">{label}</span>
                           <span className="text-[13px] text-pretty text-muted">{sub}</span>
+                          {more && <span className="text-[13px] text-pretty text-ink-2">{more}</span>}
                         </div>
                         <Switch
                           on={on(k)}
@@ -363,34 +361,56 @@ export default function NotifSection({
             <option value={7}>A week before</option>
           </select>
         </Row>
-        <Row
-          label="Category alerts"
-          help="How far above its usual pace a category goes, and by how much, before you hear about it"
-          htmlFor="f-alert-pct"
-        >
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col gap-3 px-6 py-5 max-[480px]:px-[18px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex min-w-0 flex-[1_1_260px] flex-col">
+              <span className="text-sm font-semibold">Category alerts</span>
+              <span className="text-[13px] text-pretty text-muted">
+                {on("push_category_alerts")
+                  ? "A push when a category runs ahead of your usual for this point in the cycle"
+                  : "Push for category alerts is off. These limits apply when you turn it on."}
+              </span>
+            </div>
+            <SaveState status={alertSave.status} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm">
+            <label htmlFor="f-alert-pct" className="text-muted">
+              When spending is
+            </label>
             <select
               id="f-alert-pct"
+              aria-label="Category alerts"
               value={alertPct}
-              onChange={(e) => set({ category_alert_pct: +e.target.value as 25 | 40 | 60 })}
+              onChange={(e) => set({ category_alert_pct: +e.target.value as 25 | 40 | 60 }, alertSave)}
               className={`${SELECT} h-10 text-sm`}
             >
               {ALERT_PCTS.map((p) => (
                 <option key={p} value={p}>
-                  {p}% above
+                  {p}% above usual
                 </option>
               ))}
             </select>
-            <input
-              aria-label="Category alerts: at least this much over"
-              inputMode="decimal"
-              value={minText}
-              onChange={(e) => setMinText(e.target.value.replace(/[^\d.]/g, ""))}
-              onBlur={saveMin}
-              className={`${SELECT} h-10 w-28 text-sm`}
-            />
+            <label htmlFor="f-alert-min" className="text-muted">
+              and at least
+            </label>
+            <span className="relative flex items-center">
+              <span aria-hidden className="pointer-events-none absolute left-3 text-muted">
+                {currencySymbol()}
+              </span>
+              <input
+                id="f-alert-min"
+                aria-label="Category alerts: at least this much over"
+                inputMode="numeric"
+                maxLength={7}
+                value={minText}
+                onChange={(e) => setMinText(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                onBlur={saveMin}
+                className={`${SELECT} h-10 w-[124px] pl-7 text-sm`}
+              />
+            </span>
           </div>
-        </Row>
+          <span className="text-xs text-muted">Usual is your average for that category over the last 3 cycles.</span>
+        </div>
         <div className="flex flex-col gap-3.5 px-6 py-5">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
             <div className="flex min-w-0 flex-[1_1_260px] flex-col">

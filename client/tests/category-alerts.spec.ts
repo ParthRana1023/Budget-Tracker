@@ -14,7 +14,9 @@ test("category alerts: threshold and minimum save and stay", async ({ page }) =>
   const min = page.getByLabel("Category alerts: at least this much over");
   await expect(min).toHaveValue("500");
 
+  await expect(page.getByText("Usual is your average for that category over the last 3 cycles.")).toBeVisible();
   await pct.selectOption("25");
+  await expect(page.getByText("✓ Saved")).toBeVisible();
   await min.fill("300");
   await min.blur();
   await expect
@@ -31,4 +33,11 @@ test("category alerts: threshold and minimum save and stay", async ({ page }) =>
   await page.reload();
   await expect(page.getByLabel("Category alerts", { exact: true })).toHaveValue("25");
   await expect(page.getByLabel("Category alerts: at least this much over")).toHaveValue("300");
+
+  // With the push type off, the row says the limits wait for it.
+  await admin.from("user_settings").update({ push_category_alerts: false }).eq("user_id", userId);
+  await page.reload();
+  await expect(
+    page.getByText("Push for category alerts is off. These limits apply when you turn it on."),
+  ).toBeVisible();
 });
