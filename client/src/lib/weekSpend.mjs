@@ -15,6 +15,19 @@ const isRecurringEntry = (/** @type {{ external_id?: string | null }} */ t) =>
 const dayIndex = (/** @type {string} */ d) => (parseLocalDate(d).getDay() + 6) % 7;
 
 /**
+ * The flexible spending an entry counts for (your share, flexible parts only, uncategorised
+ * included); 0 for anything that isn't an everyday expense (income, card bill payments, spending
+ * from a goal's reserve, trip spending).
+ * @param {any} t @param {Map<string, { type: string }>} byId categories by id
+ */
+export function flexAmount(t, byId) {
+  if (t.type !== "expense" || t.from_reserve || t.trip_id) return 0;
+  return categoryParts(t)
+    .filter((p) => byId.get(p.category_id ?? "")?.type !== "fixed")
+    .reduce((s, p) => s + p.amount, 0);
+}
+
+/**
  * Flexible spending this week (Mon–Sun around today) against the usual for each weekday.
  * Counts what safe to spend counts as flexible: your share of everyday expenses (categoryParts:
  * less what others owe and what a goal paid), only the flexible parts of a split, uncategorised
@@ -27,10 +40,6 @@ const dayIndex = (/** @type {string} */ d) => (parseLocalDate(d).getDay() + 6) %
  */
 export function weekVsUsual({ transactions, categories, today, flexBudget, cycleDays }) {
   const byId = new Map(categories.map((c) => [c.id, c]));
-  const flexOf = (/** @type {any} */ t) =>
-    categoryParts(t)
-      .filter((p) => byId.get(p.category_id ?? "")?.type !== "fixed")
-      .reduce((s, p) => s + p.amount, 0);
   const label = (/** @type {any} */ t) => t.note?.trim() || byId.get(t.category_id)?.name || "Expense";
 
   const monday = addDaysStr(today, -dayIndex(today));
@@ -42,8 +51,8 @@ export function weekVsUsual({ transactions, categories, today, flexBudget, cycle
   /** @type {Map<string, { total: number, items: Array<{ label: string, amount: number }> }>} */
   const byDay = new Map();
   for (const t of expenses) {
-    if (t.from_reserve || t.trip_id || t.date < from || t.date > sunday) continue;
-    const amount = flexOf(t);
+    if (t.date < from || t.date > sunday) continue;
+    const amount = flexAmount(t, byId);
     if (!amount) continue;
     const d = byDay.get(t.date) ?? { total: 0, items: [] };
     d.total += amount;

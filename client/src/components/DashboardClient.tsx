@@ -1106,6 +1106,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                     transactions={txs}
                     today={today}
                     cycleDays={period.totalDays}
+                    cycleStart={period.startStr}
                     onLogAgain={(c) =>
                       needsNet(() =>
                         openExpense({ amount: c.amount, note: c.note, categoryId: c.category_id ?? undefined }),

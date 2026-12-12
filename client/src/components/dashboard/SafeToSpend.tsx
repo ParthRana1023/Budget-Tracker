@@ -8,6 +8,7 @@ import CountUp from "../ui/CountUp";
 import Reveal from "../ui/Reveal";
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { quickLogChips, weekVsUsual } from "@/lib/weekSpend.mjs";
+import { noSpendStreaks, weekStartOf } from "@/lib/streaks.mjs";
 import LogAgain from "./LogAgain";
 import WeekChart from "./WeekChart";
 
@@ -23,6 +24,7 @@ export default function SafeToSpend({
   transactions,
   today,
   cycleDays,
+  cycleStart,
   onLogAgain,
 }: {
   model: Model;
@@ -30,6 +32,8 @@ export default function SafeToSpend({
   transactions: Parameters<typeof weekVsUsual>[0]["transactions"];
   today: string;
   cycleDays: number;
+  /** This cycle's first day: no-spend days this cycle count from it. */
+  cycleStart: string;
   /** A Log again chip: opens Log expense pre-filled (handoff v9 §3.2). */
   onLogAgain: (chip: ReturnType<typeof quickLogChips>[number]) => void;
   /** This cycle's investment outflow (handoff v6 §1): shown apart from savings. */
@@ -44,6 +48,11 @@ export default function SafeToSpend({
   const week = useMemo(
     () => weekVsUsual({ transactions, categories, today, flexBudget: model.flexBudget, cycleDays }),
     [transactions, categories, today, model.flexBudget, cycleDays],
+  );
+  // No-spend streak (v10): Monday weeks, like the week chart above it.
+  const streak = useMemo(
+    () => noSpendStreaks({ transactions, categories, today, cycleStart, weekStart: weekStartOf(today) }),
+    [transactions, categories, today, cycleStart],
   );
   const chips = useMemo(() => quickLogChips({ transactions, categories, today }), [transactions, categories, today]);
   const lc = model.lastCycleChange;
@@ -108,6 +117,13 @@ export default function SafeToSpend({
         </p>
       </div>
       <WeekChart week={week} />
+      {streak.days.length > 0 && (
+        <p data-testid="no-spend-streak" className="m-0 text-[13px] text-muted">
+          {streak.current > 0
+            ? `${streak.current}-day no-spend streak · best ${streak.best}`
+            : `${streak.thisCycle} no-spend ${streak.thisCycle === 1 ? "day" : "days"} this cycle · best streak ${streak.best}`}
+        </p>
+      )}
       <LogAgain chips={chips} onLog={onLogAgain} />
       <div className="flex flex-col gap-2.5">
         <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">

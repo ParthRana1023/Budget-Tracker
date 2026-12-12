@@ -22,6 +22,7 @@ import {
   type Grouping,
 } from "@/lib/reports.mjs";
 import { spendByMethod } from "@/lib/paymentMethods.mjs";
+import { noSpendStreaks, weekStartOf } from "@/lib/streaks.mjs";
 import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
 import { useToast } from "./ui/Toast";
@@ -166,6 +167,23 @@ export default function ReportsView({
   const cur = hist[hist.length - 1],
     prev: Cycle | undefined = hist[hist.length - 2];
   const done = hist.filter((c) => !c.partial && c.entries.length > 0);
+  // No-spend days (v10) for the calendar: no flexible spending, bills and trips don't count.
+  const noSpend = useMemo(
+    () =>
+      new Set(
+        noSpendStreaks({
+          transactions,
+          categories,
+          today,
+          cycleStart: cur.period.startStr,
+          weekStart: weekStartOf(today, settings?.week_start ?? 1),
+        }).days,
+      ),
+    [transactions, categories, today, cur.period.startStr, settings?.week_start],
+  );
+  /** No-spend days among the first n days from start. */
+  const noSpendIn = (start: string, n: number) =>
+    Array.from({ length: n }, (_, k) => addDaysStr(start, k)).filter((d) => noSpend.has(d)).length;
   const shown = hist.slice(-range);
   const DAY = cur.period.daysElapsed,
     N = cur.period.totalDays;
@@ -687,8 +705,8 @@ export default function ReportsView({
               },
               {
                 label: "No-spend days",
-                value: `${cur.daily.slice(0, DAY).filter((v) => !v).length} of ${DAY}`,
-                note: `${prevName} had ${prev ? prev.daily.slice(0, DAY).filter((v) => !v).length : 0} by day ${DAY}`,
+                value: `${noSpendIn(cur.period.startStr, DAY)} of ${DAY}`,
+                note: `${prevName} had ${prev ? noSpendIn(prev.period.startStr, DAY) : 0} by day ${DAY}`,
                 color: "var(--muted)",
               },
             ]}
@@ -727,13 +745,15 @@ export default function ReportsView({
               ))}
               {cal.daily.map((v, i) => {
                 const date = addDaysStr(cal.period.startStr, i);
+                const none = noSpend.has(date);
                 return (
                   <button
                     key={i}
                     type="button"
                     disabled={date > today}
                     onClick={() => open(dayLabel(date, today), "Flexible spending", dayRows(cal, i + 1))}
-                    aria-label={`${shortDate(date)}: ${inr(v)}`}
+                    aria-label={`${shortDate(date)}: ${none ? "no spend" : inr(v)}`}
+                    data-no-spend={none || undefined}
                     className="flex aspect-square min-h-9 cursor-pointer flex-col items-start justify-between rounded-lg border border-line p-1.5 text-left disabled:cursor-default disabled:opacity-40"
                     style={{
                       background: v ? calShade(v) : "var(--track)",
@@ -741,6 +761,7 @@ export default function ReportsView({
                   >
                     <span className="text-[10px] text-muted">{+date.slice(8)}</span>
                     {v > 0 && <span className="tabular text-[10px] font-semibold text-ink">{inrShort(v)}</span>}
+                    {none && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-lime" title="No spend" />}
                   </button>
                 );
               })}
@@ -748,6 +769,7 @@ export default function ReportsView({
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <Key color="var(--lime)" label={dayShare > 0 ? `Up to ${inr(dayShare)} a day` : "Lower spend"} />
               <Key color="var(--warn)" label={dayShare > 0 ? "Over the day’s share" : "Higher spend"} />
+              {noSpend.size > 0 && <Key color="var(--lime)" label="No-spend day (dot)" />}
             </div>
           </section>
           <section className={`${CARD} flex-[2_1_300px]`}>
