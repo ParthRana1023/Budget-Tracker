@@ -64,6 +64,8 @@ import {
   type Tx,
 } from "./dashboard/types";
 import ExpenseDialog, { type ExpensePrefill } from "./dashboard/popups/ExpenseDialog";
+import BankDrafts, { type BankDraft } from "./dashboard/BankDrafts";
+import { toField } from "./dashboard/popups/parts";
 import IncomeDialog from "./dashboard/popups/IncomeDialog";
 import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
 import ReimburseDialog, { type ReimburseOpen } from "./dashboard/TripReimburse";
@@ -219,7 +221,9 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   // Popups.
   const [expense, setExpense] = useState<ExpensePrefill | null>(null);
-  const [income, setIncome] = useState<{ typed?: string } | null>(null);
+  const [income, setIncome] = useState<{ typed?: string; draft?: { id: string; name: string; date: string } } | null>(
+    null,
+  );
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
   // Record reimbursement for everyday expenses (Ledger).
@@ -858,6 +862,27 @@ export default function DashboardClient(props: DashboardClientProps) {
     toast(`Exported ${transactions.length} entries as CSV`);
   };
 
+  // A bank SMS draft (v10) opens Log expense or Record income, prefilled. Only an amount in the
+  // base currency is filled in; another currency is typed with the dialog's currency picker.
+  const logDraft = (d: BankDraft, categoryId: string | null) => {
+    const amount = d.currency === baseCurrency() ? d.amount : undefined;
+    if (d.kind === "credit")
+      return setIncome({
+        typed: amount === undefined ? undefined : toField(amount),
+        draft: { id: d.id, name: d.payee ?? "Bank credit", date: d.sms_date },
+      });
+    openExpense({
+      amount,
+      payee: d.payee ?? undefined,
+      note: d.payee ?? undefined,
+      date: d.sms_date,
+      categoryId: categoryId ?? undefined,
+      method: d.kind === "card" ? "credit_card" : d.upi_ref ? "upi" : null,
+      cardId: d.card_id,
+      draft: { id: d.id, key: d.dedupe_key },
+    });
+  };
+
   const popupCtx: PopupContext = {
     userId,
     today,
@@ -1069,6 +1094,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                   onDismiss={dismiss}
                 />
 
+                <BankDrafts ctx={popupCtx} onLog={(d, categoryId) => needsNet(() => logDraft(d, categoryId))()} />
+
                 <div className="flex flex-wrap gap-3.5">
                   <SafeToSpend
                     model={model}
@@ -1267,6 +1294,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         <IncomeDialog
           ctx={popupCtx}
           typed={income.typed}
+          draft={income.draft}
           onClose={() => setIncome(null)}
           onSwitch={(typed) => {
             setIncome(null);

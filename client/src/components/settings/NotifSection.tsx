@@ -35,6 +35,7 @@ import { Switch } from "../dashboard/popups/parts";
 import { AppIcon } from "../dashboard/InstallCard";
 import type { CreditCard, Settings } from "../dashboard/types";
 import { Card, Row, SaveState, SELECT, SectionHead, useSave } from "./parts";
+import BankSmsCard from "./BankSmsCard";
 
 const EMAIL_ON = process.env.NEXT_PUBLIC_EMAIL_NOTIFICATIONS === "1";
 const VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
@@ -397,6 +398,8 @@ export default function NotifSection({
           )}
         </div>
       </Card>
+
+      <BankSmsCard cards={cards} />
 
       <Dialog
         open={ask !== null}

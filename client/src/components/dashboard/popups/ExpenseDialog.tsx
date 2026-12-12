@@ -57,6 +57,12 @@ export type ExpensePrefill = {
   repeat?: boolean;
   /** "Use this money" on a reached goal: paid from it, outside safe to spend (handoff v5 §4). */
   fromGoal?: { id: string; name: string; held: number };
+  /** A bank SMS draft (v10): its date, payee, how it was paid, and the draft to mark logged. */
+  date?: string;
+  payee?: string;
+  method?: PaymentMethod | null;
+  cardId?: string | null;
+  draft?: { id: string; key: string };
 };
 const QUICK = [100, 250, 500, 1000, 2000];
 const LAST_METHOD_KEY = "sf-last-method";
@@ -116,19 +122,22 @@ export default function ExpenseDialog({
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: item ? toField(Number(item.amount)) : (prefill.typed ?? (prefill.amount ? toField(prefill.amount) : "")),
     categoryId: item?.category_id ?? prefill.categoryId ?? "",
-    date: today,
+    date: prefill.date ?? today,
     note: item?.name ?? prefill.note ?? "",
-    payee: "",
+    payee: prefill.payee ?? "",
     method: (itemThem
       ? null
       : item
         ? (item.payment_method ?? null)
-        : lastMethod(ctx.transactions)) as PaymentMethod | null,
+        : prefill.method !== undefined
+          ? prefill.method
+          : lastMethod(ctx.transactions)) as PaymentMethod | null,
     goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
     itemId: (item?.id ?? null) as string | null,
-    cardId: startCard ?? liveCards[0]?.id ?? null,
+    cardId:
+      (liveCards.some((c) => c.id === prefill.cardId) ? prefill.cardId : null) ?? startCard ?? liveCards[0]?.id ?? null,
     /** Split across categories (handoff v4 §7): rows of category and typed amount; null = one category. */
     split: null as Array<{ categoryId: string; amount: string }> | null,
     /** Others owe me part of this (handoff update): chips start with everyone who owes you now. */
@@ -265,6 +274,7 @@ export default function ExpenseDialog({
     const payee = form.payee.trim() || null;
     const supabase = createClient();
     const viaRecurring = !!form.itemId || form.repeat;
+    const draft = prefill.draft;
     // Card spend always names its card (handoff v5 §2; the database refuses it otherwise).
     const card_id = form.method === "credit_card" ? form.cardId : null;
     if (form.method === "credit_card" && !card_id) return setCardMissing(true);
@@ -304,6 +314,8 @@ export default function ExpenseDialog({
               card_id,
               ...typed.original,
               ...owedCols,
+              // Logged from a bank SMS: a second copy of the same SMS is then a duplicate.
+              ...(draft && { source: "sms", external_id: `sms:${draft.key}` }),
             })
             .select("id")
             .single()
@@ -356,6 +368,8 @@ export default function ExpenseDialog({
         return r;
       },
       async (txId) => {
+        if (draft && typeof txId === "string")
+          await supabase.rpc("log_bank_draft", { p_draft: draft.id, p_transaction: txId });
         rememberMethod(form.method);
         if (card_id)
           try {
@@ -379,6 +393,12 @@ export default function ExpenseDialog({
           async () => {
             const { data: row } = await supabase.from("transactions").select("external_id").eq("id", txId).single();
             const del = await supabase.from("transactions").delete().eq("id", txId);
+            // Undo puts a bank SMS draft back in the list.
+            if (!del.error && draft)
+              await supabase
+                .from("bank_drafts")
+                .update({ status: "new", transaction_id: null, done_at: null })
+                .eq("id", draft.id);
             // Undo also removes a schedule this entry created.
             const itemId = madeRule ? row?.external_id?.split(":")[1] : null;
             if (!del.error && itemId) return supabase.from("recurring_items").delete().eq("id", itemId);

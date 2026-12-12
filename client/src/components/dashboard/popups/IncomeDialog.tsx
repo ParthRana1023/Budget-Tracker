@@ -41,12 +41,15 @@ const TYPES: Array<[IncomeType, string, string]> = [
 export default function IncomeDialog({
   ctx,
   typed = "",
+  draft,
   onClose,
   onSwitch,
 }: {
   ctx: PopupContext;
   /** The amount as typed, carried over from the Expense tab. */
   typed?: string;
+  /** A bank SMS credit (v10): name and date to start with, and the draft to mark logged. */
+  draft?: { id: string; name: string; date: string };
   onClose: () => void;
   /** Opened from Add: the sheet shows Expense | Income tabs; switching passes the typed amount. */
   onSwitch?: (typed: string) => void;
@@ -55,9 +58,9 @@ export default function IncomeDialog({
   const keyboardOpen = useKeyboardInset() > 0;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: typed,
-    type: "salary" as IncomeType,
-    name: "",
-    date: today,
+    type: (draft ? "other" : "salary") as IncomeType,
+    name: draft?.name ?? "",
+    date: draft?.date ?? today,
     repeat: false,
     day: "",
     itemId: null as string | null,
@@ -179,9 +182,23 @@ export default function IncomeDialog({
         return r;
       },
       async (txId) => {
+        if (draft && typeof txId === "string")
+          await supabase.rpc("log_bank_draft", { p_draft: draft.id, p_transaction: txId });
         onClose();
         // The income row and its transaction are linked; deleting the transaction removes both.
-        const undo = typeof txId === "string" ? () => supabase.from("transactions").delete().eq("id", txId) : undefined;
+        const undo =
+          typeof txId === "string"
+            ? async () => {
+                const del = await supabase.from("transactions").delete().eq("id", txId);
+                // Undo puts a bank SMS draft back in the list.
+                if (!del.error && draft)
+                  await supabase
+                    .from("bank_drafts")
+                    .update({ status: "new", transaction_id: null, done_at: null })
+                    .eq("id", draft.id);
+                return del;
+              }
+            : undefined;
         await ctx.saved(
           countsFrom
             ? `Added ${inr(amount)} · counts toward the cycle starting ${shortDate(countsFrom)}`
