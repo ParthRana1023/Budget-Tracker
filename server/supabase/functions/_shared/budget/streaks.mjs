@@ -58,18 +58,24 @@ export function noSpendStreaks({ transactions, categories, today, cycleStart, we
 }
 
 /**
- * No-spend days between two dates (inclusive): how many, the longest run inside them, and the run
- * that reaches `end` (0 when `end` wasn't a no-spend day).
+ * No-spend days between two dates (inclusive): how many, the longest run inside them (with its first
+ * and last day; the earliest if two tie), and the run that reaches `end` (0 when `end` wasn't one).
  * @param {string[]} days sorted, as noSpendStreaks().days @param {string} start @param {string} end
  */
 export function streakIn(days, start, end) {
   const inside = days.filter((d) => d >= start && d <= end);
   let best = 0,
-    run = 0;
+    run = 0,
+    /** @type {string | null} */ bestFrom = null,
+    /** @type {string | null} */ bestTo = null;
   for (let i = 0; i < inside.length; i++) {
     run = i > 0 && addDaysStr(inside[i - 1], 1) === inside[i] ? run + 1 : 1;
-    if (run > best) best = run;
+    if (run > best) {
+      best = run;
+      bestFrom = inside[i - run + 1];
+      bestTo = inside[i];
+    }
   }
   const last = inside[inside.length - 1];
-  return { count: inside.length, best, current: last === end ? run : 0 };
+  return { count: inside.length, best, current: last === end ? run : 0, bestFrom, bestTo };
 }

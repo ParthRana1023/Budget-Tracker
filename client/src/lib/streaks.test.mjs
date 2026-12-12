@@ -104,7 +104,25 @@ test("best this cycle counts only the cycle's days; best ever keeps older runs",
 
 test("streakIn: count, best run and the run reaching the end", () => {
   const days = ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-06"];
-  assert.deepEqual(streakIn(days, "2026-11-01", "2026-11-06"), { count: 5, best: 3, current: 2 });
-  assert.deepEqual(streakIn(days, "2026-11-02", "2026-11-04"), { count: 2, best: 2, current: 0 });
-  assert.deepEqual(streakIn([], "2026-11-01", "2026-11-30"), { count: 0, best: 0, current: 0 });
+  assert.deepEqual(streakIn(days, "2026-11-01", "2026-11-06"), {
+    count: 5,
+    best: 3,
+    current: 2,
+    bestFrom: "2026-11-01",
+    bestTo: "2026-11-03",
+  });
+  assert.deepEqual(streakIn(days, "2026-11-02", "2026-11-04"), {
+    count: 2,
+    best: 2,
+    current: 0,
+    bestFrom: "2026-11-02",
+    bestTo: "2026-11-03",
+  });
+  assert.deepEqual(streakIn([], "2026-11-01", "2026-11-30"), {
+    count: 0,
+    best: 0,
+    current: 0,
+    bestFrom: null,
+    bestTo: null,
+  });
 });

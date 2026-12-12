@@ -322,7 +322,7 @@ Deno.serve(async (req) => {
               .select("id, name, target_amount, saved_before, parent_id")
               .eq("user_id", s.user_id),
             db.from("goal_contributions").select("goal_id, amount, date").eq("user_id", s.user_id),
-            db.from("trips").select("start_date").eq("user_id", s.user_id),
+            db.from("trips").select("id, name, start_date").eq("user_id", s.user_id),
           ]);
           const failedRead = [cats, items, txs, goals, contributions, trips].find((r) => r.error);
           if (failedRead) throw failedRead.error;

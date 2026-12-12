@@ -37,7 +37,7 @@ export default async function RecapPage({ params }: { params: Promise<{ period: 
     supabase.from("recurring_items").select("*").eq("user_id", user.id),
     supabase.from("savings_goals").select("*").eq("user_id", user.id),
     supabase.from("goal_contributions").select("goal_id, amount, date").eq("user_id", user.id),
-    supabase.from("trips").select("start_date").eq("user_id", user.id),
+    supabase.from("trips").select("id, name, start_date").eq("user_id", user.id),
     fetchAllTransactions(supabase),
   ]);
   const failed = [cats, items, goals, contributions, trips, txs].find((r) => r.error);
@@ -69,8 +69,8 @@ export default async function RecapPage({ params }: { params: Promise<{ period: 
   if (r.vsPrevious != null)
     cards.push([
       r.kind === "year" ? "Against the year before" : "Against the cycle before",
-      `${r.vsPrevious >= 0 ? "+" : "−"}${money(Math.abs(r.vsPrevious))}`,
-      r.vsPrevious >= 0 ? "more saved" : "less saved",
+      `${r.vsPrevious.diff >= 0 ? "+" : "−"}${money(Math.abs(r.vsPrevious.diff))}`,
+      `${r.vsPrevious.diff >= 0 ? "more" : "less"} ${r.vsPrevious.field}`,
     ]);
   cards.push(["Spent", money(r.spent), "bills, everyday and trips"]);
   if (r.bestWeek) cards.push(["Best week", money(r.bestWeek.spent), `week of ${day(r.bestWeek.start)}`]);
@@ -78,7 +78,7 @@ export default async function RecapPage({ params }: { params: Promise<{ period: 
     cards.push([
       "Biggest change",
       r.topCategoryChange.name,
-      `${r.topCategoryChange.deltaPct >= 0 ? "+" : ""}${r.topCategoryChange.deltaPct}%: ${money(r.topCategoryChange.amount)} against ${money(r.topCategoryChange.previous)}`,
+      `${r.topCategoryChange.deltaPct >= 0 ? "+" : ""}${r.topCategoryChange.deltaPct}%: ${money(r.topCategoryChange.amount)} against a usual ${money(r.topCategoryChange.usual)}`,
     ]);
   cards.push([
     "No-spend days",
@@ -93,7 +93,7 @@ export default async function RecapPage({ params }: { params: Promise<{ period: 
       `${money(r.topPayee.amount)} over ${r.topPayee.count} ${r.topPayee.count === 1 ? "entry" : "entries"}`,
     ]);
   if (r.closestGoal) cards.push(["Closest goal", r.closestGoal.name, `${r.closestGoal.pct}% of the way`]);
-  if (r.tripsTaken) cards.push(["Trips", String(r.tripsTaken), r.tripsTaken === 1 ? "trip taken" : "trips taken"]);
+  if (r.trips) cards.push(["Trips", r.trips.name, `Your share: ${money(r.trips.share)} of ${money(r.trips.total)}`]);
 
   return (
     <StatusShell>
