@@ -1538,6 +1538,7 @@ export function InvestmentsReport({
           <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
             {m.amount > 0 && <span className="tabular text-xs font-semibold text-ink-2">{inr(m.amount)}</span>}
             <span
+              data-grow="up"
               className="w-full max-w-11 rounded-t-md bg-lime"
               style={{
                 height: `${m.amount > 0 ? Math.max(4, (m.amount / top) * 80) : 1}px`,

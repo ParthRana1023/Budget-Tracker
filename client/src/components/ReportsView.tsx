@@ -402,9 +402,9 @@ export default function ReportsView({
                       style={{ bottom: h(c.income) }}
                     />
                   )}
-                  <span className="rounded-t-md bg-lime" style={{ height: h(c.saved + c.extraSaved) }} />
-                  <span className="bg-flex" style={{ height: h(c.flex) }} />
-                  <span className="bg-fixed" style={{ height: h(c.fixed) }} />
+                  <span data-grow="up" className="rounded-t-md bg-lime" style={{ height: h(c.saved + c.extraSaved) }} />
+                  <span data-grow="up" className="bg-flex" style={{ height: h(c.flex) }} />
+                  <span data-grow="up" className="bg-fixed" style={{ height: h(c.fixed) }} />
                 </button>
               );
             })}

@@ -555,6 +555,7 @@ export function InterestByMonth({ items, cur }: { items: ChartItem[]; cur: strin
             </span>
             <span
               title={`${mlab(m, yr)}: ${inr(iv[i].total)}`}
+              data-grow="up"
               className="w-full rounded-t"
               style={{
                 height: `${Math.max(2, (iv[i].total / max) * 100).toFixed(0)}%`,

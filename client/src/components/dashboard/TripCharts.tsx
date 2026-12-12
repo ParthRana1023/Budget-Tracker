@@ -660,6 +660,7 @@ export function AllTrips({
                     {inr(x.perDay)}
                   </span>
                   <span
+                    data-grow="up"
                     className={`block w-full max-w-14 rounded-md ${BAR}`}
                     style={{
                       height: `${(x.perDay / maxPD) * 100}%`,

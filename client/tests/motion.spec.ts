@@ -230,6 +230,35 @@ test("line bars wait for their card, then fill from empty one after another", as
   await expect.poll(widths, { timeout: 3000 }).toEqual([120, 180]);
 });
 
+test("column bars grow up from empty: a stacked column rises as one, the next column follows", async ({ page }) => {
+  await setUpAccount(page);
+  // Two columns like Month over month: a stacked one (two segments) and a single bar.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="probe" style="margin-top:300vh;display:flex;align-items:flex-end;gap:8px;height:100px;width:200px">
+        <div style="display:flex;flex-direction:column;justify-content:flex-end;height:100%;flex:1">
+          <span data-grow="up" style="height:30%;background:red"></span>
+          <span data-grow="up" style="height:50%;background:blue"></span>
+        </div>
+        <div style="display:flex;flex-direction:column;justify-content:flex-end;height:100%;flex:1">
+          <span data-grow="up" style="height:60%;background:green"></span>
+        </div>
+      </section>`,
+    );
+  });
+  const heights = () =>
+    page.$$eval("#probe [data-grow]", (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+  await page.waitForTimeout(300);
+  expect(await heights()).toEqual([0, 0, 0]); // held empty until it's on screen
+  const delays = await page.$$eval("#probe [data-grow]", (els) =>
+    els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
+  );
+  expect(delays).toEqual([0, 0, 80]); // a column's segments together, the next column after
+  await page.locator("#probe").scrollIntoViewIfNeeded();
+  await expect.poll(heights, { timeout: 3000 }).toEqual([30, 50, 60]);
+});
+
 test("reaching a goal bursts confetti, adding below the target doesn't", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);

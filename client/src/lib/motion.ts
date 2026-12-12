@@ -248,12 +248,18 @@ export function installCharts(): () => void {
   const played = new WeakSet<Element>();
   const grown = new WeakSet<Element>();
   const pending = new WeakMap<Element, Animation[]>();
+  // Start frames still waiting to play. Uninstalling cancels them, or one would hold its bar or line
+  // hidden for good (React Strict Mode installs twice in development).
+  const held = new Set<Animation>();
   const changedAt = new WeakMap<Element, number>();
   const view = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
-        pending.get(e.target)?.forEach((a) => a.play());
+        pending.get(e.target)?.forEach((a) => {
+          held.delete(a);
+          a.play();
+        });
         played.add(e.target);
         view.unobserve(e.target);
       }
@@ -275,24 +281,37 @@ export function installCharts(): () => void {
     if (reducedMotion()) return played.add(svg);
     const anims = drawIn(svg);
     if (!anims.length) return played.add(svg);
-    anims.forEach((a) => a.pause());
+    anims.forEach((a) => {
+      a.pause();
+      held.add(a);
+    });
     pending.set(svg, anims);
     view.observe(svg);
   };
   // HTML line bars (data-grow) fill from empty, left to right and one after another like the Safe to
   // spend bar, once their card (closest section) is in view. Bars added after that just show.
+  // data-grow="up" bars grow from the bottom instead: a stacked column's segments rise together as one
+  // column, and the columns follow each other left to right.
+  const size = (b: HTMLElement) => (b.dataset.grow === "up" ? "height" : "width");
   const grow = (bar: HTMLElement) => {
-    if (grown.has(bar) || !bar.style.width || reducedMotion()) return;
+    if (grown.has(bar) || !bar.style[size(bar)] || reducedMotion()) return;
     const group = bar.closest("section") ?? bar.parentElement!;
     if (played.has(group)) return grown.add(bar);
-    const bars = [...group.querySelectorAll<HTMLElement>("[data-grow]")].filter((b) => !grown.has(b) && b.style.width);
+    const bars = [...group.querySelectorAll<HTMLElement>("[data-grow]")].filter(
+      (b) => !grown.has(b) && b.style[size(b)],
+    );
+    const cols = new Map<Element | null, number>();
     const anims = bars.map((b, i) => {
       grown.add(b);
+      const prop = size(b);
+      if (!cols.has(b.parentElement)) cols.set(b.parentElement, cols.size);
+      const at = prop === "height" ? cols.get(b.parentElement)! : i;
       const a = b.animate(
-        { width: ["0px", b.style.width] },
-        { duration: 800, easing: easeOut, delay: Math.min(i, 8) * 80, fill: "backwards" },
+        { [prop]: ["0px", b.style[prop]] },
+        { duration: 800, easing: easeOut, delay: Math.min(at, 8) * 80, fill: "backwards" },
       );
       a.pause();
+      held.add(a);
       return a;
     });
     pending.set(group, [...(pending.get(group) ?? []), ...anims]);
@@ -363,6 +382,7 @@ export function installCharts(): () => void {
     watch.disconnect();
     view.disconnect();
     sized.disconnect();
+    held.forEach((a) => a.cancel());
   };
 }
 
