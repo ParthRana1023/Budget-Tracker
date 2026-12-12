@@ -237,6 +237,22 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
   await chips.nth(1).click();
   await expect(page.getByText("Flight").first()).toBeVisible();
 
+  // Switching trips mounts the trip's bar afresh, so it fills in again from empty.
+  await page.evaluate(() => (document.documentElement.dataset.motion = "full"));
+  await chips.nth(0).click();
+  await chips.nth(1).click();
+  await expect
+    .poll(() =>
+      hero
+        .locator("[data-grow]")
+        .first()
+        .evaluate((el) =>
+          el.getAnimations().some((a) => (a.effect as KeyframeEffect).getKeyframes()[0].width === "0px"),
+        ),
+    )
+    .toBe(true);
+  await page.evaluate(() => (document.documentElement.dataset.motion = "reduce"));
+
   // Dates over another open trip are refused.
   await page.getByRole("button", { name: "New trip" }).click();
   const form = page.getByRole("dialog", { name: "Where are you going?" });

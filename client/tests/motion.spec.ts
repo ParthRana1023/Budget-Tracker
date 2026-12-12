@@ -225,7 +225,7 @@ test("line bars wait for their card, then fill from empty one after another", as
   const delays = await page.$$eval("#probe [data-grow]", (els) =>
     els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
   );
-  expect(delays).toEqual([0, 80]); // the second segment follows the first
+  expect(delays).toEqual([300, 380]); // the second segment follows the first
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(widths, { timeout: 3000 }).toEqual([120, 180]);
 });
@@ -254,7 +254,7 @@ test("column bars grow up from empty: a stacked column rises as one, the next co
   const delays = await page.$$eval("#probe [data-grow]", (els) =>
     els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
   );
-  expect(delays).toEqual([0, 0, 80]); // a column's segments together, the next column after
+  expect(delays).toEqual([300, 300, 380]); // a column's segments together, the next column after
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(heights, { timeout: 3000 }).toEqual([30, 50, 60]);
 });

@@ -291,7 +291,8 @@ export function installCharts(): () => void {
   // HTML line bars (data-grow) fill from empty, left to right and one after another like the Safe to
   // spend bar, once their card (closest section) is in view. Bars added after that just show.
   // data-grow="up" bars grow from the bottom instead: a stacked column's segments rise together as one
-  // column, and the columns follow each other left to right.
+  // column, and the columns follow each other left to right. The first starts after 300ms, as on Safe to
+  // spend, so a bar at the top of a page grows once the page has risen in.
   const size = (b: HTMLElement) => (b.dataset.grow === "up" ? "height" : "width");
   const grow = (bar: HTMLElement) => {
     if (grown.has(bar) || !bar.style[size(bar)] || reducedMotion()) return;
@@ -308,7 +309,7 @@ export function installCharts(): () => void {
       const at = prop === "height" ? cols.get(b.parentElement)! : i;
       const a = b.animate(
         { [prop]: ["0px", b.style[prop]] },
-        { duration: 800, easing: easeOut, delay: Math.min(at, 8) * 80, fill: "backwards" },
+        { duration: 800, easing: easeOut, delay: 300 + Math.min(at, 8) * 80, fill: "backwards" },
       );
       a.pause();
       held.add(a);
