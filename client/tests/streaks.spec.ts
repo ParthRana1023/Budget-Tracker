@@ -3,6 +3,7 @@ import { asAdmin, setUpAccount, show } from "./helpers";
 
 // v10: Safe to spend shows the no-spend streak; a recurring bill doesn't break it.
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -34,6 +35,19 @@ test("no-spend streak: counts days since the last flexible spend, bills don't br
   await page.reload();
   await show(page, "Home");
   await expect(page.getByTestId("no-spend-streak").filter({ visible: true })).toHaveText(
-    "2-day no-spend streak · best 2",
+    "2-day no-spend streak · best 2 this cycle",
   );
+
+  // Reports › Spending habits calendar marks the finished no-spend days (when they're in this cycle).
+  if (ago(2).slice(0, 7) === ymd(now).slice(0, 7)) {
+    await page.goto("/reports");
+    await page.getByRole("tab", { name: /Spending habits/ }).click();
+    const day = (d: string) => `${Number(d.slice(8))} ${MON[Number(d.slice(5, 7)) - 1]}`;
+    await expect(page.getByRole("button", { name: `${day(ago(1))}: no-spend day` })).toHaveAttribute(
+      "data-no-spend",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: `${day(ago(3))}: no-spend day` })).toHaveCount(0);
+    await expect(page.getByTestId("no-spend-line")).toContainText("best streak 2 · on a 2-day streak");
+  }
 });

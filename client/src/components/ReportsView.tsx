@@ -22,7 +22,7 @@ import {
   type Grouping,
 } from "@/lib/reports.mjs";
 import { spendByMethod } from "@/lib/paymentMethods.mjs";
-import { noSpendStreaks, weekStartOf } from "@/lib/streaks.mjs";
+import { noSpendStreaks, streakIn, weekStartOf } from "@/lib/streaks.mjs";
 import { recapList } from "@/lib/recap.mjs";
 import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
@@ -615,6 +615,13 @@ export default function ReportsView({
       arr.map((v, k) => `${((k / n) * 600).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
     const proj = DAY ? (cur.flex / DAY) * N : 0;
     const cal = calPrev && prev ? prev : cur;
+    // The line under the legend (v10 §4): up to yesterday; the running streak only for this period.
+    const yesterday = addDaysStr(today, -1);
+    const calNs = streakIn(
+      [...noSpend],
+      cal.period.startStr,
+      cal.period.endStr < yesterday ? cal.period.endStr : yesterday,
+    );
     // Week start (Settings › Preferences): 1 Monday, 0 Sunday. Weekday indexes below are Mon=0..Sun=6.
     const weekStart = settings?.week_start ?? 1;
     const order = weekStart === 1 ? [0, 1, 2, 3, 4, 5, 6] : [6, 0, 1, 2, 3, 4, 5];
@@ -765,23 +772,32 @@ export default function ReportsView({
               ))}
               {cal.daily.map((v, i) => {
                 const date = addDaysStr(cal.period.startStr, i);
-                const none = noSpend.has(date);
+                // Only finished days: today and later are never marked.
+                const none = date < today && noSpend.has(date);
                 return (
                   <button
                     key={i}
                     type="button"
                     disabled={date > today}
                     onClick={() => open(dayLabel(date, today), "Flexible spending", dayRows(cal, i + 1))}
-                    aria-label={`${shortDate(date)}: ${none ? "no spend" : inr(v)}`}
+                    aria-label={`${shortDate(date)}: ${none ? "no-spend day" : inr(v)}`}
                     data-no-spend={none || undefined}
-                    className="flex aspect-square min-h-9 cursor-pointer flex-col items-start justify-between rounded-lg border border-line p-1.5 text-left disabled:cursor-default disabled:opacity-40"
+                    className="flex aspect-square min-h-9 cursor-pointer flex-col items-start justify-between rounded-lg border p-1.5 text-left disabled:cursor-default disabled:opacity-40"
                     style={{
-                      background: v ? calShade(v) : "var(--track)",
+                      background: none ? "var(--lime-soft)" : v ? calShade(v) : "var(--track)",
+                      borderColor: none ? "var(--lime)" : "var(--line)",
                     }}
                   >
-                    <span className="text-[10px] text-muted">{+date.slice(8)}</span>
-                    {v > 0 && <span className="tabular text-[10px] font-semibold text-ink">{inrShort(v)}</span>}
-                    {none && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-lime" title="No spend" />}
+                    <span className="text-[10px]" style={{ color: none ? "var(--lime-text)" : "var(--muted)" }}>
+                      {+date.slice(8)}
+                    </span>
+                    {none ? (
+                      <span aria-hidden className="text-[10px] leading-none text-lime-text">
+                        ●
+                      </span>
+                    ) : (
+                      v > 0 && <span className="tabular text-[10px] font-semibold text-ink">{inrShort(v)}</span>
+                    )}
                   </button>
                 );
               })}
@@ -789,8 +805,17 @@ export default function ReportsView({
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <Key color="var(--lime)" label={dayShare > 0 ? `Up to ${inr(dayShare)} a day` : "Lower spend"} />
               <Key color="var(--warn)" label={dayShare > 0 ? "Over the day’s share" : "Higher spend"} />
-              {noSpend.size > 0 && <Key color="var(--lime)" label="No-spend day (dot)" />}
+              <span className="flex items-center gap-1.5 text-xs text-muted">
+                <span className="h-3 w-[18px] rounded-[4px] border border-lime bg-lime-soft" />
+                No-spend day
+              </span>
             </div>
+            {calNs.count > 0 && (
+              <p data-testid="no-spend-line" className="m-0 text-[13px] text-ink-2">
+                {calNs.count} no-spend {calNs.count === 1 ? "day" : "days"} · best streak {calNs.best}
+                {!calPrev && calNs.current > 0 && ` · on a ${calNs.current}-day streak`}
+              </p>
+            )}
           </section>
           <section className={`${CARD} flex-[2_1_300px]`}>
             <Head title="By weekday" sub={`Average flexible spend, ${prev?.label ?? cur.label}–${cur.label}`} />

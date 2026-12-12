@@ -6,7 +6,7 @@ import { addDaysStr, effectiveDate } from "./cycle.mjs";
 import { cycleFor, parseLocalDate, paySchedule } from "./periods.mjs";
 import { categoryParts, counted } from "./split.mjs";
 import { flexAmount } from "./weekSpend.mjs";
-import { noSpendStreaks, weekStartOf } from "./streaks.mjs";
+import { noSpendStreaks, streakIn, weekStartOf } from "./streaks.mjs";
 
 const MON_L = [
   "January",
@@ -185,18 +185,17 @@ export function recap({
     if (pct < 100 && (!closestGoal || pct > closestGoal.pct)) closestGoal = { name: g.name, pct };
   }
 
-  const nsDays = noSpendStreaks({
-    transactions,
-    categories,
-    today: addDaysStr(end, 1),
-    cycleStart: period.start,
-    weekStart: period.start,
-  }).days.filter((d) => d >= period.start && d <= end);
-  let bestStreak = 0;
-  for (let i = 0, run = 0; i < nsDays.length; i++) {
-    run = i > 0 && addDaysStr(nsDays[i - 1], 1) === nsDays[i] ? run + 1 : 1;
-    if (run > bestStreak) bestStreak = run;
-  }
+  const ns = streakIn(
+    noSpendStreaks({
+      transactions,
+      categories,
+      today: addDaysStr(end, 1),
+      cycleStart: period.start,
+      weekStart: period.start,
+    }).days,
+    period.start,
+    end,
+  );
 
   const payees = new Map();
   for (const t of now.entries) {
@@ -220,8 +219,8 @@ export function recap({
     bestWeek,
     topCategoryChange,
     closestGoal,
-    noSpendDays: nsDays.length,
-    bestStreak,
+    noSpendDays: ns.count,
+    bestStreak: ns.best,
     biggestDay,
     topPayee,
     tripsTaken: trips.filter((t) => t.start_date >= period.start && t.start_date <= end).length,

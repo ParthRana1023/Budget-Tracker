@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ChevronRight, History } from "lucide-react";
+import { ChevronRight, Flame, History } from "lucide-react";
 import { inr, toMajor } from "@/lib/money.mjs";
 import { Legend } from "../DemoSplit";
 import CountUp from "../ui/CountUp";
@@ -54,6 +54,14 @@ export default function SafeToSpend({
     () => noSpendStreaks({ transactions, categories, today, cycleStart, weekStart: weekStartOf(today) }),
     [transactions, categories, today, cycleStart],
   );
+  // Best this cycle (handoff §4); a run reaching back before payday still counts in full.
+  const cycleBest = Math.max(streak.bestThisCycle, streak.current);
+  const streakText =
+    streak.current > 0
+      ? `${streak.current}-day no-spend streak · best ${cycleBest} this cycle`
+      : cycleBest >= 2
+        ? `Best no-spend streak · ${cycleBest} days`
+        : null;
   const chips = useMemo(() => quickLogChips({ transactions, categories, today }), [transactions, categories, today]);
   const lc = model.lastCycleChange;
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
@@ -115,15 +123,18 @@ export default function SafeToSpend({
           That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days, after{" "}
           {inr(model.savedTotal)} to savings and {inr(model.unpaidBills)} in bills still due.
         </p>
+        {streakText && (
+          <span
+            data-testid="no-spend-streak"
+            title={`Days with no flexible spending. Bills, card payments and transfers don’t count. Longest ever: ${streak.best} ${streak.best === 1 ? "day" : "days"}.`}
+            className="tabular flex min-h-[30px] items-center gap-1.5 self-start rounded-full bg-lime-soft px-3 text-[13px] font-semibold text-lime-text"
+          >
+            <Flame size={14} aria-hidden className="flex-none" />
+            {streakText}
+          </span>
+        )}
       </div>
       <WeekChart week={week} />
-      {streak.days.length > 0 && (
-        <p data-testid="no-spend-streak" className="m-0 text-[13px] text-muted">
-          {streak.current > 0
-            ? `${streak.current}-day no-spend streak · best ${streak.best}`
-            : `${streak.thisCycle} no-spend ${streak.thisCycle === 1 ? "day" : "days"} this cycle · best streak ${streak.best}`}
-        </p>
-      )}
       <LogAgain chips={chips} onLog={onLogAgain} />
       <div className="flex flex-col gap-2.5">
         <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">

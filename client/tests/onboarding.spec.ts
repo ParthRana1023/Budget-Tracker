@@ -15,7 +15,11 @@ test.describe("Onboarding", () => {
     await expect(page).toHaveURL(/\/onboarding$/);
 
     await expect(onboardingNext(page)).toHaveText("Skip for now");
-    for (let step = 1; step <= 5; step++) await onboardingNext(page).click();
+    // Wait for each step before the next click: a click during the step change is lost.
+    for (let step = 1; step <= 5; step++) {
+      await expect(page.getByText(`Step ${step} of 6`)).toBeVisible();
+      await onboardingNext(page).click();
+    }
 
     await expect(page.getByText("Step 6 of 6")).toBeVisible();
     await expect(summaryRow(page, "Take-home pay")).toContainText("Add later");

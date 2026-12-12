@@ -17,7 +17,8 @@ const isRecurring = (/** @type {{ external_id?: string | null }} */ t) => !!t.ex
 /**
  * @param {{ transactions: Array<any>, categories: Array<{ id: string, type: string }>, today: string,
  *   cycleStart: string, weekStart: string }} input weekStart: the first day of this week (Settings' week start)
- * @returns {{ current: number, best: number, thisCycle: number, thisWeek: number, days: string[] }}
+ * @returns {{ current: number, best: number, bestThisCycle: number, thisCycle: number, thisWeek: number, days: string[] }}
+ *   best: the longest run ever; bestThisCycle: the longest run counting this cycle's days only;
  *   days: every no-spend day from the first logged expense up to yesterday, oldest first
  */
 export function noSpendStreaks({ transactions, categories, today, cycleStart, weekStart }) {
@@ -29,7 +30,14 @@ export function noSpendStreaks({ transactions, categories, today, cycleStart, we
     if (!first || t.date < first) first = t.date;
     if (!isRecurring(t) && flexAmount(t, byId) > 0) spent.add(t.date);
   }
-  const out = { current: 0, best: 0, thisCycle: 0, thisWeek: 0, days: /** @type {string[]} */ ([]) };
+  const out = {
+    current: 0,
+    best: 0,
+    bestThisCycle: 0,
+    thisCycle: 0,
+    thisWeek: 0,
+    days: /** @type {string[]} */ ([]),
+  };
   if (!first) return out;
 
   let run = 0;
@@ -45,5 +53,23 @@ export function noSpendStreaks({ transactions, categories, today, cycleStart, we
     if (d >= weekStart) out.thisWeek++;
   }
   out.current = run;
+  out.bestThisCycle = streakIn(out.days, cycleStart, addDaysStr(today, -1)).best;
   return out;
+}
+
+/**
+ * No-spend days between two dates (inclusive): how many, the longest run inside them, and the run
+ * that reaches `end` (0 when `end` wasn't a no-spend day).
+ * @param {string[]} days sorted, as noSpendStreaks().days @param {string} start @param {string} end
+ */
+export function streakIn(days, start, end) {
+  const inside = days.filter((d) => d >= start && d <= end);
+  let best = 0,
+    run = 0;
+  for (let i = 0; i < inside.length; i++) {
+    run = i > 0 && addDaysStr(inside[i - 1], 1) === inside[i] ? run + 1 : 1;
+    if (run > best) best = run;
+  }
+  const last = inside[inside.length - 1];
+  return { count: inside.length, best, current: last === end ? run : 0 };
 }
