@@ -9,6 +9,7 @@ import { cardStatus, DUE_SOON_DAYS } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
 export { categoryAlerts } from "../_shared/budget/categoryPace.mjs";
+export { recap, recapPeriod } from "../_shared/budget/recap.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -133,7 +134,8 @@ export const WEEKLY_HOUR = 9;
  * Which channels each kind goes out on this run. Email needs the user's switch and a configured
  * sender; push needs the user's per-kind switch and at least one subscribed device.
  * Card bills are push only (handoff v4).
- * @param {{ email_notifications?: boolean, weekly_summary?: boolean, notify_due?: boolean, push_bills?: boolean, push_weekly?: boolean, push_cards?: boolean }} s
+ * Recaps (v10) go out with the weekly summary's email switch, and to every device unless turned off.
+ * @param {{ email_notifications?: boolean, weekly_summary?: boolean, notify_due?: boolean, push_bills?: boolean, push_weekly?: boolean, push_cards?: boolean, push_category_alerts?: boolean, recaps?: boolean }} s
  * @param {{ emailReady: boolean, pushReady: boolean, devices: number }} ctx
  */
 export function channels(s, { emailReady, pushReady, devices }) {
@@ -143,8 +145,37 @@ export function channels(s, { emailReady, pushReady, devices }) {
     weekly: { email: emailReady && !!s.weekly_summary, push: push && s.push_weekly !== false },
     cards: { push: push && s.push_cards !== false },
     category: { push: push && s.push_category_alerts !== false },
+    recap: {
+      email: emailReady && !!s.weekly_summary && s.recaps !== false,
+      push: push && s.recaps !== false,
+    },
   };
 }
+
+/**
+ * Recaps due on `today` (local): the cycle that just ended, on the new cycle's first 3 days (a
+ * missed hourly run catches up), and the year before, on 1–3 January. Each is claimed once.
+ * @param {any} settings @param {string} today YYYY-MM-DD @returns {string[]} recap keys
+ */
+export function recapsDue(settings, today) {
+  const keys = [];
+  const start = cycleOf(settings, today).startStr;
+  if (today <= addDays(start, 2)) keys.push(`cycle-${cycleOf(settings, addDays(start, -1)).startStr}`);
+  if (today.slice(5) <= "01-03") keys.push(`year-${Number(today.slice(0, 4)) - 1}`);
+  return keys;
+}
+
+/**
+ * Lock-screen text (and email subject and body) for a finished recap. Opens its page.
+ * @param {{ key: string, label: string, saved: number, savingsRate: number | null, noSpendDays: number }} r
+ * @param {string} [currency]
+ */
+export const recapPush = (r, currency = "INR") => ({
+  title: `Your ${r.label} recap is ready`,
+  body: `You saved ${money(r.saved, currency)}${r.savingsRate != null ? ` (${r.savingsRate}% of income)` : ""} and had ${r.noSpendDays} no-spend ${r.noSpendDays === 1 ? "day" : "days"}.`,
+  url: `/recap/${r.key}`,
+  tag: `recap:${r.key}`,
+});
 
 /** Category alerts go out once a day, from this local hour (the day's spending mostly logged). */
 export const ALERT_HOUR = 18;

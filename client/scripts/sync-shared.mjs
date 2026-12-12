@@ -23,6 +23,10 @@ export const SHARED = [
   "people.mjs",
   // Category alerts (v10).
   "categoryPace.mjs",
+  // Recaps (v10) and what they need.
+  "recap.mjs",
+  "streaks.mjs",
+  "weekSpend.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

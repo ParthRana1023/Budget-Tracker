@@ -17,6 +17,10 @@ import {
   ALERT_HOUR,
   categoryAlerts,
   categoryPush,
+  recap,
+  recapPeriod,
+  recapPush,
+  recapsDue,
   billPush,
   billsDueOn,
   cardPush,
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
     .from("user_settings")
     .select(
       // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
-      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+      "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
     )
     .or(filters.join(","));
   if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -110,7 +114,7 @@ Deno.serve(async (req) => {
       const subs = devices.get(s.user_id) ?? [];
       const on = channels(s, { emailReady, pushReady, devices: subs.length });
       let to = "";
-      if (on.bills.email || on.weekly.email) {
+      if (on.bills.email || on.weekly.email || on.recap.email) {
         const { data: user } = await db.auth.admin.getUserById(s.user_id);
         to = user?.user?.email ?? "";
       }
@@ -296,6 +300,50 @@ Deno.serve(async (req) => {
         for (const a of alerts) {
           if (await claim("bill", `category:${cycleStart}:${a.categoryId}`))
             sent += await push(subs, categoryPush(a, day, s.currency));
+        }
+      }
+
+      // Recaps (v10): the cycle that just ended and, in early January, the year before.
+      const recapEmail = on.recap.email && !!to;
+      if ((recapEmail || on.recap.push) && local.hour >= WEEKLY_HOUR) {
+        for (const key of recapsDue(s, local.date)) {
+          const period = recapPeriod(key, s);
+          if (!period || !(await claim("bill", `recap:${key}`))) continue;
+          const [cats, items, txs, goals, contributions, trips] = await Promise.all([
+            db.from("categories").select("*").eq("user_id", s.user_id),
+            db.from("recurring_items").select("*").eq("user_id", s.user_id),
+            db
+              .from("transactions")
+              .select("*")
+              .eq("user_id", s.user_id)
+              .gte("date", addDays(period.previous.start, -62)),
+            db
+              .from("savings_goals")
+              .select("id, name, target_amount, saved_before, parent_id")
+              .eq("user_id", s.user_id),
+            db.from("goal_contributions").select("goal_id, amount, date").eq("user_id", s.user_id),
+            db.from("trips").select("start_date").eq("user_id", s.user_id),
+          ]);
+          const failedRead = [cats, items, txs, goals, contributions, trips].find((r) => r.error);
+          if (failedRead) throw failedRead.error;
+          const r = recap({
+            period,
+            transactions: inTodaysBase(txs.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+            categories: cats.data ?? [],
+            settings: s,
+            today: local.date,
+            goals: goals.data ?? [],
+            contributions: contributions.data ?? [],
+            trips: trips.data ?? [],
+          });
+          // Nothing logged in the period: no recap.
+          if (!r.income && !r.spent && !r.saved) continue;
+          const msg = recapPush(r, s.currency);
+          if (recapEmail) {
+            await sendEmail(to, msg.title, `${msg.body} See it all: ${env("APP_URL")}${msg.url}`);
+            sent++;
+          }
+          if (on.recap.push) sent += await push(subs, msg);
         }
       }
     } catch (e) {

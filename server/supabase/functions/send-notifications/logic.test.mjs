@@ -7,6 +7,8 @@ import {
   cardPush,
   categoryAlerts,
   categoryPush,
+  recapPush,
+  recapsDue,
   cardReminders,
   channels,
   inTodaysBase,
@@ -82,12 +84,14 @@ test("channels: email needs a sender and the switch, push needs a device and the
     weekly: { email: false, push: false },
     cards: { push: true },
     category: { push: true },
+    recap: { email: false, push: true },
   });
   assert.deepEqual(channels(s, { emailReady: false, pushReady: true, devices: 0 }), {
     bills: { email: false, push: false },
     weekly: { email: false, push: false },
     cards: { push: false },
     category: { push: false },
+    recap: { email: false, push: false },
   });
   assert.equal(
     channels({ ...s, push_category_alerts: false }, { emailReady: true, pushReady: true, devices: 1 }).category.push,
@@ -321,4 +325,36 @@ test("category alert push: what it says and where it opens", () => {
 test("the job's categoryAlerts is the shared Dashboard maths", () => {
   const r = categoryAlerts({ transactions: [], categories: [], settings: { month_start_day: 1 }, today: "2026-12-12" });
   assert.deepEqual(r, { cycleStart: "2026-12-01", day: 12, alerts: [] });
+});
+
+test("recaps: email with the weekly summary, push unless turned off", () => {
+  const ctx = { emailReady: true, pushReady: true, devices: 1 };
+  assert.deepEqual(channels({ weekly_summary: true }, ctx).recap, { email: true, push: true });
+  assert.deepEqual(channels({ weekly_summary: true, recaps: false }, ctx).recap, { email: false, push: false });
+});
+
+test("recapsDue: the cycle that ended, for 3 days, and the year on 1-3 January", () => {
+  const s = { month_start_day: 1, plan_changes: [] };
+  assert.deepEqual(recapsDue(s, "2026-12-01"), ["cycle-2026-11-01"]);
+  assert.deepEqual(recapsDue(s, "2026-12-03"), ["cycle-2026-11-01"]);
+  assert.deepEqual(recapsDue(s, "2026-12-04"), []);
+  assert.deepEqual(recapsDue(s, "2027-01-02"), ["cycle-2026-12-01", "year-2026"]);
+  assert.deepEqual(recapsDue({ month_start_day: 25, plan_changes: [] }, "2027-01-02"), ["year-2026"]);
+});
+
+test("recapPush: saved, rate and no-spend days, opening the recap", () => {
+  const msg = recapPush({
+    key: "cycle-2026-11-01",
+    label: "November 2026",
+    saved: 2000000,
+    savingsRate: 20,
+    noSpendDays: 1,
+  });
+  assert.equal(msg.title, "Your November 2026 recap is ready");
+  assert.match(msg.body, /^You saved .*20,000.* \(20% of income\) and had 1 no-spend day\.$/);
+  assert.equal(msg.url, "/recap/cycle-2026-11-01");
+  assert.doesNotMatch(
+    recapPush({ key: "year-2026", label: "2026", saved: 0, savingsRate: null, noSpendDays: 3 }).body,
+    /income/,
+  );
 });

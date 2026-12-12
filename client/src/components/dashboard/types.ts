@@ -174,6 +174,8 @@ export interface Settings {
   push_category_alerts?: boolean;
   category_alert_pct?: 25 | 40 | 60;
   category_alert_min?: number;
+  /** Recaps (v10): when a cycle ends and each 1 January, by push and (with weekly_summary) email. */
+  recaps?: boolean;
 }
 
 /** A credit card (credit_cards; lib/cards.mjs). Removing one archives it. */

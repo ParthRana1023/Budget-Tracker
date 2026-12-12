@@ -23,6 +23,7 @@ import {
 } from "@/lib/reports.mjs";
 import { spendByMethod } from "@/lib/paymentMethods.mjs";
 import { noSpendStreaks, weekStartOf } from "@/lib/streaks.mjs";
+import { recapList } from "@/lib/recap.mjs";
 import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
 import { useToast } from "./ui/Toast";
@@ -239,6 +240,24 @@ export default function ReportsView({
   // Investments (handoff v5 §6): on Overview after Savings rate, once there are any.
   const invSection = onInvestments && (investments.length > 0 || interest.length > 0) && (
     <InvestmentsReport investments={investments} interest={interest} today={today} onOpen={onInvestments} />
+  );
+  // Recaps (v10): finished cycles and years, each on its own page (/recap/<key>).
+  const recaps = recapList({ transactions, settings, today });
+  const recapSection = recaps.length > 0 && (
+    <section data-testid="recap-list" className={CARD}>
+      <Head title="Recaps" sub="Your finished cycles and years" />
+      <div className="flex flex-wrap gap-2">
+        {recaps.map((r) => (
+          <a
+            key={r.key}
+            href={`/recap/${r.key}`}
+            className="flex h-10 items-center rounded-full border border-line-2 bg-tile px-4 text-[13px] font-semibold hover:border-ink-2"
+          >
+            {r.label}
+          </a>
+        ))}
+      </div>
+    </section>
   );
   const overview = () => {
     const soFar = cur.flex,
@@ -501,6 +520,7 @@ export default function ReportsView({
         </section>
 
         {invSection}
+        {recapSection}
 
         <div className="flex flex-wrap gap-3.5">
           <section className={`${CARD} flex-[3_1_480px]`}>

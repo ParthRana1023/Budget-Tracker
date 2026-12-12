@@ -261,6 +261,11 @@ export default function NotifSection({
                           "Category alerts",
                           `At 6:00 pm, when a category is ${alertPct}% above its usual pace and ${inr(alertMin)} over it`,
                         ],
+                        [
+                          "recaps",
+                          "Recaps",
+                          "When a cycle ends and on 1 January: what you saved, spent and skipped. By email too with the weekly summary",
+                        ],
                       ] as const
                     ).map(([k, label, sub], i) => (
                       <div
