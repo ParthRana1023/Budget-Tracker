@@ -1,12 +1,13 @@
 "use client";
 
 // More (design handoff v3, Mobile; phones only): Plan rows (Bills, Budgets, Goals, and since v9
-// Trips, Investments, People) with a live summary, then You (Settings, Account profile, Theme, Sign out).
+// Trips, Investments, People) with a live summary, then You (Recaps, Settings, Account profile, Theme, Sign out).
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   CalendarClock,
+  CalendarRange,
   ChevronRight,
   Download,
   Gauge,
@@ -95,6 +96,11 @@ export default function More({
             <span className="text-[13px] text-muted">Home screen</span>
           </button>
         )}
+        <Link href="/recap" className={ROW_Y}>
+          <CalendarRange size={18} aria-hidden className="flex-none text-ink-2" />
+          <span className="flex-1">Recaps</span>
+          {chevron}
+        </Link>
         <Link href="/settings" className={ROW_Y}>
           <SettingsIcon size={18} aria-hidden className="flex-none text-ink-2" />
           <span className="flex-1">Settings</span>

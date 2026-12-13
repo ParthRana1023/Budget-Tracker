@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
+import { CalendarRange, Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
 import { MENU, SPRING } from "@/lib/motion";
@@ -249,6 +249,10 @@ function AccountMenu({
             <Link role="menuitem" href="/settings/account" onClick={() => close(false)} className={ITEM}>
               <User size={15} className="flex-none" />
               Account profile
+            </Link>
+            <Link role="menuitem" href="/recap" onClick={() => close(false)} className={ITEM}>
+              <CalendarRange size={15} className="flex-none" />
+              Recaps
             </Link>
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>
               <SettingsIcon size={15} className="flex-none" />

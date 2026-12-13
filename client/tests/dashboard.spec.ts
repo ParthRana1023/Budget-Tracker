@@ -170,6 +170,8 @@ test.describe("Dashboard", () => {
     // Trips, Investments and People moved to the header pills (handoff v9 §1.2).
     await expect(menu.getByRole("menuitem", { name: /Trips|Investments|People/ })).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Recaps" })).toBeFocused(); // v10, above Settings
+    await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
