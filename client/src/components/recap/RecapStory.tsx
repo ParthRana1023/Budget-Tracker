@@ -2,12 +2,15 @@
 
 // Recap story viewer (handoff v10 §5.1, Recap.dc.html): 10 full-screen cards. Tap the right two-thirds
 // for next and the left third for back, swipe over 40px, or use the arrow keys; Escape or Close goes
-// back to /recap. The fade turns off with reduced motion (globals.css data-motion).
+// back to /recap. The fade turns off with reduced motion (globals.css data-motion). Share opens the
+// image sheet (v11); the page link itself only works signed in, so it is never shared.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Share, X } from "lucide-react";
 import type { RecapCard, Theme } from "./recapCards";
+import RecapShareSheet from "./RecapShareSheet";
+import type { ShareContent } from "@/lib/recapShare.mjs";
 
 const THEME: Record<Theme, { bg: string; fg: string; btn: string; track: string }> = {
   lime: { bg: "#c6f432", fg: "#0b0b0c", btn: "rgba(11,11,12,.12)", track: "rgba(11,11,12,.18)" },
@@ -16,21 +19,28 @@ const THEME: Record<Theme, { bg: string; fg: string; btn: string; track: string 
 };
 
 export default function RecapStory({
+  id,
   title,
   range,
   left,
   cards,
+  share,
 }: {
+  /** The recap key, e.g. 'cycle-2026-10-01'. */
+  id: string;
   title: string;
   range: string;
   /** '14 days left' for a period still running, else null. */
   left: string | null;
   cards: RecapCard[];
+  /** The share image's words, with amounts hidden and shown. */
+  share: { hidden: ShareContent; shown: ShareContent };
 }) {
   const router = useRouter();
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(true);
   const [toast, setToast] = useState("");
+  const [sharing, setSharing] = useState(false);
   const region = useRef<HTMLDivElement>(null);
   const x0 = useRef<number | null>(null);
   const swiped = useRef(false);
@@ -55,6 +65,8 @@ export default function RecapStory({
   useEffect(() => {
     region.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
+      // The share sheet handles its own keys (Escape closes it, not the story).
+      if (sharing) return;
       if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "Escape") close();
@@ -65,29 +77,12 @@ export default function RecapStory({
       clearTimeout(fadeT.current);
       clearTimeout(toastT.current);
     };
-  }, [go, close]);
+  }, [go, close, sharing]);
 
   const flash = (t: string) => {
     clearTimeout(toastT.current);
     setToast(t);
     toastT.current = setTimeout(() => setToast(""), 2400);
-  };
-  const share = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `${title} recap · SaveFirst`, url });
-        return;
-      } catch (e) {
-        if ((e as Error)?.name === "AbortError") return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      flash("Link copied");
-    } catch {
-      flash("Couldn’t copy the link");
-    }
   };
   // The click that ends a swipe isn't a tap.
   const tap = (dir: number) => () => {
@@ -142,7 +137,7 @@ export default function RecapStory({
             <span className="text-[12px] opacity-75">{range}</span>
           </div>
           {[
-            { label: "Share this recap", on: share, icon: <Share size={17} aria-hidden /> },
+            { label: "Share this recap", on: () => setSharing(true), icon: <Share size={17} aria-hidden /> },
             { label: "Close recap", on: close, icon: <X size={17} aria-hidden /> },
           ].map((b) => (
             <button
@@ -208,6 +203,14 @@ export default function RecapStory({
           className="absolute top-[110px] right-0 bottom-[90px] z-[1] w-[66%] cursor-e-resize border-0 bg-transparent"
         />
       </div>
+      <RecapShareSheet
+        open={sharing}
+        onClose={() => setSharing(false)}
+        title={title}
+        id={id}
+        content={share}
+        onToast={flash}
+      />
       {toast && (
         <div
           role="status"

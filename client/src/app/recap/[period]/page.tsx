@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { recap, recapPeriod } from "@/lib/recap.mjs";
 import RecapStory from "@/components/recap/RecapStory";
 import { recapCards, recapRange, recapTitle } from "@/components/recap/recapCards";
+import { recapShareContent } from "@/lib/recapShare.mjs";
 import { loadRecapData } from "../load";
 
 export const metadata: Metadata = { title: "Recap · SaveFirst" };
@@ -15,12 +16,16 @@ export default async function RecapPage({ params }: { params: Promise<{ period: 
   const period = recapPeriod(key, d.settings);
   if (!period) notFound();
   const r = recap({ period, ...d });
+  const title = recapTitle(r);
+  const content = (showAmounts: boolean) => recapShareContent(r, { title, money: d.money, showAmounts });
   return (
     <RecapStory
-      title={recapTitle(r)}
+      id={key}
+      title={title}
       range={recapRange(r)}
       left={r.partial ? `${r.daysLeft} ${r.daysLeft === 1 ? "day" : "days"} left` : null}
       cards={recapCards(r, d.money)}
+      share={{ hidden: content(false), shown: content(true) }}
     />
   );
 }

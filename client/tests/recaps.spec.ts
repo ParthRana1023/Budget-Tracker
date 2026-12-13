@@ -71,11 +71,28 @@ test("recaps: the list opens last cycle's story, which steps through and closes"
   await expect(card).toContainText("Swiggy");
   await expect(card).toContainText("1 payment · ₹500.");
 
-  // Share without the Web Share API copies the link.
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
+  // Share opens the image sheet (v11): amounts off by default; without file sharing the image is saved.
+  await page.evaluate(() => Object.defineProperty(navigator, "canShare", { value: undefined, configurable: true }));
   await story.getByRole("button", { name: "Share this recap" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Link copied" })).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "Share this recap" });
+  const preview = sheet.getByRole("img", { name: /Preview of the image/ });
+  await expect(preview).toContainText("20%");
+  await expect(preview).toContainText("of what came in went to savings");
+  await expect(preview).not.toContainText("₹");
+  await sheet.getByRole("switch", { name: "Show amounts" }).click();
+  await expect(preview).toContainText("₹20,000");
+  await sheet.getByRole("radio", { name: "Square · 1:1" }).click();
+  await expect(sheet.getByRole("radio", { name: "Square · 1:1" })).toHaveAttribute("aria-checked", "true");
+  const download = page.waitForEvent("download");
+  await sheet.getByRole("button", { name: "Share image" }).click();
+  expect((await download).suggestedFilename()).toBe(`savefirst-cycle-${on(1)}-recap.png`);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Sharing isn’t available here, so the image was saved" }),
+  ).toBeVisible();
+  // Escape closes the sheet, not the story.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(story).toContainText("8 of 10");
 
   for (let n = 0; n < 2; n++) await page.keyboard.press("ArrowRight");
   await expect(story).toContainText("10 of 10");

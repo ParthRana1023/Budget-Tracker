@@ -45,6 +45,8 @@ export const updateSession = async (request: NextRequest) => {
     path === "/offline" ||
     path === "/goodbye" ||
     path === "/email-settings" ||
+    // Link-preview images (v11), fetched by chat apps that never sign in.
+    /\/opengraph-image(?:-[\w-]+)?$/.test(path) ||
     DOC_PATHS.includes(path) ||
     path === "/session-expired";
 

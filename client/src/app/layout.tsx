@@ -45,6 +45,11 @@ export const metadata: Metadata = {
   title: "SaveFirst - Personal Budget Tracker",
   description: "Savings-first budgeting web app with live Safe-to-Spend tracking",
   manifest: "/manifest.json",
+  // Link previews (v11): absolute image URLs from APP_URL (Vercel's own address when unset), and
+  // the large card on X; each site route's opengraph-image.tsx supplies the image.
+  ...(process.env.APP_URL && { metadataBase: new URL(process.env.APP_URL) }),
+  openGraph: { siteName: "SaveFirst", type: "website" },
+  twitter: { card: "summary_large_image" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

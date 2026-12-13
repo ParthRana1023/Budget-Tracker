@@ -132,4 +132,21 @@ test.describe("Site pages", () => {
     await expect(header.getByRole("link", { name: "Get started" })).toHaveCount(0);
     await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   });
+  test("link previews: every site page and the landing carry a 1200×630 image that loads signed out", async ({
+    page,
+    request,
+  }) => {
+    // Eight pages and images in one test: more than the default 30 s on a busy machine.
+    test.setTimeout(90_000);
+    for (const path of ["/", "/about", "/whats-new", "/faq", "/help", "/contact", "/privacy", "/terms"]) {
+      await page.goto(path);
+      const og = page.locator('meta[property="og:image"]');
+      await expect(og, path).toHaveCount(1);
+      await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+      const img = await request.get(new URL((await og.getAttribute("content"))!).pathname, { maxRedirects: 0 });
+      expect(img.status(), path).toBe(200);
+      expect(img.headers()["content-type"]).toBe("image/png");
+    }
+  });
 });
