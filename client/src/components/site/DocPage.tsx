@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { longDate, POLICY_VERSION } from "@/lib/appNotices.mjs";
 import DocsNav, { type TocItem } from "./DocsNav";
 
-/** Date the legal pages were last changed; also their "Applies from" date. */
-export const POLICY_DATE = "13 December 2026";
+/** Date the legal pages were last changed; also their "Applies from" date (lib/appNotices.mjs). */
+export const POLICY_DATE = longDate(POLICY_VERSION);
 
 /**
  * Doc page body (design handoff v11): hero, then the side nav and the article.

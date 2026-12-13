@@ -3,7 +3,10 @@
 // app actually does. The newest date also marks the "what's new" notice as seen (Phase 4).
 
 /** @typedef {"New" | "Improved" | "Fixed"} Tag */
-/** @typedef {{ id: string, date: string, label: string, headline: string, items: Array<[Tag, string]> }} Release */
+/**
+ * `highlights`: up to three short lines for the Dashboard's what's new notice (else the first items).
+ * @typedef {{ id: string, date: string, label: string, headline: string, highlights?: string[], items: Array<[Tag, string]> }} Release
+ */
 
 /** @type {Release[]} */
 export const RELEASES = [
@@ -12,6 +15,11 @@ export const RELEASES = [
     date: "2026-12-13",
     label: "13 Dec 2026",
     headline: "Bank messages, recaps and streaks",
+    highlights: [
+      "Forward bank texts and log them as drafts",
+      "A recap story for every cycle and year",
+      "No-spend streaks and category alerts",
+    ],
     items: [
       [
         "New",
@@ -20,7 +28,7 @@ export const RELEASES = [
       ["New", "Recaps: a short story for every pay cycle and every year, with a list of past ones."],
       ["New", "No-spend streaks on the dashboard, counted from real entries."],
       ["New", "Category alerts when a category runs well above your usual."],
-      ["New", "About, Help, FAQ and policy pages."],
+      ["New", "About, Help, FAQ, Contact and policy pages, and Send feedback in the account menu."],
     ],
   },
   {

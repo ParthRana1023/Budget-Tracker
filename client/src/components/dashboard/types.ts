@@ -151,6 +151,9 @@ export interface Settings {
   cash_from?: string | null;
   cash_low?: number | null;
   onboarded_at?: string | null;
+  /** v11: the policy version (YYYY-MM-DD) accepted, and when (sign-up or accept_policy). */
+  policy_version?: string | null;
+  policy_accepted_at?: string | null;
   /** Settings › Notifications (Notices on the Dashboard; email is backend-only for now). */
   notify_due?: boolean;
   notify_warn?: boolean;

@@ -25,6 +25,7 @@ export const PREF_KEYS = [
   "sf-visits",
   "sf-install-dismissed",
   "sf-installed",
+  "sf-version-seen",
 ];
 /** Per-user keys with this prefix are Preferences too ("Which card" remembers the last card). */
 export const PREF_PREFIXES = ["sf-last-card:"];

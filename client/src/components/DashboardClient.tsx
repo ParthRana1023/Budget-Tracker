@@ -79,6 +79,7 @@ import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
 import { setPref } from "@/lib/consent.mjs";
+import AppNotices from "./dashboard/AppNotices";
 import CookieBanner from "./CookieBanner";
 
 /** What last payday did with the old cycle's leftover (cycle_rollovers). */
@@ -1270,6 +1271,9 @@ export default function DashboardClient(props: DashboardClientProps) {
           </>
         )}
         <CookieBanner nav />
+        {settings && (
+          <AppNotices policyVersion={settings.policy_version} policyAcceptedAt={settings.policy_accepted_at} />
+        )}
         <BottomNav
           current={NAV_TAB[view]}
           onGo={(t) => go(t === "home" ? "dashboard" : t)}

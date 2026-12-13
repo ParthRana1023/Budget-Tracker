@@ -33,6 +33,7 @@ const PREFERENCES: Row[] = [
     "Until cleared",
   ],
   ["sf-visits, sf-install-dismissed, sf-installed", "When to offer installing the app.", "Until cleared"],
+  ["sf-version-seen", "The latest What’s new you’ve seen, so its notice shows once.", "Until cleared"],
 ];
 const OFFLINE: Row[] = [
   [

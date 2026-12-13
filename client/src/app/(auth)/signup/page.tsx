@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { authErrorFor, isValidEmail } from "@/lib/auth.mjs";
+import { POLICY_VERSION } from "@/lib/appNotices.mjs";
 import {
   AuthAlert,
   AuthHeading,
@@ -36,7 +38,11 @@ export default function SignupPage() {
     const { data, error } = await createClient().auth.signUp({
       email: email.trim(),
       password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/confirm?next=/dashboard` },
+      // handle_new_user records the policy version agreed to below.
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/confirm?next=/dashboard`,
+        data: { policy_version: POLICY_VERSION },
+      },
     });
     if (error) {
       setBusy(null);
@@ -87,6 +93,17 @@ export default function SignupPage() {
         />
         <SubmitButton id="signup-submit-btn" busy={busy} label="Create account" />
       </form>
+      <p className="m-0 text-[13px] text-pretty text-muted">
+        By creating an account, with email or Google, you agree to the{" "}
+        <Link href="/terms" className="underline underline-offset-[3px] hover:text-ink">
+          Terms of service
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="underline underline-offset-[3px] hover:text-ink">
+          Privacy policy
+        </Link>
+        .
+      </p>
       <SwitchLine text="Already have an account?" href="/login" link="Sign in" />
     </>
   );
