@@ -1,0 +1,189 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import DocPage, { DocRows, DocSection, POLICY_DATE } from "@/components/site/DocPage";
+
+export const metadata: Metadata = { title: "Privacy policy · SaveFirst" };
+
+const TOC = [
+  { id: "p-who", title: "Who we are" },
+  { id: "p-collect", title: "What we collect" },
+  { id: "p-use", title: "How we use it" },
+  { id: "p-share", title: "Who we share it with" },
+  { id: "p-keep", title: "How long we keep it" },
+  { id: "p-rights", title: "Your rights" },
+  { id: "p-security", title: "Security" },
+  { id: "p-children", title: "Children" },
+  { id: "p-changes", title: "Changes to this policy" },
+  { id: "p-contact", title: "Questions and complaints" },
+];
+
+// Facts here follow the app: retention from delete_my_account, bank_drafts and sign_in_events
+// clean-up in savefirst_full_setup.sql; processors from the code.
+export default function PrivacyPage() {
+  return (
+    <DocPage
+      eyebrow="Privacy policy"
+      title={
+        <>
+          Your money data, <em>and what we do with it.</em>
+        </>
+      }
+      updated={POLICY_DATE}
+      toc={TOC}
+    >
+      <div className="mb-8 flex flex-col gap-3 rounded-[20px] bg-tile px-[26px] py-6">
+        <span className="eyebrow !text-lime-text">The short version</span>
+        <ul className="!gap-2 !text-ink">
+          <li>We store what you enter so your budget works. We don’t collect anything else about your finances.</li>
+          <li>We never ask for bank logins, and never sell your data or use it for advertising.</li>
+          <li>Analytics is off unless you turn it on, and it’s anonymous when it is.</li>
+          <li>You can download or delete everything from Settings at any time.</li>
+        </ul>
+      </div>
+      <DocSection id="p-who" n={1} title="Who we are">
+        <p>
+          SaveFirst (“we”, “us”) decides how the personal data described here is used, which makes us its Data
+          Fiduciary under India’s Digital Personal Data Protection Act, 2023.
+        </p>
+      </DocSection>
+      <DocSection id="p-collect" n={2} title="What we collect">
+        <ul>
+          <li>
+            <strong>Your account.</strong> Your email address and password, which our sign-in provider stores hashed so
+            we can’t read it. If you use Google, we get your Google email and account ID instead. Your name and profile
+            photo, if you add them.
+          </li>
+          <li>
+            <strong>What you enter.</strong> Income, expenses, payees, categories, bills, savings goals, payment methods
+            and the nicknames you give your cards, trips, the names of people you split costs with, investment values
+            and your settings.
+          </li>
+          <li>
+            <strong>Bank messages, if you set them up.</strong> The text of each bank message your phone forwards, and
+            the amount, payee, card’s last 4 digits, UPI reference and date we read from it.
+          </li>
+          <li>
+            <strong>Sign-in history.</strong> For each sign-in: when, how, whether it worked, your browser and device,
+            and the city it came from.
+          </li>
+          <li>
+            <strong>Notifications, if you allow them.</strong> A push address for each browser or device you turn them
+            on for.
+          </li>
+          <li>
+            <strong>Technical details.</strong> Error reports when something breaks (the page, browser and error
+            message) and your IP address in server logs.
+          </li>
+          <li>
+            <strong>Analytics, only if you allow it.</strong> Anonymous page views and page load times. See{" "}
+            <Link href="/cookies">Cookies &amp; storage</Link>.
+          </li>
+        </ul>
+        <p>
+          We don’t collect bank passwords, full card numbers, your contacts or your location, and we don’t use
+          advertising trackers.
+        </p>
+      </DocSection>
+      <DocSection id="p-use" n={3} title="How we use it">
+        <ul>
+          <li>
+            To run your budget: safe to spend, reports, recaps, streaks and alerts are all worked out from what you
+            entered.
+          </li>
+          <li>To sign you in and keep your account secure.</li>
+          <li>To send the notifications you chose, such as bills due, category alerts and recaps.</li>
+          <li>To find and fix bugs, and, if analytics is on, to see which screens are slow.</li>
+        </ul>
+        <p>
+          We rely on your consent, given when you create an account and when you turn on optional features, and on the
+          need to provide the service you asked for. We don’t use your data for advertising, profiling or training AI
+          models.
+        </p>
+      </DocSection>
+      <DocSection id="p-share" n={4} title="Who we share it with">
+        <p>Only the companies that help us run SaveFirst, and only what each one needs.</p>
+        <DocRows
+          rows={[
+            [
+              "Supabase",
+              "Database, sign-in and file storage. Your account, entries and profile photo are stored with them.",
+            ],
+            ["Vercel", "Hosts the app. Runs analytics and speed measurement only if you allow it."],
+            ["Google", "Only if you sign in with Google. They confirm who you are; they don’t see your budget."],
+            [
+              "Push services",
+              "Apple, Google or Mozilla, depending on your browser, deliver notifications. The content is encrypted on the way.",
+            ],
+          ]}
+        />
+        <p>
+          Exchange rates are European Central Bank rates, fetched by our server from Frankfurter; nothing about you is
+          sent to fetch them. People you split costs with are names in your account only; we never contact them. We’ll
+          disclose data to authorities only when Indian law requires it.
+        </p>
+      </DocSection>
+      <DocSection id="p-keep" n={5} title="How long we keep it">
+        <DocRows
+          strong={false}
+          rows={[
+            ["Account and entries", "While your account is open"],
+            ["After you delete your account", "Deleted straight away"],
+            ["Bank message text", "30 days after you log or dismiss it"],
+            ["Sign-in history", "90 days"],
+          ]}
+        />
+      </DocSection>
+      <DocSection id="p-rights" n={6} title="Your rights">
+        <ul>
+          <li>
+            <strong>See and take your data.</strong> Settings › Data › Download all my data gives you everything as
+            JSON, or as CSV for a spreadsheet.
+          </li>
+          <li>
+            <strong>Correct it.</strong> Edit any entry or setting in the app, or ask us.
+          </li>
+          <li>
+            <strong>Delete it.</strong> Settings › Delete account removes your account and everything in it.
+          </li>
+          <li>
+            <strong>Withdraw consent.</strong> Turn off analytics, notifications or bank messages in Settings whenever
+            you like.
+          </li>
+          <li>
+            <strong>Nominate someone</strong> to act for you if you die or can’t act yourself.
+          </li>
+          <li>
+            <strong>Complain.</strong> Write to us (see below). If you’re not satisfied, you can go to the Data
+            Protection Board of India.
+          </li>
+        </ul>
+        <p>We reply to every request within 30 days.</p>
+      </DocSection>
+      <DocSection id="p-security" n={7} title="Security">
+        <p>
+          Everything travels over encrypted connections, the database is encrypted at rest, and each account can only
+          read its own data. If we ever find a breach that affects you, we’ll tell you and the Data Protection Board
+          without delay. More on the <Link href="/security">Security</Link> page.
+        </p>
+      </DocSection>
+      <DocSection id="p-children" n={8} title="Children">
+        <p>
+          SaveFirst is for people aged 18 and over. If you think a child has made an account, write to us and we’ll
+          delete it.
+        </p>
+      </DocSection>
+      <DocSection id="p-changes" n={9} title="Changes to this policy">
+        <p>
+          When this policy changes we update the date at the top. If a change affects how your data is used, we’ll
+          email you and show a notice in the app before it applies.
+        </p>
+      </DocSection>
+      <DocSection id="p-contact" n={10} title="Questions and complaints">
+        <p>
+          Privacy questions, requests and complaints go through the{" "}
+          <Link href="/contact?topic=privacy">Contact page</Link>.
+        </p>
+      </DocSection>
+    </DocPage>
+  );
+}

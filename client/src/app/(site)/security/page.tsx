@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import DocPage, { DocSection } from "@/components/site/DocPage";
+
+export const metadata: Metadata = { title: "Security · SaveFirst" };
+
+const TOC = [
+  { id: "s-bank", title: "No access to your bank" },
+  { id: "s-encrypt", title: "Encryption" },
+  { id: "s-access", title: "Who can see your data" },
+  { id: "s-token", title: "Your bank messages token" },
+  { id: "s-signin", title: "Signing in" },
+  { id: "s-report", title: "Report a vulnerability" },
+];
+
+// Section 6 follows SECURITY.md (GitHub private advisory, 48-hour acknowledgement); keep in step.
+const ADVISORY = "https://github.com/ParthRana1023/Budget-Tracker/security/advisories/new";
+
+export default function SecurityPage() {
+  return (
+    <DocPage
+      eyebrow="Security"
+      title={
+        <>
+          How we keep <em>your data safe.</em>
+        </>
+      }
+      lede="SaveFirst never connects to your bank, so it can’t move money. What it does hold is your budget, and this page covers how that’s protected."
+      toc={TOC}
+    >
+      <DocSection id="s-bank" n={1} title="No access to your bank">
+        <p>
+          We never ask for bank passwords, PINs, OTPs or card numbers, and SaveFirst has no way to move money. If anyone
+          claiming to be SaveFirst asks for one of these, it isn’t us.
+        </p>
+      </DocSection>
+      <DocSection id="s-encrypt" n={2} title="Encryption">
+        <p>
+          Every connection to SaveFirst uses HTTPS. The database is encrypted at rest. Passwords are hashed by our
+          sign-in provider, so nobody at SaveFirst can see them.
+        </p>
+      </DocSection>
+      <DocSection id="s-access" n={3} title="Who can see your data">
+        <p>
+          Each request to the database is checked against your account, so one account can never read another’s
+          entries. We look at an account’s data only when you ask us to help with a problem, or when the law requires
+          it.
+        </p>
+      </DocSection>
+      <DocSection id="s-token" n={4} title="Your bank messages token">
+        <p>
+          The Shortcut on your phone sends bank messages with a token tied to your account. It can only add drafts; it
+          can’t read, change or delete anything. If you lose your phone or share the Shortcut by mistake, make a new
+          token in Settings › Notifications › Bank messages and the old one stops working.
+        </p>
+      </DocSection>
+      <DocSection id="s-signin" n={5} title="Signing in">
+        <p>
+          Sign-in links, 6-digit codes and password reset links expire after an hour. The offline copy on your device
+          holds app files only, never your entries. On a shared device, sign out from the account menu when you’re
+          done.
+        </p>
+      </DocSection>
+      <DocSection id="s-report" n={6} title="Report a vulnerability">
+        <p>
+          If you’ve found a security problem, open a <a href={ADVISORY}>private security advisory</a> on GitHub with the
+          steps to reproduce it, rather than a public issue. We’ll acknowledge it within 48 hours and send a status
+          update within 5 business days.
+        </p>
+        <ul>
+          <li>Don’t read or change personal data in other people’s accounts.</li>
+          <li>Don’t run denial of service attacks.</li>
+          <li>Don’t slow down or break the app for other people.</li>
+        </ul>
+        <p>Research that follows these rules is considered authorised, and we won’t take action against you.</p>
+      </DocSection>
+    </DocPage>
+  );
+}

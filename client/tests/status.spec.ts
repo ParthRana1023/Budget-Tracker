@@ -17,7 +17,7 @@ test.describe("Status pages", () => {
     await expect(page.getByRole("heading", { name: /What SaveFirst keeps on your device/ })).toBeVisible();
     for (const name of ["Essential", "Preferences", "Offline copy", "Analytics"])
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "sf_consent", exact: true })).toBeVisible();
+    await expect(page.getByText("sf_consent", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Change your choices" })).toHaveAttribute("href", "/settings?s=priv");
   });
 

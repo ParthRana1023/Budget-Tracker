@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import DocPage, { DocRows, DocSection, LIME_BUTTON, LINE_BUTTON } from "@/components/site/DocPage";
+
+export const metadata: Metadata = { title: "About · SaveFirst" };
+
+const TOC = [
+  { id: "a-why", title: "Why it exists" },
+  { id: "a-how", title: "How we build it" },
+  { id: "a-who", title: "Who’s behind it" },
+  { id: "a-talk", title: "Tell us what you think" },
+];
+
+export default function AboutPage() {
+  return (
+    <DocPage
+      eyebrow="About"
+      title={
+        <>
+          Budgeting that starts with <em>what you keep.</em>
+        </>
+      }
+      lede="SaveFirst is a budgeting app for people paid a monthly salary. It sets aside your savings and fixed bills the day your salary lands, and turns what’s left into one daily number."
+      toc={TOC}
+    >
+      <DocSection id="a-why" n={1} title="Why it exists">
+        <p>
+          Most budgeting apps show you what you spent once the month is over. By then the money you meant to save has
+          often gone too. SaveFirst works in the other order: savings and bills come out first, and spending works from
+          what’s left, so a problem shows up in week two while there’s still time to adjust.
+        </p>
+      </DocSection>
+      <DocSection id="a-how" n={2} title="How we build it">
+        <DocRows
+          rows={[
+            [
+              "No bank login",
+              "You record entries yourself, or forward bank messages from your phone. We never ask for your bank password or card number.",
+            ],
+            [
+              "A number you can trust",
+              "Safe to spend only counts money that has arrived. Bonuses and incentives wait until they’re in your account.",
+            ],
+            [
+              "Your data stays yours",
+              "Download everything as JSON or CSV whenever you like, and delete your account from Settings. No ads, and nothing sold.",
+            ],
+            [
+              "Works where you spend",
+              "Install it on your phone’s home screen. It opens without a connection and catches up when you’re back online.",
+            ],
+          ]}
+        />
+      </DocSection>
+      <DocSection id="a-who" n={3} title="Who’s behind it">
+        <p>
+          SaveFirst is an independent project built and run in India. It’s free to use and has no investors to answer
+          to, so the only thing it’s built for is the people using it.
+        </p>
+      </DocSection>
+      <DocSection id="a-talk" n={4} title="Tell us what you think">
+        <p>
+          Most features started as a message from someone using the app. Bugs, ideas and complaints all go through the{" "}
+          <Link href="/contact">Contact page</Link>.
+        </p>
+        <div className="flex flex-wrap gap-2.5 pt-2">
+          <Link href="/signup" className={LIME_BUTTON}>
+            Create free account
+            <ArrowRight size={16} aria-hidden />
+          </Link>
+          <Link href="/contact" className={LINE_BUTTON}>
+            Contact us
+          </Link>
+        </div>
+      </DocSection>
+    </DocPage>
+  );
+}

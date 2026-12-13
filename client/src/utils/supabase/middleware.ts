@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { DOC_PATHS } from "@/components/site/docLinks";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
@@ -42,7 +43,7 @@ export const updateSession = async (request: NextRequest) => {
     path.startsWith("/api") ||
     path.startsWith("/auth/") ||
     path === "/offline" ||
-    path === "/cookies" ||
+    DOC_PATHS.includes(path) ||
     path === "/session-expired";
 
   // Not signed in on a protected route: a stale sign-in cookie means the session ended
