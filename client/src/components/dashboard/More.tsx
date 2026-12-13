@@ -1,7 +1,8 @@
 "use client";
 
 // More (design handoff v3, Mobile; phones only): Plan rows (Bills, Budgets, Goals, and since v9
-// Trips, Investments, People) with a live summary, then You (Recaps, Settings, Account profile, Theme, Sign out).
+// Trips, Investments, People) with a live summary, then You (Recaps, Settings, Account profile, Theme, Sign out),
+// then Support (Help, Send feedback, What's new; v11) and the Privacy · Terms links.
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -9,12 +10,15 @@ import {
   CalendarClock,
   CalendarRange,
   ChevronRight,
+  CircleHelp,
   Download,
   Gauge,
   Landmark,
   LogOut,
+  MessageSquareText,
   Plane,
   Settings as SettingsIcon,
+  Sparkles,
   SunMoon,
   Target,
   User,
@@ -124,6 +128,33 @@ export default function More({
           <span className="flex-1">Sign out</span>
         </button>
       </section>
+      <span className="eyebrow px-1 pt-2.5">Support</span>
+      <section className={CARD}>
+        <Link href="/help" className={ROW_Y}>
+          <CircleHelp size={18} aria-hidden className="flex-none text-ink-2" />
+          <span className="flex-1">Help</span>
+          {chevron}
+        </Link>
+        {/* AppHeader's FeedbackSheet opens on this hash. */}
+        <a href="#feedback" className={ROW_Y}>
+          <MessageSquareText size={18} aria-hidden className="flex-none text-ink-2" />
+          <span className="flex-1">Send feedback</span>
+          {chevron}
+        </a>
+        <Link href="/whats-new" className={ROW_Y}>
+          <Sparkles size={18} aria-hidden className="flex-none text-ink-2" />
+          <span className="flex-1">What’s new</span>
+          {chevron}
+        </Link>
+      </section>
+      <div className="flex gap-4 px-1 text-[13px] text-muted">
+        <Link href="/privacy" className="hover:text-ink">
+          Privacy
+        </Link>
+        <Link href="/terms" className="hover:text-ink">
+          Terms
+        </Link>
+      </div>
       <SignOutDialog open={signOut} onClose={() => setSignOut(false)} />
     </>
   );

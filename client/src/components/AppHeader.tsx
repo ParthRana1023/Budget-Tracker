@@ -8,7 +8,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarRange, Download, LogOut, MailWarning, Settings as SettingsIcon, User } from "lucide-react";
+import {
+  CalendarRange,
+  CircleHelp,
+  Download,
+  LogOut,
+  MailWarning,
+  MessageSquareText,
+  Settings as SettingsIcon,
+  Sparkles,
+  User,
+} from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
 import { MENU, SPRING } from "@/lib/motion";
@@ -16,6 +26,7 @@ import { savePreferences } from "@/lib/settings.mjs";
 import { clearDeviceOnSignOut } from "@/lib/push.mjs";
 import ThemeToggle from "./ThemeToggle";
 import Dialog from "./ui/Dialog";
+import FeedbackSheet from "./FeedbackSheet";
 import Logo from "./Logo";
 import { Avatar } from "./settings/parts";
 
@@ -126,6 +137,7 @@ export default function AppHeader({
         </div>
       </header>
       <SignOutDialog open={signOutOpen} onClose={() => setSignOutOpen(false)} to={signOutTo} />
+      <FeedbackSheet email={account.email} />
     </>
   );
 }
@@ -258,6 +270,20 @@ function AccountMenu({
               <SettingsIcon size={15} className="flex-none" />
               Settings
             </Link>
+            <span aria-hidden className="mx-1.5 my-1 h-px bg-line" />
+            <Link role="menuitem" href="/help" onClick={() => close(false)} className={ITEM}>
+              <CircleHelp size={15} className="flex-none" />
+              Help
+            </Link>
+            {/* FeedbackSheet opens on the hash; focus goes back to the avatar, then into the sheet. */}
+            <a role="menuitem" href="#feedback" onClick={() => close()} className={ITEM}>
+              <MessageSquareText size={15} className="flex-none" />
+              Send feedback
+            </a>
+            <Link role="menuitem" href="/whats-new" onClick={() => close(false)} className={ITEM}>
+              <Sparkles size={15} className="flex-none" />
+              What’s new
+            </Link>
             {install.kind && (
               <button
                 type="button"
@@ -288,6 +314,14 @@ function AccountMenu({
               <LogOut size={15} className="flex-none" />
               Sign out
             </button>
+            <div className="mt-1 flex gap-3.5 border-t border-line px-3 pt-2.5 pb-1.5 text-[12px] text-muted">
+              <Link href="/privacy" onClick={() => close(false)} className="hover:text-ink">
+                Privacy
+              </Link>
+              <Link href="/terms" onClick={() => close(false)} className="hover:text-ink">
+                Terms
+              </Link>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
