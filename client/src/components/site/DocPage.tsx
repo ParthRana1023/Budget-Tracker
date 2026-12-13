@@ -122,6 +122,6 @@ export function StillStuck() {
   );
 }
 
-const BUTTON ="flex h-[46px] items-center gap-2.5 rounded-full px-[22px] text-[14px] no-underline";
+const BUTTON = "flex h-[46px] items-center gap-2.5 rounded-full px-[22px] text-[14px] no-underline";
 export const LIME_BUTTON = `${BUTTON} bg-lime font-bold text-lime-ink transition-transform duration-150 hover:-translate-y-px hover:text-lime-ink`;
 export const LINE_BUTTON = `${BUTTON} border border-line-2 font-semibold text-ink transition-colors hover:border-ink-2 hover:text-ink`;

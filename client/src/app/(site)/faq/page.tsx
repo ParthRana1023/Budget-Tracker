@@ -100,7 +100,10 @@ export default function FaqPage() {
       lede={
         <>
           The things people ask most. For step-by-step guides, see{" "}
-          <Link href="/help" className="text-lime-text underline decoration-line-2 underline-offset-[3px] hover:text-ink">
+          <Link
+            href="/help"
+            className="text-lime-text underline decoration-line-2 underline-offset-[3px] hover:text-ink"
+          >
             Help
           </Link>
           .

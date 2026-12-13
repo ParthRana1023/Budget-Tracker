@@ -16,7 +16,10 @@ test("every word must match, across topic, title and steps, ignoring case", () =
     searchHelp(TOPICS, "LOGGING category").map((r) => r.title),
     ["Log an expense"],
   );
-  assert.deepEqual(searchHelp(TOPICS, "token bank").map((r) => r.topic), ["Bank messages"]);
+  assert.deepEqual(
+    searchHelp(TOPICS, "token bank").map((r) => r.topic),
+    ["Bank messages"],
+  );
   assert.deepEqual(searchHelp(TOPICS, "token category"), []);
 });
 

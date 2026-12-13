@@ -1,7 +1,21 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/utils/supabase/middleware";
 
+/**
+ * MAINTENANCE=1 (set in Vercel, then redeploy) serves /maintenance in place of every page with a
+ * 503, and a 503 JSON error from every API route, without touching Supabase. Off, /maintenance
+ * itself goes home.
+ */
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (process.env.MAINTENANCE === "1") {
+    const headers = { "retry-after": "300", "cache-control": "no-store" };
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: { code: "maintenance" } }, { status: 503, headers });
+    }
+    return NextResponse.rewrite(new URL("/maintenance", request.url), { status: 503, headers });
+  }
+  if (path === "/maintenance") return NextResponse.redirect(new URL("/", request.url));
   return await updateSession(request);
 }
 

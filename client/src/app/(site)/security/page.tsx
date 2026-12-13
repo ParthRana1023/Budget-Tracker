@@ -41,9 +41,8 @@ export default function SecurityPage() {
       </DocSection>
       <DocSection id="s-access" n={3} title="Who can see your data">
         <p>
-          Each request to the database is checked against your account, so one account can never read another’s
-          entries. We look at an account’s data only when you ask us to help with a problem, or when the law requires
-          it.
+          Each request to the database is checked against your account, so one account can never read another’s entries.
+          We look at an account’s data only when you ask us to help with a problem, or when the law requires it.
         </p>
       </DocSection>
       <DocSection id="s-token" n={4} title="Your bank messages token">
@@ -56,8 +55,7 @@ export default function SecurityPage() {
       <DocSection id="s-signin" n={5} title="Signing in">
         <p>
           Sign-in links, 6-digit codes and password reset links expire after an hour. The offline copy on your device
-          holds app files only, never your entries. On a shared device, sign out from the account menu when you’re
-          done.
+          holds app files only, never your entries. On a shared device, sign out from the account menu when you’re done.
         </p>
       </DocSection>
       <DocSection id="s-report" n={6} title="Report a vulnerability">

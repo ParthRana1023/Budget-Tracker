@@ -43,6 +43,7 @@ export const updateSession = async (request: NextRequest) => {
     path.startsWith("/api") ||
     path.startsWith("/auth/") ||
     path === "/offline" ||
+    path === "/goodbye" ||
     DOC_PATHS.includes(path) ||
     path === "/session-expired";
 

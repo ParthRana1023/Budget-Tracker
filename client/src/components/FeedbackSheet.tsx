@@ -12,12 +12,18 @@ import { EYEBROW_LABEL, FEEDBACK_ERRORS, FIELD, deviceLine } from "./site/Contac
 
 type Kind = "idea" | "bug" | "other";
 const KINDS: Array<[Kind, string, string, string]> = [
-  ["idea", "Idea or feedback", "What would make SaveFirst better?", "What’s working, what isn’t, what you wish it did."],
+  [
+    "idea",
+    "Idea or feedback",
+    "What would make SaveFirst better?",
+    "What’s working, what isn’t, what you wish it did.",
+  ],
   ["bug", "Something’s broken", "What happened?", "What you tapped, what you expected, and what happened instead."],
   ["other", "Other", "Your message", "Anything else on your mind."],
 ];
 const RATINGS = ["Not great", "Okay", "Good", "Great", "Love it"];
-const SEGMENT = "h-9 min-w-0 flex-1 rounded-full px-2 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200";
+const SEGMENT =
+  "h-9 min-w-0 flex-1 rounded-full px-2 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200";
 
 export default function FeedbackSheet({ email }: { email: string }) {
   const [open, setOpen] = useState(false);
@@ -111,7 +117,11 @@ export default function FeedbackSheet({ email }: { email: string }) {
       ) : (
         <div className="flex flex-col gap-[18px]">
           <p className="m-0 text-[14px] text-ink-2">Goes straight to the people who build SaveFirst.</p>
-          <div role="radiogroup" aria-label="Kind of feedback" className="flex gap-0.5 rounded-full border border-line-2 p-[3px]">
+          <div
+            role="radiogroup"
+            aria-label="Kind of feedback"
+            className="flex gap-0.5 rounded-full border border-line-2 p-[3px]"
+          >
             {KINDS.map(([k, label]) => (
               <button
                 key={k}
@@ -165,7 +175,11 @@ export default function FeedbackSheet({ email }: { email: string }) {
               placeholder={placeholder}
               aria-invalid={msgErr}
               aria-describedby={msgErr ? "fb-err" : undefined}
-              className={clsx(FIELD, "min-h-[120px] resize-y py-3 leading-[1.55]", msgErr ? "border-danger" : "border-line-2")}
+              className={clsx(
+                FIELD,
+                "min-h-[120px] resize-y py-3 leading-[1.55]",
+                msgErr ? "border-danger" : "border-line-2",
+              )}
             />
             {msgErr && (
               <span id="fb-err" role="alert" className="text-[13px] font-medium text-danger">

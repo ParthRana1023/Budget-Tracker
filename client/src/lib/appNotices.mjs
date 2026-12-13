@@ -18,7 +18,14 @@ export const VERSION_SEEN_KEY = "sf-version-seen";
  *   prefs: boolean, policy?: string, latest?: { id: string, date: string } }} s
  * @returns {"policy" | "news" | null}
  */
-export function pickNotice({ policyVersion, acceptedOn, seenRelease, prefs, policy = POLICY_VERSION, latest = RELEASES[0] }) {
+export function pickNotice({
+  policyVersion,
+  acceptedOn,
+  seenRelease,
+  prefs,
+  policy = POLICY_VERSION,
+  latest = RELEASES[0],
+}) {
   const accepted = (policyVersion ?? "") >= policy || (acceptedOn ?? "") >= policy;
   if (!accepted) return "policy";
   if (!prefs || !latest || seenRelease === latest.id) return null;
@@ -32,4 +39,9 @@ export const shortDate = (iso) =>
 
 /** "13 December 2026" from "2026-12-13". @param {string} iso */
 export const longDate = (iso) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });

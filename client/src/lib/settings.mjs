@@ -402,17 +402,26 @@ export const hourLabel = (h) => `${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"}`;
 /** Length of a quiet-hours window that may wrap past midnight. @param {number} from @param {number} to */
 export const quietLength = (from, to) => (to - from + 24) % 24 || 24;
 
+/** Settings › Delete account: optional reasons, stored by key with no link to the account. */
+export const DELETE_REASONS = /** @type {const} */ ([
+  ["stopped", "I’ve stopped budgeting"],
+  ["other_app", "Moved to another app"],
+  ["effort", "Too much effort to log"],
+  ["privacy", "Privacy worries"],
+  ["other", "Something else"],
+]);
+
 /**
  * Permanently delete the signed-in account and all its data, then end the session.
  * The profile photo goes first: storage files can't be removed from SQL, and after the
  * account is gone nothing could remove them.
- * @param {any} supabase @param {string} userId
+ * @param {any} supabase @param {string} userId @param {string | null} [reason] a DELETE_REASONS key
  * @returns {Promise<{ error: any }>}
  */
-export async function deleteAccount(supabase, userId) {
+export async function deleteAccount(supabase, userId, reason = null) {
   const photo = await removeAvatarFiles(supabase, userId);
   if (photo.error) return photo;
-  const { error } = await supabase.rpc("delete_my_account");
+  const { error } = await supabase.rpc("delete_my_account", { p_reason: reason });
   if (error) return { error };
   await supabase.auth.signOut();
   return { error: null };

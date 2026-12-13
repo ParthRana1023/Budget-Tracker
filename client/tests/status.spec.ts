@@ -21,6 +21,14 @@ test.describe("Status pages", () => {
     await expect(page.getByRole("link", { name: "Change your choices" })).toHaveAttribute("href", "/settings?s=priv");
   });
 
+  test("goodbye opens signed out; maintenance goes home while maintenance is off", async ({ page }) => {
+    const res = await page.goto("/goodbye");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    await page.goto("/maintenance");
+    await expect(page).toHaveURL(/\/$/);
+  });
+
   test("offline page offers a retry", async ({ page }) => {
     await page.goto("/offline");
     await expect(page.getByRole("heading", { name: /You’re offline\./ })).toBeVisible();

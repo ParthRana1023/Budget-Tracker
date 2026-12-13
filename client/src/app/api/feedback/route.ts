@@ -27,7 +27,12 @@ export async function POST(request: Request) {
   const v = checked.value!;
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ipHash = ip ? createHash("sha256").update(`${key.slice(0, 16)}:${ip}`).digest("hex").slice(0, 32) : null;
+  const ipHash = ip
+    ? createHash("sha256")
+        .update(`${key.slice(0, 16)}:${ip}`)
+        .digest("hex")
+        .slice(0, 32)
+    : null;
   const admin = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });

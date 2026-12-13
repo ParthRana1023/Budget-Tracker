@@ -18,7 +18,10 @@ export default function ContactPage() {
       lede="Questions, bugs and ideas all reach a person."
       toc={[{ id: "c-form", title: "Send a message" }]}
     >
-      <section id="c-form" className="scroll-mt-[88px] rounded-[24px] border border-line bg-tile p-[clamp(20px,4vw,32px)]">
+      <section
+        id="c-form"
+        className="scroll-mt-[88px] rounded-[24px] border border-line bg-tile p-[clamp(20px,4vw,32px)]"
+      >
         <ContactForm />
       </section>
     </DocPage>

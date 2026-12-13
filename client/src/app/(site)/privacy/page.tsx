@@ -42,8 +42,8 @@ export default function PrivacyPage() {
       </div>
       <DocSection id="p-who" n={1} title="Who we are">
         <p>
-          SaveFirst (“we”, “us”) decides how the personal data described here is used, which makes us its Data
-          Fiduciary under India’s Digital Personal Data Protection Act, 2023.
+          SaveFirst (“we”, “us”) decides how the personal data described here is used, which makes us its Data Fiduciary
+          under India’s Digital Personal Data Protection Act, 2023.
         </p>
       </DocSection>
       <DocSection id="p-collect" n={2} title="What we collect">
@@ -174,8 +174,8 @@ export default function PrivacyPage() {
       </DocSection>
       <DocSection id="p-changes" n={9} title="Changes to this policy">
         <p>
-          When this policy changes we update the date at the top. If a change affects how your data is used, we’ll
-          email you and show a notice in the app before it applies.
+          When this policy changes we update the date at the top. If a change affects how your data is used, we’ll email
+          you and show a notice in the app before it applies.
         </p>
       </DocSection>
       <DocSection id="p-contact" n={10} title="Questions and complaints">

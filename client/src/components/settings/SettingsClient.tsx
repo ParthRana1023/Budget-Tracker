@@ -11,7 +11,7 @@ import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { cycleBefore } from "@/lib/rollover.mjs";
 import { formatMoney, setCurrency, setNumberFormat } from "@/lib/money.mjs";
-import { deleteAccount, SETTINGS_SELECT, undoPlan } from "@/lib/settings.mjs";
+import { DELETE_REASONS, deleteAccount, SETTINGS_SELECT, undoPlan } from "@/lib/settings.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import AppHeader from "../AppHeader";
 import BottomNav from "../BottomNav";
@@ -154,6 +154,7 @@ export default function SettingsClient({
   const [dialog, setDialog] = useState<"cats" | "rec" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [delText, setDelText] = useState("");
+  const [delWhy, setDelWhy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delError, setDelError] = useState<string | null>(null);
 
@@ -259,13 +260,13 @@ export default function SettingsClient({
     if (!navigator.onLine) return setDelError("You’re offline. Reconnect and try again.");
     setDeleting(true);
     setDelError(null);
-    const { error } = await deleteAccount(createClient(), userId);
+    const { error } = await deleteAccount(createClient(), userId, delWhy);
     if (error) {
       reportClientError("delete_account_failed", { userId, ...errorFields(error) });
       setDeleting(false);
       return setDelError("Couldn’t delete your account. Check your connection and try again.");
     }
-    window.location.href = "/";
+    window.location.href = "/goodbye";
   };
 
   const dragScroll = useDragScroll<HTMLElement>();
@@ -459,6 +460,27 @@ export default function SettingsClient({
                     <button type="button" onClick={downloadFirst} disabled={exporting} className={`${BTN_LINE} h-9`}>
                       {exporting ? "Preparing…" : "Download my data"}
                     </button>
+                  </div>
+                  <div className="flex flex-col gap-2.5">
+                    <span id="del-why" className="text-sm font-semibold">
+                      Why are you leaving? <span className="font-medium text-muted">(optional)</span>
+                    </span>
+                    <div role="group" aria-labelledby="del-why" className="flex flex-wrap gap-1.5">
+                      {DELETE_REASONS.map(([key, label]) => {
+                        const on = delWhy === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setDelWhy(on ? null : key)}
+                            className={`min-h-9 cursor-pointer rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${on ? "border-lime bg-lime-soft text-lime-text" : "border-line-2 bg-transparent text-ink-2 hover:border-ink-2"}`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <label htmlFor="f-del" className="text-sm font-semibold">
                     Type DELETE to confirm

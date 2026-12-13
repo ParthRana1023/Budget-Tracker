@@ -10,7 +10,11 @@ test.describe("Policy acceptance and notices", () => {
     await expect(page.getByRole("link", { name: "Terms of service" })).toHaveAttribute("href", "/terms");
     const email = await signUpFreshUser(page);
     const { admin, userId } = await asAdmin(email);
-    const { data } = await admin.from("user_settings").select("policy_version, policy_accepted_at").eq("user_id", userId).single();
+    const { data } = await admin
+      .from("user_settings")
+      .select("policy_version, policy_accepted_at")
+      .eq("user_id", userId)
+      .single();
     expect(data?.policy_version).toBe("2026-12-13");
     expect(data?.policy_accepted_at).toBeTruthy();
   });
@@ -46,7 +50,11 @@ test.describe("Policy acceptance and notices", () => {
     await expect(news).toHaveCount(0);
 
     await expect
-      .poll(async () => (await admin.from("user_settings").select("policy_version").eq("user_id", userId).single()).data?.policy_version)
+      .poll(
+        async () =>
+          (await admin.from("user_settings").select("policy_version").eq("user_id", userId).single()).data
+            ?.policy_version,
+      )
       .toBe("2026-12-13");
     await page.reload();
     await page.waitForTimeout(900);

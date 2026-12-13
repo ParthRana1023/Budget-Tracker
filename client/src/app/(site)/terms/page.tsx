@@ -81,8 +81,8 @@ export default function TermsPage() {
       <DocSection id="t-service" n={7} title="Changes and downtime">
         <p>
           We work to keep SaveFirst running, but it may sometimes be down for maintenance or because something broke. We
-          may change or remove features; if a change takes something you rely on away, we’ll give you notice and time
-          to export your data.
+          may change or remove features; if a change takes something you rely on away, we’ll give you notice and time to
+          export your data.
         </p>
       </DocSection>
       <DocSection id="t-end" n={8} title="Closing your account">

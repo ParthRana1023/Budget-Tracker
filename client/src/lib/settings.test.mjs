@@ -166,15 +166,20 @@ test("export fetches every page, not just the first 1000 rows", async () => {
 
 test("deleteAccount removes the photo first and signs out only after the account is gone", async () => {
   const ok = fakeSupabase({ files: ["1.png"] });
-  assert.deepEqual(await deleteAccount(ok, "u1"), { error: null });
-  assert.deepEqual(ok.calls, [["list", "u1"], ["remove", ["u1/1.png"]], ["delete_my_account", undefined], ["signOut"]]);
+  assert.deepEqual(await deleteAccount(ok, "u1", "effort"), { error: null });
+  assert.deepEqual(ok.calls, [
+    ["list", "u1"],
+    ["remove", ["u1/1.png"]],
+    ["delete_my_account", { p_reason: "effort" }],
+    ["signOut"],
+  ]);
   const failed = fakeSupabase({ rpcError: { message: "nope" } });
   assert.deepEqual(await deleteAccount(failed, "u1"), { error: { message: "nope" } });
   assert.deepEqual(
     failed.calls,
     [
       ["list", "u1"],
-      ["delete_my_account", undefined],
+      ["delete_my_account", { p_reason: null }],
     ],
     "no sign-out when the delete failed",
   );

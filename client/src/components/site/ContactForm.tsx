@@ -12,10 +12,38 @@ type Topic = "feedback" | "bug" | "question" | "privacy";
 // [key, label, icon, message label, placeholder, note]. App-faithful: no reply-time promise
 // except the 30 days the Privacy policy gives for data requests.
 const TOPICS: Array<[Topic, string, LucideIcon, string, string, string]> = [
-  ["feedback", "Feedback or an idea", Lightbulb, "What would make SaveFirst better?", "Tell us what’s working, what isn’t, or what you wish it did.", ""],
-  ["bug", "Something’s broken", Bug, "What happened?", "What you tapped, what you expected, and what happened instead.", ""],
-  ["question", "A question", CircleHelp, "Your question", "Ask about anything in the app.", "Many answers are already in Help and the FAQ."],
-  ["privacy", "My data or account", Shield, "What do you need?", "For example, a copy of your data, or a correction.", "We reply within 30 days."],
+  [
+    "feedback",
+    "Feedback or an idea",
+    Lightbulb,
+    "What would make SaveFirst better?",
+    "Tell us what’s working, what isn’t, or what you wish it did.",
+    "",
+  ],
+  [
+    "bug",
+    "Something’s broken",
+    Bug,
+    "What happened?",
+    "What you tapped, what you expected, and what happened instead.",
+    "",
+  ],
+  [
+    "question",
+    "A question",
+    CircleHelp,
+    "Your question",
+    "Ask about anything in the app.",
+    "Many answers are already in Help and the FAQ.",
+  ],
+  [
+    "privacy",
+    "My data or account",
+    Shield,
+    "What do you need?",
+    "For example, a copy of your data, or a correction.",
+    "We reply within 30 days.",
+  ],
 ];
 const RATINGS = ["Not great", "Okay", "Good", "Great", "Love it"];
 
@@ -121,7 +149,10 @@ export default function ContactForm() {
           >
             Send another
           </button>
-          <Link href="/help" className="flex h-[46px] items-center rounded-full px-5 text-[14px] font-semibold text-ink hover:text-lime-text">
+          <Link
+            href="/help"
+            className="flex h-[46px] items-center rounded-full px-5 text-[14px] font-semibold text-ink hover:text-lime-text"
+          >
             Browse Help
           </Link>
         </div>
@@ -135,7 +166,11 @@ export default function ContactForm() {
         <span id="c-topic-l" className={EYEBROW_LABEL}>
           What’s it about?
         </span>
-        <div role="radiogroup" aria-labelledby="c-topic-l" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-2">
+        <div
+          role="radiogroup"
+          aria-labelledby="c-topic-l"
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-2"
+        >
           {TOPICS.map(([k, label, Icon]) => {
             const on = k === topic;
             return (
@@ -161,7 +196,11 @@ export default function ContactForm() {
           <span id="c-rate-l" className={EYEBROW_LABEL}>
             How’s SaveFirst working for you? <span className="font-medium tracking-normal normal-case">(optional)</span>
           </span>
-          <div role="radiogroup" aria-labelledby="c-rate-l" className="flex max-w-[520px] gap-0.5 rounded-full border border-line-2 p-[3px]">
+          <div
+            role="radiogroup"
+            aria-labelledby="c-rate-l"
+            className="flex max-w-[520px] gap-0.5 rounded-full border border-line-2 p-[3px]"
+          >
             {RATINGS.map((label, i) => {
               const on = rating === i + 1;
               return (
@@ -214,7 +253,9 @@ export default function ContactForm() {
           />
           <span className="flex flex-col gap-0.5">
             <span className="text-[14px] font-semibold">Include device details</span>
-            <span className="text-[13px] [overflow-wrap:anywhere] text-muted">{incDevice ? device : "Not included"}</span>
+            <span className="text-[13px] [overflow-wrap:anywhere] text-muted">
+              {incDevice ? device : "Not included"}
+            </span>
           </span>
         </label>
       )}
@@ -253,7 +294,10 @@ export default function ContactForm() {
       </div>
 
       {err && (
-        <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-danger-soft px-4 py-3 text-[14px] font-medium text-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-[12px] bg-danger-soft px-4 py-3 text-[14px] font-medium text-danger"
+        >
           <CircleAlert size={14} aria-hidden className="mt-[3px] flex-none" />
           {FEEDBACK_ERRORS[err] ?? FEEDBACK_ERRORS.failed}
         </div>
@@ -265,7 +309,12 @@ export default function ContactForm() {
           disabled={busy}
           className="flex h-[52px] items-center gap-2.5 rounded-full bg-lime px-[26px] text-[15px] font-bold text-lime-ink transition-[transform,opacity] duration-150 hover:-translate-y-px active:scale-[.98] disabled:opacity-70"
         >
-          {busy && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" />}
+          {busy && (
+            <span
+              aria-hidden
+              className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
+            />
+          )}
           {busy ? "Sending…" : topic === "feedback" ? "Send feedback" : "Send message"}
         </button>
         <p className="flex-[1_1_220px] !text-[13px] !text-muted">

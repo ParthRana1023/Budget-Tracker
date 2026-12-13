@@ -77,7 +77,10 @@ test.describe("Site pages", () => {
 
   test("What's new lists releases by date, newest marked Latest", async ({ page }) => {
     await page.goto("/whats-new");
-    const first = page.locator("section").filter({ has: page.getByRole("heading", { level: 2 }) }).first();
+    const first = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { level: 2 }) })
+      .first();
     await expect(first).toContainText("Latest");
     await expect(first).toContainText("2026");
     await expect(page.getByText(/^1\.\d$/)).toHaveCount(0);
@@ -107,7 +110,10 @@ test.describe("Site pages", () => {
     const bar = page.getByTestId("landing-cta-bar");
     await page.evaluate(() => window.scrollTo(0, 1000));
     await expect(bar).toHaveAttribute("aria-hidden", "true");
-    await page.getByRole("region", { name: "Cookies and storage" }).getByRole("button", { name: "Essential only" }).click();
+    await page
+      .getByRole("region", { name: "Cookies and storage" })
+      .getByRole("button", { name: "Essential only" })
+      .click();
     await page.evaluate(() => window.scrollTo(0, 1100));
     await expect(bar).toHaveAttribute("aria-hidden", "false");
     await expect(bar.getByRole("link", { name: "Create free account" })).toHaveAttribute("href", "/signup");

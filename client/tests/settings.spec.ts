@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { setUpAccount } from "./helpers";
+import { asAdmin, setUpAccount } from "./helpers";
 
 // Design handoff v2, Settings.dc.html. Every test starts from setUpAccount:
 // ₹1,00,000 pay, 20% savings, ₹28,000 rent, ₹10,000 groceries limit.
@@ -183,15 +183,27 @@ test.describe("Settings", () => {
     await expect(page.getByText("Upload photo")).toBeVisible();
   });
 
-  test("Delete account needs DELETE typed, then signs out to the landing page", async ({ page }) => {
-    await setUpAccount(page);
+  test("Delete account takes an optional reason, needs DELETE typed, then signs out to Goodbye", async ({ page }) => {
+    const email = await setUpAccount(page);
+    const { admin } = await asAdmin(email);
     await page.goto("/settings");
     await section(page, "Delete account").click();
     const button = page.getByRole("button", { name: "Delete my account" });
     await expect(button).toBeDisabled();
+    const reason = page.getByRole("button", { name: "Too much effort to log" });
+    await reason.click();
+    await expect(reason).toHaveAttribute("aria-pressed", "true");
     await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+    const before = new Date(Date.now() - 5_000).toISOString();
     await button.click();
-    await page.waitForURL((url) => url.pathname === "/", { timeout: 20_000 });
+    await page.waitForURL((url) => url.pathname === "/goodbye", { timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: /Your account\s*is deleted\./ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Tell us why you left" })).toHaveAttribute(
+      "href",
+      "/contact?topic=feedback",
+    );
+    const { data } = await admin.from("account_deletions").select("reason").gte("deleted_at", before);
+    expect(data?.map((r) => r.reason)).toContain("effort");
     await page.goto("/dashboard");
     await page.waitForURL(/\/(login|session-expired)/);
   });

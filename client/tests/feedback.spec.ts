@@ -4,7 +4,9 @@ import { isPhone, setUpAccount } from "./helpers";
 // Design handoff v11: the Contact page and the in-app feedback sheet, both posting to /api/feedback.
 // Each test gets its own made-up IP so submit_feedback's hourly limit (5 per IP) never trips.
 const freshIp = (page: Page) =>
-  page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+  page.setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+  });
 
 test.describe("Contact and feedback", () => {
   test("Contact sends a bug report with device details and shows a reference", async ({ page }) => {
@@ -42,7 +44,9 @@ test.describe("Contact and feedback", () => {
     await page.route("**/api/feedback", (route) => route.abort());
     await page.getByLabel("Email for the reply").fill("asha@example.com");
     await page.getByRole("button", { name: "Send feedback" }).click();
-    await expect(page.locator("form").getByRole("alert")).toHaveText(/We couldn’t send that\..*Your message is still here\./);
+    await expect(page.locator("form").getByRole("alert")).toHaveText(
+      /We couldn’t send that\..*Your message is still here\./,
+    );
     await expect(msg).toHaveValue("A dark theme for the recap story, please.");
   });
 

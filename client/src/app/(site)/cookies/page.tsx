@@ -73,8 +73,13 @@ function Group({ n, status, on, rows }: { n: number; status: string; on: boolean
     >
       <div className="flex flex-col border-t border-line-2">
         {rows.map(([name, purpose, kept]) => (
-          <div key={name} className="flex flex-wrap gap-x-5 gap-y-1 border-b border-line py-3.5 text-[14px] leading-[1.5]">
-            <span className="min-w-0 flex-[1_1_200px] font-mono text-[13px] [overflow-wrap:anywhere] text-ink">{name}</span>
+          <div
+            key={name}
+            className="flex flex-wrap gap-x-5 gap-y-1 border-b border-line py-3.5 text-[14px] leading-[1.5]"
+          >
+            <span className="min-w-0 flex-[1_1_200px] font-mono text-[13px] [overflow-wrap:anywhere] text-ink">
+              {name}
+            </span>
             <span className="min-w-0 flex-[2_1_260px] text-pretty text-ink-2">{purpose}</span>
             <span className="flex-[0_1_140px] text-muted">{kept}</span>
           </div>
