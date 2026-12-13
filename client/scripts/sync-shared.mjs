@@ -19,6 +19,7 @@ export const SHARED = [
   // Late recurring-share reminders (v8): People's items and what they need.
   "money.mjs",
   "moneySplit.mjs",
+  "consent.mjs", // moneySplit remembers choices only with Preferences allowed
   "trips.mjs",
   "people.mjs",
   // Category alerts (v10).

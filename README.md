@@ -41,7 +41,11 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Recurring Splits**: Split a monthly bill with others, whether you pay it or someone else does. Each time it's recorded their share is added on People, and only your share counts against safe to spend. Change the split from a month, pause a month or end it. A share still unpaid 7 days after it's added shows as late, with a reminder then and once a month until it's paid.
 - **Goals**: Sub-goals (folded until you open them), goals with or without an end date, finished goals behind a toggle, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
 - **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), split one expense across up to 5 categories, and reorder entries within a day by drag or arrow keys.
-- **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders, late shared-bill reminders and a weekly summary with what's safe to spend.
+- **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders, late shared-bill reminders, category alerts, recaps and a weekly summary with what's safe to spend.
+- **Bank Message Drafts**: An iOS Shortcut forwards bank texts (debits, card spends, UPI) to the app with a token you make in Settings › Notifications › Bank messages. Each text becomes a draft, never an entry: the Dashboard shows a notice, and the review sheet lets you pick a category, then Log, Dismiss or mark it Already logged (with Undo). Duplicates are dropped, and card texts match your cards by their last 4 digits. The token is shown once and can be replaced or turned off at any time.
+- **No-spend Streaks**: Days with no flexible spending (bills don't break a streak). Safe to spend shows your current streak and your best this cycle, and the Reports calendar marks each no-spend day.
+- **Category Alerts**: A push when a flexible category is running a set percentage above your usual (the average of the last 3 cycles by the same day) and at least a set amount over, once per category per cycle.
+- **Recaps**: A short story for each pay cycle and each year at `/recap`: what you saved and spent, against the period before, your best week, the biggest category change, no-spend days, your biggest day, top payee, closest goal and trips. The cycle and year still running show "so far". A push (and the weekly summary email, if on) tells you when a new one lands.
 - **Spending Habits & Analytics**:
   - Month-over-month comparisons, savings rate tracking, and spending pace curves.
   - Interactive calendar heatmaps and weekday spending distributions.
@@ -259,12 +263,13 @@ Budget-Tracker/
 │   ├── src/
 │   │   ├── app/                # App Router (pages, error boundaries, API routes)
 │   │   │   ├── (auth)/         # Login, signup, password reset routes
-│   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health)
+│   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health, /api/ingest/sms)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks
 │   │   │   ├── dashboard/      # Safe to spend, tile groups, Until Payday, Ledger, Budgets
 │   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   ├── people/         # People page (balances, settle up, recurring splits)
+│   │   │   ├── recap/          # Recaps list and each cycle or year's story
 │   │   │   ├── reports/        # Reports (same app shell as the Dashboard)
 │   │   │   ├── settings/       # Settings and Account management views
 │   │   │   └── trips/          # Trips page

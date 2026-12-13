@@ -11,6 +11,7 @@ import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import { liveGoals } from "@/lib/rollover.mjs";
+import { setPref } from "@/lib/consent.mjs";
 import {
   daysBetween,
   expectedInterest,
@@ -137,9 +138,7 @@ export function InvestmentsCard({
   }, []);
   const notNow = () => {
     setSnoozed(cycle);
-    try {
-      localStorage.setItem(NUDGE_KEY, cycle);
-    } catch {}
+    setPref(NUDGE_KEY, cycle);
   };
   return (
     <section

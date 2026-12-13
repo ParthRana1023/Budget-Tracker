@@ -23,7 +23,9 @@ const ESSENTIAL: Row[] = [
 ];
 const PREFERENCES: Row[] = [
   ["sf-theme-d (savefirst-theme)", "Light, dark or system theme.", "Until cleared"],
-  ["sf-ledger-open", "Whether the ledger is open.", "Until cleared"],
+  ["sf-ledger-open, sf-cyc-open", "Whether the ledger and each past cycle in it are open.", "Until cleared"],
+  ["sf-inv-nudge", "The cycle you said Not now to updating investment values.", "Until cleared"],
+  ["sf-split-last", "Your last Money Split choice for interest, closing and trip leftovers.", "Until cleared"],
   ["sf-notices-hidden, sf-notes-off", "Whether notices are hidden, and the ones you dismissed.", "Until cleared"],
   [
     "sf-last-method, sf-last-card:…",

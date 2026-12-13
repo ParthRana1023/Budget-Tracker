@@ -29,3 +29,12 @@ Security research conducted in accordance with this policy is considered authori
 - Accessing or modifying personal data belonging to other accounts.
 - Executing denial of service attacks.
 - Degrading production services or user experience.
+
+## Bank Message Tokens
+
+Bank message drafts (Settings › Notifications › Bank messages) use a separate token, so the iOS Shortcut never holds your password or session:
+
+- The token is `sf_` plus 64 hex characters from two random UUIDs (244 random bits). It is shown once; only its SHA-256 hash is stored, and no part of it is kept in the browser.
+- It can do one thing: add drafts to your account through `POST /api/ingest/sms`. It can't read your data, and a draft reaches your ledger only when you log it.
+- Requests are rate-limited, and each account takes at most 200 drafts a day. Each draft keeps at most 500 characters of the text.
+- Making a new token revokes the old one at once, and turning the feature off deletes it. If a token leaks, make a new one.

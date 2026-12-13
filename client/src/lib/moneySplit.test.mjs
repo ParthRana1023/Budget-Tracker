@@ -62,6 +62,11 @@ test("remembered: custom comes back as equally; gone goals drop", () => {
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, v),
   });
+  // remember() writes only with Preferences allowed (setPref).
+  globalThis.document = /** @type {any} */ ({ cookie: "sf_consent=v2.a0.p0.o0.2026-12-13" });
+  remember("interest", init("split", ["savings", "g:a"]));
+  assert.equal(store.size, 0, "nothing stored without Preferences");
+  globalThis.document = /** @type {any} */ ({ cookie: "sf_consent=v2.a0.p1.o0.2026-12-13" });
   remember(
     "interest",
     init("split", ["savings", "g:a", "g:b"], { smode: "custom", vals: { savings: "1" }, locked: ["savings"] }),
@@ -75,6 +80,7 @@ test("remembered: custom comes back as equally; gone goals drop", () => {
   assert.equal(revive(init("goal", [], { goal: "x" }), new Set(["a"]), fb), fb);
   assert.equal(last("other"), null);
   delete globalThis.localStorage;
+  delete globalThis.document;
 });
 
 test("leftover rule: amounts -> shares adding up to 10000, and back", () => {

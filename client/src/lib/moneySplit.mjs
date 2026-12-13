@@ -5,6 +5,7 @@
 
 import { shareOut } from "./goalSplit.mjs";
 import { inr, toMajor, toMinor } from "./money.mjs";
+import { setPref } from "./consent.mjs";
 
 /**
  * @typedef {"equal" | "custom" | "ratio"} SplitMode
@@ -144,7 +145,7 @@ export function remember(ctx, v) {
   try {
     const all = JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {};
     all[ctx] = { ...v, smode: v.smode === "custom" ? "equal" : v.smode, vals: {}, locked: [] };
-    localStorage.setItem(LAST, JSON.stringify(all));
+    setPref(LAST, JSON.stringify(all));
   } catch {}
 }
 
