@@ -6,3 +6,5 @@ plans/
 client/AGENTS.md
 client/CLAUDE.md
 client/next-env.d.ts
+# Written by `npm run build:auth-emails -w client`.
+server/supabase/templates/

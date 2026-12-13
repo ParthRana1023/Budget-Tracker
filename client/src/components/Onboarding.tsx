@@ -161,6 +161,8 @@ export default function Onboarding() {
       setBusy(false);
       return setErr("Couldn’t save your setup. Check your connection and try again.");
     }
+    // The welcome email; the dashboard doesn't wait for it.
+    void fetch("/api/email/welcome", { method: "POST" }).catch(() => {});
     router.push("/dashboard");
     router.refresh();
   };

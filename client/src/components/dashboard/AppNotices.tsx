@@ -13,6 +13,7 @@ import { createClient } from "@/utils/supabase/client";
 import { CONSENT_EVENT, parseConsent, prefsAllowed, setPref } from "@/lib/consent.mjs";
 import { RELEASES } from "@/lib/changelog.mjs";
 import { POLICY_VERSION, VERSION_SEEN_KEY, longDate, pickNotice, shortDate } from "@/lib/appNotices.mjs";
+import { POLICY_POINTS } from "@/lib/policy.mjs";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -26,11 +27,7 @@ const NOTICES: Record<
   policy: {
     eyebrow: `Policy update · ${shortDate(POLICY_VERSION)}`,
     title: "We’ve updated our Privacy policy and Terms",
-    points: [
-      "What we keep from bank messages, and for how long",
-      "Each company we share data with, by name",
-      "Your rights under India’s data protection law",
-    ],
+    points: POLICY_POINTS,
     foot: `Applies from ${longDate(POLICY_VERSION)}. If you don’t agree, you can download your data and delete your account in Settings.`,
     cta: "Read the policy",
     href: "/privacy",

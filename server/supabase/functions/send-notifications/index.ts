@@ -4,9 +4,12 @@
 // turned it on in Settings). Nothing
 // goes out in a user's quiet hours; anything due waits for the next run outside them.
 // notification_log stops repeats: each reminder is claimed once, then sent on every channel.
+// Emails use the v11 shell (_shared/budget/emails.mjs); the optional ones carry an unsubscribe
+// link and List-Unsubscribe headers. Policy changes are emailed once to every account (v11).
 //
 // Secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (set by Supabase), CRON_SECRET (same
-// value as in the cron job), APP_URL (links). Email: RESEND_API_KEY, EMAIL_FROM. Push:
+// value as in the cron job), APP_URL (links). Email: RESEND_API_KEY, EMAIL_FROM, EMAIL_TOKEN_SECRET
+// (same value as the app's: signs the email settings links). Push:
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT ("mailto:you@example.com"). A channel
 // whose secrets are missing is skipped.
 
@@ -38,23 +41,45 @@ import {
   weeklyPush,
   withTripEntries,
 } from "./logic.mjs";
+import {
+  billEmail,
+  emailToken,
+  lateEmail,
+  policyEmail,
+  recapEmail as recapEmailOf,
+  unsubscribeHeaders,
+  unsubscribeLinks,
+  weeklyEmail,
+} from "../_shared/budget/emails.mjs";
+import { needsPolicyNotice, POLICY_POINTS, POLICY_VERSION } from "../_shared/budget/policy.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
-const emailReady = !!(env("RESEND_API_KEY") && env("EMAIL_FROM"));
+const emailReady = !!(env("RESEND_API_KEY") && env("EMAIL_FROM") && env("EMAIL_TOKEN_SECRET"));
 const pushReady = !!(env("VAPID_PUBLIC_KEY") && env("VAPID_PRIVATE_KEY") && env("VAPID_SUBJECT"));
 if (pushReady) webpush.setVapidDetails(env("VAPID_SUBJECT"), env("VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
 
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 type Message = { title: string; body: string; url: string; tag: string; actions?: { action: string; title: string }[] };
 
-async function sendEmail(to: string, subject: string, text: string) {
+type Email = { subject: string; html: string; text: string };
+async function sendEmail(to: string, email: Email, headers?: Record<string, string>) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env("EMAIL_FROM"), to, subject, text }),
+    body: JSON.stringify({ from: env("EMAIL_FROM"), to, ...email, ...(headers ? { headers } : {}) }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}`);
 }
+
+const app = () => env("APP_URL").replace(/\/$/, "");
+/** "1 January" (and the year with `year`) for a YYYY-MM-DD date. */
+const dayLabel = (date: string, year = false) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    ...(year ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
 
 Deno.serve(async (req) => {
   if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
@@ -71,7 +96,7 @@ Deno.serve(async (req) => {
     for (const s of data ?? []) devices.set(s.user_id, [...(devices.get(s.user_id) ?? []), s]);
   }
   // shortcut: the user id list grows with every push user; page through users past a few thousand.
-  const filters = emailReady ? ["email_notifications.eq.true", "weekly_summary.eq.true"] : [];
+  const filters = emailReady ? ["email_notifications.eq.true", "weekly_summary.eq.true", "recaps.eq.true"] : [];
   if (devices.size) filters.push(`user_id.in.(${[...devices.keys()].join(",")})`);
   if (!filters.length) return Response.json({ sent: 0, failed: 0 });
 
@@ -118,6 +143,12 @@ Deno.serve(async (req) => {
         const { data: user } = await db.auth.admin.getUserById(s.user_id);
         to = user?.user?.email ?? "";
       }
+      // The email settings links in this person's optional emails.
+      const token = to ? await emailToken(s.user_id, env("EMAIL_TOKEN_SECRET")) : "";
+      const optional = (pref: "bills" | "weekly" | "recaps") => {
+        const links = unsubscribeLinks(app(), token, pref);
+        return { links, headers: unsubscribeHeaders(links) };
+      };
       // Claims a log row first: a second run (or a retry) can't send the same reminder again.
       const claim = async (kind: string, ref: string) =>
         (await db.from("notification_log").insert({ user_id: s.user_id, kind, ref }).select()).error === null;
@@ -133,10 +164,18 @@ Deno.serve(async (req) => {
         for (const bill of billsDueOn(items.data ?? [], cats.data ?? [], due)) {
           if (!(await claim("bill", bill.ref))) continue;
           if (billEmail) {
+            const { links, headers } = optional("bills");
             await sendEmail(
               to,
-              `${bill.name} is due in ${days} day${days === 1 ? "" : "s"}`,
-              `${bill.name} (${money(bill.amount, s.currency)}) is due on ${due}. Record it on your dashboard when you pay: ${env("APP_URL")}/dashboard`,
+              billEmail({
+                app: app(),
+                links,
+                name: bill.name,
+                amount: money(bill.amount, s.currency),
+                dueLabel: dayLabel(due),
+                whenLabel: days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`,
+              }),
+              headers,
             );
             sent++;
           }
@@ -203,7 +242,12 @@ Deno.serve(async (req) => {
               s.currency,
             );
             if (lateEmail) {
-              await sendEmail(to, msg.title, `${msg.body} ${env("APP_URL")}${msg.url}`);
+              const { links, headers } = optional("bills");
+              await sendEmail(
+                to,
+                lateEmail({ app: app(), links, title: msg.title, body: msg.body, url: msg.url }),
+                headers,
+              );
               sent++;
             }
             if (on.bills.push) sent += await push(subs, msg);
@@ -252,11 +296,8 @@ Deno.serve(async (req) => {
           const total = spent.reduce((a, t) => a + Number(t.amount), 0);
           const count = spent.length;
           if (weeklyEmail) {
-            await sendEmail(
-              to,
-              "Your week in SaveFirst",
-              `You spent ${money(total, s.currency)} across ${count} entries last week. See the details: ${env("APP_URL")}/dashboard?view=reports`,
-            );
+            const { links, headers } = optional("weekly");
+            await sendEmail(to, weeklyEmail({ app: app(), links, spent: money(total, s.currency), count }), headers);
             sent++;
           }
           if (on.weekly.push) {
@@ -340,7 +381,20 @@ Deno.serve(async (req) => {
           if (!r.income && !r.spent && !r.saved) continue;
           const msg = recapPush(r, s.currency);
           if (recapEmail) {
-            await sendEmail(to, msg.title, `${msg.body} See it all: ${env("APP_URL")}${msg.url}`);
+            const { links, headers } = optional("recaps");
+            await sendEmail(
+              to,
+              recapEmailOf({
+                app: app(),
+                links,
+                label: r.label,
+                url: msg.url,
+                savingsRate: r.savingsRate,
+                noSpendDays: r.noSpendDays,
+                kind: period.kind,
+              }),
+              headers,
+            );
             sent++;
           }
           if (on.recap.push) sent += await push(subs, msg);
@@ -350,6 +404,40 @@ Deno.serve(async (req) => {
       // One user's failure (e.g. Resend down) doesn't stop the rest; no personal data in the log.
       failed++;
       console.error(JSON.stringify({ level: "error", event: "notification_failed", message: String(e).slice(0, 200) }));
+    }
+  }
+
+  // Policy changes (v11): once per account that hasn't seen this version (signed up or accepted
+  // before it), outside quiet hours. An account email: no switch turns it off.
+  if (emailReady) {
+    const { data: stale, error: staleError } = await db
+      .from("user_settings")
+      .select("user_id, policy_version, policy_accepted_at, quiet_hours_on, quiet_from, quiet_to, timezone")
+      .or(`policy_version.is.null,policy_version.lt.${POLICY_VERSION}`);
+    if (staleError) failed++;
+    for (const p of stale ?? []) {
+      try {
+        if (isQuiet(localParts(now, p.timezone).hour, p)) continue;
+        const acceptedOn = p.policy_accepted_at ? String(p.policy_accepted_at).slice(0, 10) : null;
+        if (!needsPolicyNotice({ policyVersion: p.policy_version, acceptedOn })) continue;
+        const claimed = await db
+          .from("notification_log")
+          .insert({ user_id: p.user_id, kind: "account", ref: `policy:${POLICY_VERSION}` })
+          .select();
+        if (claimed.error) continue;
+        const { data: user } = await db.auth.admin.getUserById(p.user_id);
+        if (!user?.user?.email) continue;
+        await sendEmail(
+          user.user.email,
+          policyEmail({ app: app(), dateLabel: dayLabel(POLICY_VERSION, true), points: POLICY_POINTS }),
+        );
+        sent++;
+      } catch (e) {
+        failed++;
+        console.error(
+          JSON.stringify({ level: "error", event: "policy_email_failed", message: String(e).slice(0, 200) }),
+        );
+      }
     }
   }
   return Response.json({ sent, failed });

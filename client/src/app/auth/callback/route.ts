@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
+import { appUrl } from "@/utils/email";
 import { recordSignIn } from "@/utils/supabase/admin";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -44,12 +45,16 @@ export async function GET(request: NextRequest) {
     if (!error) {
       // Linking Google from Account (linked=1) isn't a sign-in.
       if (!linked && data.user?.email)
-        await recordSignIn(request.headers, {
-          email: data.user.email,
-          method: "google",
-          success: true,
-          accessToken: data.session?.access_token,
-        });
+        await recordSignIn(
+          request.headers,
+          {
+            email: data.user.email,
+            method: "google",
+            success: true,
+            accessToken: data.session?.access_token,
+          },
+          appUrl(request),
+        );
       return response;
     }
     log.warn("oauth_callback_exchange_failed", { ...errorFields(error), route: "/auth/callback" });

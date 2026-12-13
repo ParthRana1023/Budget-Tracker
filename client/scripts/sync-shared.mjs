@@ -28,6 +28,9 @@ export const SHARED = [
   "recap.mjs",
   "streaks.mjs",
   "weekSpend.mjs",
+  // Emails (v11): the shell and templates, and the policy date the policy email uses.
+  "emails.mjs",
+  "policy.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

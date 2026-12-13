@@ -3,9 +3,9 @@
 // remembers the last release seen in localStorage (sf-version-seen, a Preferences key).
 
 import { RELEASES } from "./changelog.mjs";
+import { needsPolicyNotice, POLICY_VERSION } from "./policy.mjs";
 
-/** Date the current Terms and Privacy policy apply from. Change it when either changes. */
-export const POLICY_VERSION = "2026-12-13";
+export { POLICY_VERSION };
 export const VERSION_SEEN_KEY = "sf-version-seen";
 
 /**
@@ -26,8 +26,7 @@ export function pickNotice({
   policy = POLICY_VERSION,
   latest = RELEASES[0],
 }) {
-  const accepted = (policyVersion ?? "") >= policy || (acceptedOn ?? "") >= policy;
-  if (!accepted) return "policy";
+  if (needsPolicyNotice({ policyVersion, acceptedOn }, policy)) return "policy";
   if (!prefs || !latest || seenRelease === latest.id) return null;
   if (acceptedOn && acceptedOn >= latest.date) return null;
   return "news";

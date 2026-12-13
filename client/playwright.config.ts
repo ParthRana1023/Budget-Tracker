@@ -86,6 +86,8 @@ export default defineConfig({
       NEXT_PUBLIC_VAPID_PUBLIC_KEY:
         process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
         "BBEdfCCaoxZYH1QRJEvSyQakrN5B1IGh6Gl-hykxHp1hqJNHlBIecNF0w-Z5vjZIGk4rBtxTR-bBXYHJ4uaWCeY",
+      // Signs the email settings links; tests/email-settings.spec.ts signs its own with the same value.
+      EMAIL_TOKEN_SECRET: process.env.EMAIL_TOKEN_SECRET || "e2e-email-secret",
     },
   },
 });

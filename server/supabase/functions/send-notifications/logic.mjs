@@ -134,7 +134,7 @@ export const WEEKLY_HOUR = 9;
  * Which channels each kind goes out on this run. Email needs the user's switch and a configured
  * sender; push needs the user's per-kind switch and at least one subscribed device.
  * Card bills are push only (handoff v4).
- * Recaps (v10) go out with the weekly summary's email switch, and to every device unless turned off.
+ * Recaps (v10) go out by email and to every device unless turned off (their own switch since v11).
  * @param {{ email_notifications?: boolean, weekly_summary?: boolean, notify_due?: boolean, push_bills?: boolean, push_weekly?: boolean, push_cards?: boolean, push_category_alerts?: boolean, recaps?: boolean }} s
  * @param {{ emailReady: boolean, pushReady: boolean, devices: number }} ctx
  */
@@ -146,7 +146,7 @@ export function channels(s, { emailReady, pushReady, devices }) {
     cards: { push: push && s.push_cards !== false },
     category: { push: push && s.push_category_alerts !== false },
     recap: {
-      email: emailReady && !!s.weekly_summary && s.recaps !== false,
+      email: emailReady && s.recaps !== false,
       push: push && s.recaps !== false,
     },
   };

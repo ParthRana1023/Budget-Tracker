@@ -2,7 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { adminClient, recordSignIn } from "@/utils/supabase/admin";
-import { sendEmail } from "@/utils/email";
+import { appUrl, sendEmail } from "@/utils/email";
+import { pausedEmail } from "@/lib/emails.mjs";
 import { isValidEmail } from "@/lib/auth.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -21,19 +22,6 @@ const COUNTED = new Set(["invalid_credentials", "otp_expired"]);
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const refuse = (code: "too_many_attempts" | "account_locked") =>
   NextResponse.json({ error: { code } }, { status: code === "account_locked" ? 423 : 429 });
-
-function pausedEmail(link: string) {
-  return [
-    "We paused sign-in.",
-    "",
-    "There were several failed attempts to sign in to your SaveFirst account, so we paused sign-in to keep it safe. Your data hasn’t been touched.",
-    "",
-    "Unlock and set a new password:",
-    link,
-    "",
-    "The link works for 1 hour. If you were the one trying, this is the quickest way back in. Otherwise sign-in reopens by itself after 24 hours, or you can reset your password from the sign-in page.",
-  ].join("\n");
-}
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -75,12 +63,16 @@ export async function POST(request: Request) {
     method === "password"
       ? await supabase.auth.signInWithPassword({ email, password: secret })
       : await supabase.auth.verifyOtp({ email, token: secret, type: "email" });
-  await recordSignIn(request.headers, {
-    email,
-    method,
-    success: !error,
-    accessToken: data.session?.access_token,
-  });
+  await recordSignIn(
+    request.headers,
+    {
+      email,
+      method,
+      success: !error,
+      accessToken: data.session?.access_token,
+    },
+    appUrl(request),
+  );
   if (error && admin && error.code && COUNTED.has(error.code)) {
     const token = randomBytes(32).toString("base64url");
     const { data: result, error: failErr } = await admin.rpc("record_sign_in_failure", {
@@ -91,11 +83,11 @@ export async function POST(request: Request) {
     if (failErr) log.error("sign_in_failure_log_failed", { ...errorFields(failErr), route: "/api/auth/sign-in" });
     if (result === "locked") {
       log.warn("sign_in_locked", { route: "/api/auth/sign-in" });
+      const app = appUrl(request);
       await sendEmail({
         kind: "sign_in_paused",
         to: email,
-        subject: "Sign-in to your SaveFirst account is paused",
-        text: pausedEmail(`${new URL(request.url).origin}/auth/unlock?t=${token}`),
+        ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }),
       });
       return refuse("account_locked");
     }

@@ -171,26 +171,30 @@ No env file is needed at the repo root.
 
 ### Client (`client/.env.example`)
 
-| Variable                               | Required    | Description                                                             |
-| -------------------------------------- | ----------- | ----------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Yes         | Supabase project URL                                                    |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes         | Supabase anonymous / public API key                                     |
-| `SUPABASE_SECRET_KEY`                  | Server-only | Supabase secret key: records sign-in history and caches exchange rates  |
-| `NEXT_PUBLIC_GOOGLE_AUTH`              | Optional    | Set to `1` to enable Google OAuth sign-in and account linking           |
-| `NEXT_PUBLIC_EMAIL_NOTIFICATIONS`      | Optional    | Set to `1` to display email notification controls in Settings           |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`         | Optional    | Public VAPID key for Web Push. Empty hides push in Settings             |
-| `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`  | Server-only | Same key pair's private half and `mailto:` contact; used by Send a test |
+| Variable                               | Required    | Description                                                               |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Yes         | Supabase project URL                                                      |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes         | Supabase anonymous / public API key                                       |
+| `SUPABASE_SECRET_KEY`                  | Server-only | Supabase secret key: records sign-in history and caches exchange rates    |
+| `RESEND_API_KEY` / `EMAIL_FROM`        | Server-only | Same as the job's; for the welcome, new sign-in and sign-in paused emails |
+| `EMAIL_TOKEN_SECRET`                   | Server-only | Same as the job's; checks the email settings and unsubscribe links        |
+| `APP_URL`                              | Optional    | The app's address for links in emails (default: the request's address)    |
+| `NEXT_PUBLIC_GOOGLE_AUTH`              | Optional    | Set to `1` to enable Google OAuth sign-in and account linking             |
+| `NEXT_PUBLIC_EMAIL_NOTIFICATIONS`      | Optional    | Set to `1` to display email notification controls in Settings             |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`         | Optional    | Public VAPID key for Web Push. Empty hides push in Settings               |
+| `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`  | Server-only | Same key pair's private half and `mailto:` contact; used by Send a test   |
 
 ### Notification job (`server/supabase/functions/.env.example`)
 
-| Variable                                 | Description                                                                |
-| ---------------------------------------- | -------------------------------------------------------------------------- |
-| `RESEND_API_KEY`                         | Resend API key                                                             |
-| `EMAIL_FROM`                             | Sender address on a domain verified in Resend                              |
-| `CRON_SECRET`                            | Shared secret; must match the one in the cron SQL                          |
-| `APP_URL`                                | The web app's address, used for links in the emails                        |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push key pair (`npx web-push generate-vapid-keys`). Empty = email only |
-| `VAPID_SUBJECT`                          | Contact for push services, as a `mailto:` link                             |
+| Variable                                 | Description                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| `RESEND_API_KEY`                         | Resend API key                                                                 |
+| `EMAIL_FROM`                             | Sender address on a domain verified in Resend                                  |
+| `EMAIL_TOKEN_SECRET`                     | Signs the email settings links; same value as the client's. Required for email |
+| `CRON_SECRET`                            | Shared secret; must match the one in the cron SQL                              |
+| `APP_URL`                                | The web app's address, used for links in the emails                            |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push key pair (`npx web-push generate-vapid-keys`). Empty = email only     |
+| `VAPID_SUBJECT`                          | Contact for push services, as a `mailto:` link                                 |
 
 ---
 
@@ -221,7 +225,7 @@ To update a project that already has data, run only the migrations it doesn't ha
 | **Raise sign-in rate limits**              | Supabase › Auth › Rate Limits       | Password and code sign-ins go through the app's server, so every user shares its IP's limit.                                                                  |
 | **`NEXT_PUBLIC_GOOGLE_AUTH=1`**            | Vercel / Client env                 | Enables Google Sign-In and identity linking UI.                                                                                                               |
 | **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                              |
-| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                             |
+| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).       |
 | **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                |
 | **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `npx supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).        |
 | **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                  |

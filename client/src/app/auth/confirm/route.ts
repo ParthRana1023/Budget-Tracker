@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
+import { appUrl } from "@/utils/email";
 import { recordSignIn } from "@/utils/supabase/admin";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -55,12 +56,16 @@ export async function GET(request: NextRequest) {
     if (!error) {
       // Sign-in and sign-up links count as sign-ins; email-change and reset links don't.
       if ((type === "magiclink" || type === "signup" || type === "email") && data.user?.email)
-        await recordSignIn(request.headers, {
-          email: data.user.email,
-          method: "link",
-          success: true,
-          accessToken: data.session?.access_token,
-        });
+        await recordSignIn(
+          request.headers,
+          {
+            email: data.user.email,
+            method: "link",
+            success: true,
+            accessToken: data.session?.access_token,
+          },
+          appUrl(request),
+        );
       return response;
     }
     log.warn("auth_confirm_verify_otp_failed", { ...errorFields(error), route: "/auth/confirm" });

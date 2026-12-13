@@ -84,7 +84,7 @@ test("channels: email needs a sender and the switch, push needs a device and the
     weekly: { email: false, push: false },
     cards: { push: true },
     category: { push: true },
-    recap: { email: false, push: true },
+    recap: { email: true, push: true },
   });
   assert.deepEqual(channels(s, { emailReady: false, pushReady: true, devices: 0 }), {
     bills: { email: false, push: false },
@@ -327,9 +327,9 @@ test("the job's categoryAlerts is the shared Dashboard maths", () => {
   assert.deepEqual(r, { cycleStart: "2026-12-01", day: 12, alerts: [] });
 });
 
-test("recaps: email with the weekly summary, push unless turned off", () => {
+test("recaps: their own switch, email and push unless turned off", () => {
   const ctx = { emailReady: true, pushReady: true, devices: 1 };
-  assert.deepEqual(channels({ weekly_summary: true }, ctx).recap, { email: true, push: true });
+  assert.deepEqual(channels({ weekly_summary: false }, ctx).recap, { email: true, push: true });
   assert.deepEqual(channels({ weekly_summary: true, recaps: false }, ctx).recap, { email: false, push: false });
 });
 

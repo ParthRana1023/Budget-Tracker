@@ -44,6 +44,7 @@ export const updateSession = async (request: NextRequest) => {
     path.startsWith("/auth/") ||
     path === "/offline" ||
     path === "/goodbye" ||
+    path === "/email-settings" ||
     DOC_PATHS.includes(path) ||
     path === "/session-expired";
 
