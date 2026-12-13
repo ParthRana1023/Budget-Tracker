@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import DocsNav, { type TocItem } from "./DocsNav";
 
 /** Date the legal pages were last changed; also their "Applies from" date. */
@@ -13,6 +14,7 @@ export default function DocPage({
   title,
   lede,
   updated,
+  hero,
   toc,
   children,
 }: {
@@ -20,6 +22,8 @@ export default function DocPage({
   title: ReactNode;
   lede?: ReactNode;
   updated?: string;
+  /** Extra hero content under the lede (Help's search box). */
+  hero?: ReactNode;
   toc: TocItem[];
   children: ReactNode;
 }) {
@@ -36,6 +40,7 @@ export default function DocPage({
             Last updated {updated} · Applies from {updated}
           </span>
         )}
+        {hero}
       </div>
       <div className="flex flex-col items-start gap-x-16 gap-y-7 min-[920px]:flex-row">
         <DocsNav toc={toc} />
@@ -101,6 +106,21 @@ export function DocRows({ rows, strong = true }: { rows: Array<[ReactNode, React
   );
 }
 
-const BUTTON = "flex h-[46px] items-center gap-2.5 rounded-full px-[22px] text-[14px] no-underline";
+/** "Still stuck?" card closing the FAQ and Help pages. */
+export function StillStuck() {
+  return (
+    <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-line bg-tile px-[26px] py-6">
+      <div className="flex flex-[1_1_280px] flex-col gap-1">
+        <span className="font-serif text-[28px] leading-[1.1]">Still stuck?</span>
+        <span className="text-[15px] text-pretty text-ink-2">Write to us and a person will reply.</span>
+      </div>
+      <Link href="/contact" className={LIME_BUTTON}>
+        Contact us
+      </Link>
+    </div>
+  );
+}
+
+const BUTTON ="flex h-[46px] items-center gap-2.5 rounded-full px-[22px] text-[14px] no-underline";
 export const LIME_BUTTON = `${BUTTON} bg-lime font-bold text-lime-ink transition-transform duration-150 hover:-translate-y-px hover:text-lime-ink`;
 export const LINE_BUTTON = `${BUTTON} border border-line-2 font-semibold text-ink transition-colors hover:border-ink-2 hover:text-ink`;

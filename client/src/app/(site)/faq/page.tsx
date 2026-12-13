@@ -1,0 +1,115 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import DocPage, { StillStuck } from "@/components/site/DocPage";
+import FaqList, { type FaqGroup } from "@/components/site/FaqList";
+
+export const metadata: Metadata = { title: "FAQ · SaveFirst" };
+
+// Answers follow the app (the landing FAQ's wording where they overlap): recurring items show as
+// due and are added on Record; bonuses are other income; links and codes last an hour.
+const GROUPS: FaqGroup[] = [
+  {
+    id: "q-basics",
+    title: "The basics",
+    qs: [
+      [
+        "What is SaveFirst?",
+        "A budgeting app for people paid a monthly salary. It sets aside your savings and fixed bills the day your salary lands, and shows what’s left as one daily safe-to-spend number.",
+      ],
+      [
+        "Do I need to connect my bank?",
+        "No. You record income and expenses yourself, and logging takes three taps. Nothing links to your bank account.",
+      ],
+      ["Is it free?", "Yes. Create an account with your email and start your first cycle today."],
+      [
+        "Does it work on my phone?",
+        "Yes. Open it in your phone’s browser and add it to your home screen. It opens without a connection; adding and editing entries need one.",
+      ],
+    ],
+  },
+  {
+    id: "q-money",
+    title: "Money and numbers",
+    qs: [
+      [
+        "What counts as safe to spend?",
+        "Confirmed income, minus your savings target, minus fixed bills not yet paid, minus flexible spending so far. Divided by the days left, it becomes your daily number.",
+      ],
+      [
+        "What’s a cycle?",
+        "The time from one payday to the next. You set your payday in Settings › Budget plan, and each new cycle starts on that day.",
+      ],
+      [
+        "How are bonuses and incentives handled?",
+        "Record them as other income once they reach your bank. They count toward this cycle straight away, and whatever is left at payday is split by your leftover rule.",
+      ],
+      [
+        "Can rent and subscriptions repeat every month?",
+        "Yes. Mark an expense as monthly and pick a day from 1 to 28. On that day it shows as due, and it’s added only when you tap Record, so nothing is counted twice.",
+      ],
+      [
+        "Can I use more than one currency?",
+        "Yes. Entries in other currencies are converted at European Central Bank rates. You can also switch your base currency in Settings; the switch applies from your next cycle.",
+      ],
+    ],
+  },
+  {
+    id: "q-bank",
+    title: "Bank messages and recaps",
+    qs: [
+      [
+        "How do bank messages work?",
+        "An iPhone Shortcut forwards your bank texts to SaveFirst. Each one waits on your dashboard as a draft with the amount and payee filled in, and you choose Log, Already logged or Dismiss.",
+      ],
+      ["Will it log anything without asking me?", "No. A draft doesn’t count towards your budget until you log it."],
+      [
+        "What are recaps?",
+        "A short story at the end of each pay cycle and each year: what you saved, where the money went and your no-spend streaks. You can turn recap notifications off in Settings › Notifications.",
+      ],
+    ],
+  },
+  {
+    id: "q-account",
+    title: "Privacy and your account",
+    qs: [
+      [
+        "Who can see my data?",
+        "Only you. Each account can only read its own entries, and we never sell data or use it for advertising. The Privacy policy has the details.",
+      ],
+      [
+        "How do I download or delete my data?",
+        "Settings › Data › Download all my data gives you JSON or CSV. Settings › Delete account removes everything.",
+      ],
+      [
+        "I forgot my password.",
+        "On the sign-in page, choose Forgot password and enter your email. The reset link works for an hour. You can also sign in with a link or code sent to your email.",
+      ],
+    ],
+  },
+];
+
+export default function FaqPage() {
+  return (
+    <DocPage
+      eyebrow="FAQ"
+      title={
+        <>
+          Questions, <em>answered.</em>
+        </>
+      }
+      lede={
+        <>
+          The things people ask most. For step-by-step guides, see{" "}
+          <Link href="/help" className="text-lime-text underline decoration-line-2 underline-offset-[3px] hover:text-ink">
+            Help
+          </Link>
+          .
+        </>
+      }
+      toc={GROUPS.map(({ id, title }) => ({ id, title }))}
+    >
+      <FaqList groups={GROUPS} />
+      <StillStuck />
+    </DocPage>
+  );
+}

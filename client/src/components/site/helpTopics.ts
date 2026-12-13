@@ -1,0 +1,173 @@
+import type { HelpTopic } from "@/lib/helpSearch.mjs";
+
+// Help guides (design handoff v11), steps rewritten to match the app's real labels and flows:
+// recurring items are added on Record, bonuses are other income, bank messages live under
+// Settings › Notifications, deletion is immediate.
+export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: "h-start",
+    title: "Getting started",
+    guides: [
+      [
+        "Set up your first cycle",
+        [
+          "Create an account with your email.",
+          "Enter your regular take-home pay. Bonuses are added later, when they arrive.",
+          "Set how much to save first, as a share of pay or a fixed amount.",
+          "Pick a goal and add fixed bills such as rent, EMIs and insurance.",
+          "Choose the flexible categories you use. Your safe-to-spend number appears on the dashboard.",
+        ],
+      ],
+      [
+        "Install SaveFirst on your phone",
+        [
+          "iPhone: open SaveFirst in Safari, tap Share, then Add to Home Screen.",
+          "Android: open it in Chrome, tap the menu, then Install app.",
+          "Open it from your home screen. It opens without a connection; adding entries needs one.",
+        ],
+      ],
+    ],
+  },
+  {
+    id: "h-log",
+    title: "Logging spending",
+    guides: [
+      [
+        "Log an expense",
+        [
+          "Tap Log expense on the dashboard.",
+          "Type the amount.",
+          "Pick a category.",
+          "Save it. Safe to spend updates straight away.",
+        ],
+      ],
+      [
+        "Edit or delete an entry",
+        [
+          "Open the ledger.",
+          "Tap the entry.",
+          "Change what you need and save, or delete it. Deleting has an Undo for a few seconds.",
+        ],
+      ],
+      [
+        "Record a bonus or incentive",
+        [
+          "When it reaches your bank, tap Record income.",
+          "Record it as other income. It counts toward this cycle straight away.",
+          "Whatever is left at payday is split by your leftover rule.",
+        ],
+      ],
+    ],
+  },
+  {
+    id: "h-bills",
+    title: "Bills and recurring",
+    guides: [
+      [
+        "Add a monthly bill",
+        [
+          "Log the bill as an expense and set it to repeat monthly.",
+          "Pick a day from 1 to 28.",
+          "On that day it shows as due. Tap Record to add it, so nothing is counted twice.",
+        ],
+      ],
+      ["Stop a recurring bill", ["Open Bills.", "Find the bill.", "Tap Stop. Resume brings it back."]],
+    ],
+  },
+  {
+    id: "h-bank",
+    title: "Bank messages",
+    guides: [
+      [
+        "Set up bank messages",
+        [
+          "Go to Settings › Notifications › Bank messages and turn them on.",
+          "Copy your token. It’s shown only once.",
+          "Follow Set up the iPhone Shortcut: an automation that runs when a bank text arrives and sends it to SaveFirst with your token.",
+        ],
+      ],
+      [
+        "Review a draft",
+        [
+          "New drafts show as a notice on the dashboard.",
+          "Log opens Log expense with the details filled in.",
+          "Already logged and Dismiss take the draft off the list, with an Undo.",
+        ],
+      ],
+      [
+        "Make a new token",
+        [
+          "Go to Settings › Notifications › Bank messages.",
+          "Tap Make new token. The old token stops working straight away.",
+          "Paste the new token into the Shortcut.",
+        ],
+      ],
+    ],
+  },
+  {
+    id: "h-trips",
+    title: "Trips and splitting",
+    guides: [
+      [
+        "Start a trip",
+        ["Open Trips.", "Tap New trip and give it a name and dates.", "Add the trip’s expenses to it as you go."],
+      ],
+      [
+        "Split a cost with someone",
+        [
+          "In Log expense, add the people you shared it with.",
+          "Choose how to divide it.",
+          "Their share shows on People until they settle up.",
+        ],
+      ],
+      [
+        "Record a payback",
+        ["Open People and pick the person.", "Tap Settle up, then Record payment.", "Enter what they paid."],
+      ],
+    ],
+  },
+  {
+    id: "h-reports",
+    title: "Reports and recaps",
+    guides: [
+      [
+        "Read your savings rate",
+        [
+          "Open Reports.",
+          "Savings rate shows the share of your pay you saved each cycle.",
+          "Extra saved from bonuses, leftovers and interest is counted separately.",
+        ],
+      ],
+      [
+        "Open a recap",
+        ["Open Recaps from the account menu.", "Tap a cycle or a year.", "Swipe or tap through the story."],
+      ],
+      ["Turn recaps off", ["Go to Settings › Notifications.", "Turn off Recaps."]],
+    ],
+  },
+  {
+    id: "h-account",
+    title: "Account and data",
+    guides: [
+      [
+        "Download your data",
+        ["Go to Settings › Data.", "Tap Download all my data.", "Choose JSON, or CSV for a spreadsheet."],
+      ],
+      [
+        "Delete your account",
+        [
+          "Go to Settings › Delete account.",
+          "Type DELETE to confirm.",
+          "Your account and everything in it is deleted straight away.",
+        ],
+      ],
+      [
+        "Change theme, text size or motion",
+        [
+          "Use the sun or moon button at the top to switch theme.",
+          "For text size, contrast and motion, go to Settings › Accessibility.",
+        ],
+      ],
+    ],
+  },
+];

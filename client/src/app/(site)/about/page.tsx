@@ -48,7 +48,7 @@ export default function AboutPage() {
             ],
             [
               "Works where you spend",
-              "Install it on your phone’s home screen. It opens without a connection and catches up when you’re back online.",
+              "Install it on your phone’s home screen. It opens without a connection, and adding entries works again once you’re back online.",
             ],
           ]}
         />

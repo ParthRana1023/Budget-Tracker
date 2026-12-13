@@ -9,6 +9,9 @@ const PAGES: Array<[path: string, heading: RegExp, navLabel: string]> = [
   ["/terms", /The terms for using SaveFirst\./, "Terms of service"],
   ["/security", /How we keep your data safe\./, "Security"],
   ["/cookies", /What SaveFirst keeps on your device\./, "Cookies & storage"],
+  ["/faq", /Questions, answered\./, "FAQ"],
+  ["/help", /How can we help\?/, "Help"],
+  ["/whats-new", /Everything that’s changed\./, "What’s new"],
 ];
 
 test.describe("Site pages", () => {
@@ -40,6 +43,79 @@ test.describe("Site pages", () => {
     await expect(page).toHaveURL(/#t-law$/);
     const color = (name: RegExp) => toc.getByRole("link", { name }).evaluate((a) => getComputedStyle(a).color);
     await expect.poll(async () => (await color(/Law and disputes/)) !== (await color(/Agreeing/))).toBe(true);
+  });
+
+  test("FAQ keeps one question open at a time, the first to start", async ({ page }) => {
+    await page.goto("/faq");
+    const first = page.getByRole("button", { name: "What is SaveFirst?" });
+    const free = page.getByRole("button", { name: "Is it free?" });
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await free.click();
+    await expect(free).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Create an account with your email and start your first cycle today.")).toBeVisible();
+    await free.click();
+    await expect(free).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("link", { name: "Contact us" })).toHaveAttribute("href", "/contact");
+  });
+
+  test("Help search needs every word and shows each result's topic", async ({ page }) => {
+    await page.goto("/help");
+    await expect(page.getByRole("heading", { level: 2, name: "Bank messages" })).toBeVisible();
+    const search = page.getByRole("searchbox", { name: "Search help" });
+    await search.fill("new TOKEN");
+    await expect(page.getByText("1 guide", { exact: true })).toBeVisible();
+    const guide = page.getByRole("button", { name: /Make a new token/ });
+    await expect(guide).toContainText("Bank messages");
+    await guide.click();
+    await expect(page.getByText("Tap Make new token. The old token stops working straight away.")).toBeVisible();
+    await search.fill("token zebra");
+    await expect(page.getByText("Nothing matches that. Try other words, or browse the FAQ.")).toBeVisible();
+    await search.fill("");
+    await expect(page.getByRole("heading", { level: 2, name: "Getting started" })).toBeVisible();
+  });
+
+  test("What's new lists releases by date, newest marked Latest", async ({ page }) => {
+    await page.goto("/whats-new");
+    const first = page.locator("section").filter({ has: page.getByRole("heading", { level: 2 }) }).first();
+    await expect(first).toContainText("Latest");
+    await expect(first).toContainText("2026");
+    await expect(page.getByText(/^1\.\d$/)).toHaveCount(0);
+  });
+
+  test("landing links to the FAQ and every site page from the footer", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "See all questions" })).toHaveAttribute("href", "/faq");
+    const footer = page.getByRole("contentinfo");
+    for (const [name, href] of [
+      ["About", "/about"],
+      ["What’s new", "/whats-new"],
+      ["Privacy", "/privacy"],
+      ["Security", "/security"],
+      ["Contact", "/contact"],
+    ])
+      await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  });
+
+  test("landing bottom bar on phones: after a screen of scrolling, once cookies are answered", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await context.clearCookies({ name: "sf_consent" });
+    await page.goto("/");
+    const bar = page.getByTestId("landing-cta-bar");
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    await expect(bar).toHaveAttribute("aria-hidden", "true");
+    await page.getByRole("region", { name: "Cookies and storage" }).getByRole("button", { name: "Essential only" }).click();
+    await page.evaluate(() => window.scrollTo(0, 1100));
+    await expect(bar).toHaveAttribute("aria-hidden", "false");
+    await expect(bar.getByRole("link", { name: "Create free account" })).toHaveAttribute("href", "/signup");
+    await expect(bar.getByRole("link", { name: "Questions?" })).toHaveAttribute("href", "/faq");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(bar).toHaveAttribute("aria-hidden", "true");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(bar).toHaveAttribute("aria-hidden", "true");
   });
 
   test("signed in, the header offers only Open dashboard", async ({ page }) => {

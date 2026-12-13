@@ -13,6 +13,20 @@ import Reveal from "./ui/Reveal";
 import CountUp from "./ui/CountUp";
 import Logo from "./Logo";
 import CookieBanner from "./CookieBanner";
+import LandingCtaBar from "./site/LandingCtaBar";
+
+// Short labels for the one-line footer (design handoff v11, Landing footer).
+const FOOTER_LINKS: Array<[string, string]> = [
+  ["/about", "About"],
+  ["/whats-new", "What’s new"],
+  ["/faq", "FAQ"],
+  ["/help", "Help"],
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms"],
+  ["/cookies", "Cookies"],
+  ["/security", "Security"],
+  ["/contact", "Contact"],
+];
 
 const H2 = "m-0 font-serif text-[clamp(40px,5vw,64px)] leading-none font-normal tracking-[-0.015em] text-balance";
 const CARD = "rounded-[20px] border border-line bg-tile";
@@ -509,6 +523,12 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
           <div className="flex flex-[1_1_280px] flex-col gap-3">
             <span className="eyebrow">FAQ</span>
             <h2 className="m-0 font-serif text-[clamp(40px,5vw,64px)] leading-none font-normal">Questions</h2>
+            <Link
+              href="/faq"
+              className="self-start text-[14px] font-semibold text-lime-text underline decoration-line-2 underline-offset-[3px] hover:text-ink hover:decoration-ink"
+            >
+              See all questions
+            </Link>
           </div>
           <Reveal landing className="min-w-0 flex-[2_1_520px] border-t border-line-2">
             {FAQ.map(([q, a], i) => {
@@ -583,10 +603,16 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 </Link>
               </>
             )}
+            {FOOTER_LINKS.map(([href, label]) => (
+              <Link key={href} href={href} className="text-muted hover:text-ink">
+                {label}
+              </Link>
+            ))}
             <span>© 2026</span>
           </span>
         </div>
       </footer>
+      <LandingCtaBar signedIn={!!account} />
       <CookieBanner />
     </div>
   );

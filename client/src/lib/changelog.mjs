@@ -1,0 +1,106 @@
+// What's new (design handoff v11): releases labelled by date only, no version numbers (decision
+// D6). Newest first. Dates are when each handoff plan shipped in this repo; keep items to what the
+// app actually does. The newest date also marks the "what's new" notice as seen (Phase 4).
+
+/** @typedef {"New" | "Improved" | "Fixed"} Tag */
+/** @typedef {{ id: string, date: string, label: string, headline: string, items: Array<[Tag, string]> }} Release */
+
+/** @type {Release[]} */
+export const RELEASES = [
+  {
+    id: "r-2026-12-13",
+    date: "2026-12-13",
+    label: "13 Dec 2026",
+    headline: "Bank messages, recaps and streaks",
+    items: [
+      [
+        "New",
+        "Bank messages: forward bank texts from your iPhone and they appear as drafts to log, dismiss or mark as already logged.",
+      ],
+      ["New", "Recaps: a short story for every pay cycle and every year, with a list of past ones."],
+      ["New", "No-spend streaks on the dashboard, counted from real entries."],
+      ["New", "Category alerts when a category runs well above your usual."],
+      ["New", "About, Help, FAQ and policy pages."],
+    ],
+  },
+  {
+    id: "r-2026-12-11",
+    date: "2026-12-11",
+    label: "11 Dec 2026",
+    headline: "A new home screen",
+    items: [
+      ["New", "Five tabs at the bottom on phones, and a Reports page of its own."],
+      ["New", "A week chart under Safe to spend."],
+      ["New", "Log again, for the entries you make most."],
+      ["Improved", "Smoother motion across the app, and less of it when you ask for reduced motion."],
+    ],
+  },
+  {
+    id: "r-2026-12-10",
+    date: "2026-12-10",
+    label: "10 Dec 2026",
+    headline: "People and shared bills",
+    items: [
+      ["New", "People: who owes whom, with Settle up."],
+      ["New", "Split a monthly bill with someone, and pause or change it for a month."],
+      ["New", "Charts for your investments."],
+    ],
+  },
+  {
+    id: "r-2026-12-08",
+    date: "2026-12-08",
+    label: "8 Dec 2026",
+    headline: "Trip analysis and paybacks",
+    items: [
+      ["New", "Trip analysis: where the money went on each trip."],
+      ["New", "Paybacks both ways, on trips and in everyday spending."],
+      ["Improved", "Trip spending stays out of your everyday reports."],
+    ],
+  },
+  {
+    id: "r-2026-12-04",
+    date: "2026-12-04",
+    label: "4 Dec 2026",
+    headline: "Cash, trips and Money Split",
+    items: [
+      ["New", "Trips, with shared costs and each person’s share."],
+      ["New", "Cash in hand."],
+      ["New", "Money Split for interest, cycle leftovers and trip leftovers."],
+      ["Improved", "Reorder entries in the ledger."],
+    ],
+  },
+  {
+    id: "r-2026-12-02",
+    date: "2026-12-02",
+    label: "2 Dec 2026",
+    headline: "Investments and balances",
+    items: [
+      ["New", "Move savings into investments and track their value."],
+      ["New", "Your account balance on the dashboard."],
+      ["New", "Save a percentage of pay or a fixed amount."],
+      ["New", "Use the money in a goal once you reach it."],
+    ],
+  },
+  {
+    id: "r-2026-11-29",
+    date: "2026-11-29",
+    label: "29 Nov 2026",
+    headline: "Cards, goals and your choices",
+    items: [
+      ["New", "Credit cards with their statement and due days, and pick which card you paid with."],
+      ["New", "Goals without an end date, and smaller goals inside a goal."],
+      ["New", "Choose what SaveFirst stores on your device."],
+    ],
+  },
+  {
+    id: "r-2026-11-25",
+    date: "2026-11-25",
+    label: "25 Nov 2026",
+    headline: "Install it, and use any currency",
+    items: [
+      ["New", "Install SaveFirst on your phone, and get push reminders for bills."],
+      ["New", "Payment methods on every entry."],
+      ["New", "Entries in other currencies, and switching your base currency from the next cycle."],
+    ],
+  },
+];
