@@ -40,7 +40,7 @@ export function passwordScore(pw) {
 export const PASSWORD_HINTS = ["At least 6 characters", "Too weak", "Okay", "Good", "Strong"];
 
 /**
- * @typedef {"forgot" | "verify" | "resend"} AuthAction
+ * @typedef {"forgot" | "verify" | "resend" | "help"} AuthAction
  * What the error banner's link does: go to Forgot password, go to Verify email, or send a new code.
  */
 
@@ -48,6 +48,10 @@ export const PASSWORD_HINTS = ["At least 6 characters", "Too weak", "Okay", "Goo
 const QUERY_ERRORS = /** @type {Record<string, { message: string, action?: AuthAction }>} */ ({
   link_expired: { message: "Email verification link has expired or is invalid. Request a new one." },
   google_cancelled: { message: "Google sign-in was cancelled before it finished. Try again, or use your email." },
+  unlock_expired: {
+    message: "That unlock link has expired or was already used. Reset your password to sign in now.",
+    action: "forgot",
+  },
 });
 export const errorFromQuery = (/** @type {string | null} */ code) => (code && QUERY_ERRORS[code]) || null;
 
@@ -71,7 +75,17 @@ export function authErrorFor(error) {
     };
   }
   if (code === "otp_expired") {
-    return { message: "That code has expired. Request a new one and use it within 10 minutes.", action: "resend" };
+    return { message: "That code has expired. Request a new one and use it within an hour.", action: "resend" };
+  }
+  // Sign-in lockout (v11, /api/auth/sign-in).
+  if (code === "too_many_attempts") {
+    return { message: "Too many tries. Wait 15 minutes, or reset your password to sign in now.", action: "forgot" };
+  }
+  if (code === "account_locked") {
+    return {
+      message: "Sign-in to this account is paused after unusual activity. We’ve emailed you a link to unlock it.",
+      action: "help",
+    };
   }
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {
     return { message: "Too many emails in a short time. Wait a minute, then try again." };

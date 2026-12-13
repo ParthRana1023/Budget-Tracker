@@ -81,6 +81,7 @@ function LoginForm() {
 
   const onAction = async (action: NonNullable<AuthError["action"]>) => {
     if (action === "forgot") return router.push("/forgot-password");
+    if (action === "help") return router.push("/contact?topic=question");
     if (action === "resend") {
       setError(null);
       return sendLink();

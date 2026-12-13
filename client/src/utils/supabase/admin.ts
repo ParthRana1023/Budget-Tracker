@@ -8,6 +8,15 @@ import { errorFields, log } from "@/lib/log.mjs";
 
 type Method = "password" | "google" | "code" | "link";
 
+/** The service client, or null when SUPABASE_SECRET_KEY is not set. */
+export function adminClient() {
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) return null;
+  return createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 /** Session id from an access token's claims (no signature check: it came from Supabase just now). */
 function sessionIdOf(accessToken?: string | null) {
   try {
