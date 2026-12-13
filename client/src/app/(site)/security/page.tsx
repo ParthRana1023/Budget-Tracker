@@ -9,10 +9,11 @@ const TOC = [
   { id: "s-access", title: "Who can see your data" },
   { id: "s-token", title: "Your bank messages token" },
   { id: "s-signin", title: "Signing in" },
+  { id: "s-email", title: "Links in our emails" },
   { id: "s-report", title: "Report a vulnerability" },
 ];
 
-// Section 6 follows SECURITY.md (GitHub private advisory, 48-hour acknowledgement); keep in step.
+// Section 7 follows SECURITY.md (GitHub private advisory, 48-hour acknowledgement); keep in step.
 const ADVISORY = "https://github.com/ParthRana1023/Budget-Tracker/security/advisories/new";
 
 export default function SecurityPage() {
@@ -57,8 +58,26 @@ export default function SecurityPage() {
           Sign-in links, 6-digit codes and password reset links expire after an hour. The offline copy on your device
           holds app files only, never your entries. On a shared device, sign out from the account menu when you’re done.
         </p>
+        <ul>
+          <li>After 5 wrong passwords or codes in 15 minutes, you wait 15 minutes or reset your password.</li>
+          <li>
+            After 10 wrong tries in a day, sign-in to that account is paused for 24 hours and we email you an unlock
+            link. It works once, for an hour, and asks you to set a new password.
+          </li>
+          <li>
+            When a browser that hasn’t signed in to your account in the last 90 days does, we email you. If it wasn’t
+            you, change your password in Settings › Password.
+          </li>
+        </ul>
       </DocSection>
-      <DocSection id="s-report" n={6} title="Report a vulnerability">
+      <DocSection id="s-email" n={6} title="Links in our emails">
+        <p>
+          Bill reminders, the weekly summary and recap emails carry a link to change your email choices without signing
+          in. That link can only turn those three emails on or off; it can’t read or change anything else. Account and
+          security emails can’t be turned off.
+        </p>
+      </DocSection>
+      <DocSection id="s-report" n={7} title="Report a vulnerability">
         <p>
           If you’ve found a security problem, open a <a href={ADVISORY}>private security advisory</a> on GitHub with the
           steps to reproduce it, rather than a public issue. We’ll acknowledge it within 48 hours and send a status

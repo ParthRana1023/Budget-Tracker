@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
     <>
       <AuthHeading eyebrow="Reset password" title="Forgot it?" em="Happens.">
         {sent
-          ? `If ${email.trim()} has an account, a reset link is on its way. It works for 30 minutes.`
+          ? `If ${email.trim()} has an account, a reset link is on its way. It works for an hour.`
           : "Enter the email you signed up with and we’ll send a link to set a new password."}
       </AuthHeading>
       {error && <AuthAlert error={error} />}

@@ -29,6 +29,16 @@ export const RELEASES = [
       ["New", "No-spend streaks on the dashboard, counted from real entries."],
       ["New", "Category alerts when a category runs well above your usual."],
       ["New", "About, Help, FAQ, Contact and policy pages, and Send feedback in the account menu."],
+      ["New", "Share a recap as a Story or Square image, with amounts hidden unless you show them."],
+      [
+        "New",
+        "Emails that look like SaveFirst: a welcome, new sign-in alerts, and an email settings link in every reminder, summary and recap.",
+      ],
+      ["New", "Sign-in pauses after repeated wrong passwords, with an emailed link to unlock it."],
+      [
+        "Improved",
+        "Tell us why you’re leaving when you delete your account, if you want to. It’s stored without your name.",
+      ],
     ],
   },
   {

@@ -66,6 +66,10 @@ const GROUPS: FaqGroup[] = [
         "What are recaps?",
         "A short story at the end of each pay cycle and each year: what you saved, where the money went and your no-spend streaks. You can turn recap notifications off in Settings › Notifications.",
       ],
+      [
+        "Can I share a recap?",
+        "Yes. Open a recap and tap Share this recap to make a Story or Square image. Amounts are hidden unless you choose to show them, and the image doesn’t link to your account.",
+      ],
     ],
   },
   {
@@ -83,6 +87,14 @@ const GROUPS: FaqGroup[] = [
       [
         "I forgot my password.",
         "On the sign-in page, choose Forgot password and enter your email. The reset link works for an hour. You can also sign in with a link or code sent to your email.",
+      ],
+      [
+        "Why is my sign-in paused?",
+        "After 10 wrong tries in a day, sign-in to that account pauses for 24 hours. We email you a link that unlocks it straight away and asks for a new password. It works once, for an hour.",
+      ],
+      [
+        "What emails will I get?",
+        "A welcome, an alert when a new browser signs in, and notice of policy changes. Bill reminders, the weekly summary and recaps by email are your choice: change them in Settings › Notifications or from the link at the bottom of each email.",
       ],
     ],
   },

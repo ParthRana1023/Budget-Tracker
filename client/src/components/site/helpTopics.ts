@@ -2,7 +2,8 @@ import type { HelpTopic } from "@/lib/helpSearch.mjs";
 
 // Help guides (design handoff v11), steps rewritten to match the app's real labels and flows:
 // recurring items are added on Record, bonuses are other income, bank messages live under
-// Settings › Notifications, deletion is immediate.
+// Settings › Notifications, deletion is immediate. Recap sharing, email choices and unlocking a
+// paused sign-in follow the app's v11 flows.
 export const HELP_TOPICS: HelpTopic[] = [
   {
     id: "h-start",
@@ -142,6 +143,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         "Open a recap",
         ["Open Recaps from the account menu.", "Tap a cycle or a year.", "Swipe or tap through the story."],
       ],
+      [
+        "Share a recap",
+        [
+          "Open the recap and tap Share this recap.",
+          "Pick Story or Square. Amounts stay hidden unless you turn them on.",
+          "Tap Share image, or save it to your device.",
+        ],
+      ],
       ["Turn recaps off", ["Go to Settings › Notifications.", "Turn off Recaps."]],
     ],
   },
@@ -154,9 +163,26 @@ export const HELP_TOPICS: HelpTopic[] = [
         ["Go to Settings › Data.", "Tap Download all my data.", "Choose JSON, or CSV for a spreadsheet."],
       ],
       [
+        "Change which emails you get",
+        [
+          "Go to Settings › Notifications.",
+          "Turn Email me too, Weekly summary email or Recaps on or off.",
+          "Or tap the email settings link at the bottom of any reminder, summary or recap email.",
+        ],
+      ],
+      [
+        "Unlock a paused sign-in",
+        [
+          "Open the unlock email we sent when sign-in was paused.",
+          "Tap the link within an hour and set a new password.",
+          "Or wait 24 hours and sign in as usual.",
+        ],
+      ],
+      [
         "Delete your account",
         [
           "Go to Settings › Delete account.",
+          "If you like, pick why you’re leaving. It’s stored without your name or email.",
           "Type DELETE to confirm.",
           "Your account and everything in it is deleted straight away.",
         ],

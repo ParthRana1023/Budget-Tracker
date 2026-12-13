@@ -17,8 +17,8 @@ const TOC = [
   { id: "p-contact", title: "Questions and complaints" },
 ];
 
-// Facts here follow the app: retention from delete_my_account, bank_drafts and sign_in_events
-// clean-up in savefirst_full_setup.sql; processors from the code.
+// Facts here follow the app: retention from delete_my_account, bank_drafts, sign_in_events,
+// sign_in_failures and feedback clean-up in savefirst_full_setup.sql; processors from the code.
 export default function PrivacyPage() {
   return (
     <DocPage
@@ -51,7 +51,7 @@ export default function PrivacyPage() {
           <li>
             <strong>Your account.</strong> Your email address and password, which our sign-in provider stores hashed so
             we can’t read it. If you use Google, we get your Google email and account ID instead. Your name and profile
-            photo, if you add them.
+            photo, if you add them. Which version of the Terms and this policy you accepted, and when.
           </li>
           <li>
             <strong>What you enter.</strong> Income, expenses, payees, categories, bills, savings goals, payment methods
@@ -65,6 +65,19 @@ export default function PrivacyPage() {
           <li>
             <strong>Sign-in history.</strong> For each sign-in: when, how, whether it worked, your browser and device,
             and the city it came from.
+          </li>
+          <li>
+            <strong>Failed sign-in tries.</strong> A hash of the email that was tried and a salted hash of the IP
+            address, never the address itself, so repeated wrong passwords can be paused.
+          </li>
+          <li>
+            <strong>Messages you send us.</strong> What you write through Send feedback or the Contact page, the topic
+            and rating, the name and email you give, the page you sent it from, your browser and device, and a salted
+            hash of your IP address to limit how many can be sent.
+          </li>
+          <li>
+            <strong>Why you left, if you tell us.</strong> The reason you pick when deleting your account, stored on its
+            own with no email or account ID.
           </li>
           <li>
             <strong>Notifications, if you allow them.</strong> A push address for each browser or device you turn them
@@ -92,6 +105,12 @@ export default function PrivacyPage() {
           </li>
           <li>To sign you in and keep your account secure.</li>
           <li>To send the notifications you chose, such as bills due, category alerts and recaps.</li>
+          <li>
+            To send account emails: a welcome, an alert when a new browser signs in, an unlock link if sign-in is
+            paused, and notice of changes to these policies. Bill reminders, the weekly summary and recaps by email can
+            be turned off in Settings › Notifications or from the link in each email.
+          </li>
+          <li>To read and reply to feedback and messages you send us.</li>
           <li>To find and fix bugs, and, if analytics is on, to see which screens are slow.</li>
         </ul>
         <p>
@@ -110,6 +129,7 @@ export default function PrivacyPage() {
             ],
             ["Vercel", "Hosts the app. Runs analytics and speed measurement only if you allow it."],
             ["Google", "Only if you sign in with Google. They confirm who you are; they don’t see your budget."],
+            ["Resend", "Sends our emails. They get your email address and the content of each email."],
             [
               "Push services",
               "Apple, Google or Mozilla, depending on your browser, deliver notifications. The content is encrypted on the way.",
@@ -130,6 +150,9 @@ export default function PrivacyPage() {
             ["After you delete your account", "Deleted straight away"],
             ["Bank message text", "30 days after you log or dismiss it"],
             ["Sign-in history", "90 days"],
+            ["Failed sign-in tries", "1 day"],
+            ["Feedback and Contact messages", "1 year"],
+            ["Reason for deleting an account", "Kept, with nothing that identifies you"],
           ]}
         />
       </DocSection>
@@ -146,8 +169,8 @@ export default function PrivacyPage() {
             <strong>Delete it.</strong> Settings › Delete account removes your account and everything in it.
           </li>
           <li>
-            <strong>Withdraw consent.</strong> Turn off analytics, notifications or bank messages in Settings whenever
-            you like.
+            <strong>Withdraw consent.</strong> Turn off analytics, notifications, optional emails or bank messages in
+            Settings whenever you like.
           </li>
           <li>
             <strong>Nominate someone</strong> to act for you if you die or can’t act yourself.

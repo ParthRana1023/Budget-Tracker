@@ -2,7 +2,8 @@
 -- Drops everything the app created in public, then builds it again from scratch, so it
 -- can be run any number of times. Runs in one transaction: any error rolls everything back.
 -- Leaves out 20261117000000_budget_plans.sql; the app no longer uses budget plans.
--- Keep in step with server/supabase/migrations: append each new migration before commit.
+-- Keep in step with server/supabase/migrations: append each new migration before the final
+-- commit, without its own begin/commit (that would end the one transaction early).
 
 begin;
 
@@ -4304,8 +4305,6 @@ $$;
 revoke execute on function public.apply_cycle_rollover(uuid, date, bigint, bigint, bigint, jsonb, text, jsonb, text) from public, anon, authenticated;
 grant execute on function public.apply_cycle_rollover(uuid, date, bigint, bigint, bigint, jsonb, text, jsonb, text) to service_role;
 
-commit;
-
 -- ============================================================
 -- 20261203000000_card_required.sql
 -- ============================================================
@@ -4317,7 +4316,6 @@ commit;
 -- is refused, the same way an untagged card payment already was. Recurring items follow the same
 -- rule. CSV import takes an optional card_id per row (the app asks which card when the file has
 -- credit-card rows without one).
-begin;
 
 -- ---------------------------------------------------------------- existing untagged card spend
 -- Hosted data is test data: give untagged card spend the user's only card (live first, else any);
@@ -4469,7 +4467,6 @@ end;
 $$;
 grant execute on function public.import_transactions(jsonb) to authenticated;
 
-commit;
 
 -- ============================================================
 -- 20261204000000_backdating.sql
@@ -4489,7 +4486,6 @@ commit;
 -- than two rollovers (a new account) nothing is locked. Jobs (no signed-in user) and account
 -- deletion are not checked. Payday's own carry and savings rows can't be changed by the user either: changing
 -- them would move money between the two cycles without anything being spent.
-begin;
 
 -- ---------------------------------------------------------------- the payday snapshot
 alter table public.cycle_rollovers add column if not exists entries jsonb not null default '[]'::jsonb;
@@ -4640,7 +4636,6 @@ $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
-commit;
 
 -- ============================================================
 -- 20261204100000_import_cards.sql
@@ -4653,7 +4648,6 @@ commit;
 -- has) or card_new (a key into p_cards). Cards and entries go in together, or nothing does.
 -- Imported entries may be older than last cycle (the file is history): the import passes the lock
 -- for its own inserts; those entries are then read-only like any other old entry.
-begin;
 
 drop function if exists public.import_transactions(jsonb);
 
@@ -4750,7 +4744,6 @@ end;
 $$;
 grant execute on function public.import_transactions(jsonb, jsonb) to authenticated;
 
-commit;
 
 -- ============================================================
 -- 20261205000000_savings_amount.sql
@@ -8809,3 +8802,5 @@ end;
 $$;
 revoke execute on function public.log_sign_in(text, text, boolean, text, text, uuid) from public, anon, authenticated;
 grant execute on function public.log_sign_in(text, text, boolean, text, text, uuid) to service_role;
+
+commit;

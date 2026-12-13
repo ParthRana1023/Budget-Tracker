@@ -41,6 +41,10 @@ export default function TermsPage() {
           <li>You must be 18 or older.</li>
           <li>Use an email address you control, and keep your password and your bank messages token to yourself.</li>
           <li>
+            Repeated wrong passwords pause sign-in to protect your account; see the{" "}
+            <Link href="/security">Security</Link> page.
+          </li>
+          <li>
             You’re responsible for what happens in your account. Tell us straight away if you think someone else has got
             in.
           </li>
@@ -68,7 +72,9 @@ export default function TermsPage() {
         <ul>
           <li>try to get into other people’s accounts or data;</li>
           <li>test our security outside the rules on the Security page;</li>
-          <li>scrape the app, flood the bank messages address, or use automation to overload it;</li>
+          <li>
+            scrape the app, flood the bank messages address or the feedback form, or use automation to overload it;
+          </li>
           <li>use SaveFirst for anything unlawful, including hiding the proceeds of crime.</li>
         </ul>
       </DocSection>
@@ -108,8 +114,9 @@ export default function TermsPage() {
       </DocSection>
       <DocSection id="t-changes" n={11} title="Changes to these terms">
         <p>
-          We’ll email you at least 14 days before a significant change applies. If you keep using SaveFirst after that,
-          the new terms apply. Questions go through the <Link href="/contact">Contact page</Link>.
+          We’ll email you and show a notice in the app at least 14 days before a significant change applies. If you keep
+          using SaveFirst after that, the new terms apply. Questions go through the{" "}
+          <Link href="/contact">Contact page</Link>.
         </p>
       </DocSection>
     </DocPage>

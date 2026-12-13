@@ -50,6 +50,10 @@ export default function AboutPage() {
               "Works where you spend",
               "Install it on your phone’s home screen. It opens without a connection, and adding entries works again once you’re back online.",
             ],
+            [
+              "Only the emails you want",
+              "Account and security emails, plus bill reminders, a weekly summary and recaps you can turn off from any of them.",
+            ],
           ]}
         />
       </DocSection>
@@ -62,7 +66,7 @@ export default function AboutPage() {
       <DocSection id="a-talk" n={4} title="Tell us what you think">
         <p>
           Most features started as a message from someone using the app. Bugs, ideas and complaints all go through the{" "}
-          <Link href="/contact">Contact page</Link>.
+          <Link href="/contact">Contact page</Link>, or Send feedback in the account menu once you’re signed in.
         </p>
         <div className="flex flex-wrap gap-2.5 pt-2">
           <Link href="/signup" className={LIME_BUTTON}>

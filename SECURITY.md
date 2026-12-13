@@ -38,3 +38,21 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 - It can do one thing: add drafts to your account through `POST /api/ingest/sms`. It can't read your data, and a draft reaches your ledger only when you log it.
 - Requests are rate-limited, and each account takes at most 200 drafts a day. Each draft keeps at most 500 characters of the text.
 - Making a new token revokes the old one at once, and turning the feature off deletes it. If a token leaks, make a new one.
+
+## Sign-in Protection
+
+- Password and email-code sign-ins go through the app's server. Before Supabase checks a password, 5 wrong tries in 15 minutes for one email (or 20 from one address) pause further tries.
+- 10 wrong tries in 24 hours on an existing account pause its sign-in for 24 hours and email the owner a one-hour unlock link, which also asks for a new password. Only a hash of the link's token is stored, and a link works once.
+- Failed tries are kept as a hash of the email and a salted hash of the IP address, never the address itself.
+- A successful sign-in from a browser the account hasn't used in the last 90 days sends a "New sign-in" email.
+
+## Email Settings Links
+
+- Optional emails (bill reminders, weekly summary, recaps) carry a link to change them without signing in. Its token is the account id plus an HMAC-SHA256 signature made with `EMAIL_TOKEN_SECRET`.
+- The link can only turn those three emails on or off. It can't read or change anything else, and account and security emails can't be turned off.
+- Links don't expire. Changing `EMAIL_TOKEN_SECRET` (in Vercel and the notification job together) makes every earlier link stop working.
+
+## What Else Is Stored
+
+- Feedback and Contact messages keep a salted hash of the sender's IP address, only for the hourly limit.
+- An account deletion reason is stored on its own, with no user id or email.

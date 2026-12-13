@@ -15,7 +15,7 @@ export default function ContactPage() {
           Tell us <em>anything.</em>
         </>
       }
-      lede="Questions, bugs and ideas all reach a person."
+      lede="Questions, bugs and ideas all reach a person. Signed in? Send feedback in the account menu works too."
       toc={[{ id: "c-form", title: "Send a message" }]}
     >
       <section
