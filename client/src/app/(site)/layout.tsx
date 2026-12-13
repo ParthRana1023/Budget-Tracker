@@ -1,18 +1,25 @@
 import CookieBanner from "@/components/CookieBanner";
+import AppHeader from "@/components/AppHeader";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
-import { createClient } from "@/utils/supabase/server";
+import { getHeaderAccount } from "@/utils/headerAccount";
 
 // Doc pages (design handoff v11): About, What's new, FAQ, Help, Contact and the legal pages.
-// Open to everyone; a signed-in visitor gets "Open dashboard" in the header.
+// Open to everyone; signed in, they get the app's navbar (the five pills and the account menu),
+// wrapped the way the signed-in landing page wraps it.
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const account = await getHeaderAccount();
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
-      <SiteHeader signedIn={!!user} />
+      {account ? (
+        <div className="sticky top-0 z-50 bg-bg">
+          <div className="mx-auto w-full max-w-[1200px] px-6 pt-[18px] max-[480px]:px-4">
+            <AppHeader account={account} inAccount />
+          </div>
+        </div>
+      ) : (
+        <SiteHeader />
+      )}
       {children}
       <SiteFooter />
       <CookieBanner />

@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import { HomeLogo } from "./StatusPage";
 
 /**
  * Sticky header for the landing, sign-in and doc pages (design handoff, Landing and Auth; v11
- * Site Header). Signed in, only "Open dashboard" shows.
+ * Site Header). Signed-out only: signed in, these pages use AppHeader.
  */
-export default function SiteHeader({ nav = false, signedIn = false }: { nav?: boolean; signedIn?: boolean }) {
+export default function SiteHeader({ nav = false }: { nav?: boolean }) {
   const path = usePathname();
   const hideSignIn = path === "/login" || path === "/verify";
   const hideGetStarted = path === "/signup";
@@ -41,16 +40,7 @@ export default function SiteHeader({ nav = false, signedIn = false }: { nav?: bo
         )}
         <div className="col-start-3 flex items-center gap-2 justify-self-end">
           <ThemeToggle />
-          {signedIn && (
-            <Link
-              href="/dashboard"
-              className="flex h-[38px] items-center gap-2 rounded-full bg-lime px-4 text-[13px] font-bold whitespace-nowrap text-lime-ink transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:text-lime-ink hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96]"
-            >
-              Open dashboard
-              <ArrowRight size={15} aria-hidden />
-            </Link>
-          )}
-          {!signedIn && !hideSignIn && (
+          {!hideSignIn && (
             <Link
               href="/login"
               className="flex h-[38px] items-center rounded-full border border-line px-[15px] text-[13px] font-semibold text-ink transition-colors hover:border-ink-2 hover:text-ink max-[480px]:hidden"
@@ -58,7 +48,7 @@ export default function SiteHeader({ nav = false, signedIn = false }: { nav?: bo
               Sign in
             </Link>
           )}
-          {!signedIn && !hideGetStarted && (
+          {!hideGetStarted && (
             <Link
               href="/signup"
               className="flex h-[38px] items-center rounded-full bg-lime px-4 text-[13px] font-bold text-lime-ink transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:text-lime-ink hover:shadow-[0_8px_24px_-10px_var(--lime)] active:scale-[.96]"

@@ -128,7 +128,8 @@ export default function WeekChart({ week }: { week: Week }) {
                 className="flex-1 origin-bottom rounded-t-[3px] transition-[height,opacity] duration-[560ms]"
                 style={{
                   opacity: hover === i && show === "usual" ? 0.55 : 1,
-                  height: day.spent === null ? "0%" : `max(1.5%, ${h(day.spent)})`,
+                  // No spending (or a day still ahead) shows no bar; any spend keeps a visible sliver.
+                  height: !day.spent ? "0%" : `max(1.5%, ${h(day.spent)})`,
                   background: day.spent !== null && day.spent > day.usual ? "var(--danger)" : "var(--lime)",
                   transitionTimingFunction: spring,
                 }}

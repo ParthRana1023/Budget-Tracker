@@ -124,11 +124,15 @@ test.describe("Site pages", () => {
     await expect(bar).toHaveAttribute("aria-hidden", "true");
   });
 
-  test("signed in, the header offers only Open dashboard", async ({ page }) => {
+  test("signed in, the doc pages show the app navbar", async ({ page }) => {
     await setUpAccount(page);
     await page.goto("/about");
     const header = page.getByRole("banner");
-    await expect(header.getByRole("link", { name: "Open dashboard" })).toHaveAttribute("href", "/dashboard");
+    await expect(header.getByRole("link", { name: "SaveFirst, go to Dashboard" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
+    await expect(header.getByRole("button", { name: /account menu/i })).toBeVisible();
     await expect(header.getByRole("link", { name: "Get started" })).toHaveCount(0);
     await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   });
