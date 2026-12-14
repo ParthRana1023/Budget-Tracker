@@ -31,6 +31,8 @@ export const SHARED = [
   // Emails (v11): the shell and templates, and the policy date the policy email uses.
   "emails.mjs",
   "policy.mjs",
+  // Paged reads past the API's 1000-row limit.
+  "fetchAll.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

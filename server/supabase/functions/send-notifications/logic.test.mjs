@@ -7,6 +7,7 @@ import {
   cardPush,
   categoryAlerts,
   categoryPush,
+  claimThenSend,
   recapPush,
   recapsDue,
   cardReminders,
@@ -357,4 +358,70 @@ test("recapPush: saved, rate and no-spend days, opening the recap", () => {
     recapPush({ key: "year-2026", label: "2026", saved: 0, savingsRate: null, noSpendDays: 3 }).body,
     /income/,
   );
+});
+
+/** A fake service client over an in-memory notification_log with a unique (user_id, kind, ref). */
+const fakeLog = (existing = []) => {
+  const rows = [...existing];
+  const same = (a, b) => a.user_id === b.user_id && a.kind === b.kind && a.ref === b.ref;
+  return {
+    rows,
+    from: () => ({
+      insert: (row) => ({
+        select: async () => {
+          if (rows.some((r) => same(r, row))) return { error: { code: "23505" } };
+          rows.push(row);
+          return { error: null };
+        },
+      }),
+      delete: () => ({
+        match: async (row) => {
+          rows.splice(rows.findIndex((r) => same(r, row)), 1);
+          return { error: null };
+        },
+      }),
+    }),
+  };
+};
+const bill = (ref) => ({ user_id: "u1", kind: "bill", ref });
+
+test("claimThenSend gives the claim back when sending fails, so the next run retries", async () => {
+  const db = fakeLog();
+  await assert.rejects(
+    claimThenSend(db, [bill("rent")], async () => {
+      throw new Error("Resend 503");
+    }),
+  );
+  assert.deepEqual(db.rows, []);
+  let sends = 0;
+  assert.equal(await claimThenSend(db, [bill("rent")], async (went) => (sends++, went())), true);
+  assert.equal(sends, 1);
+  assert.deepEqual(db.rows, [bill("rent")]);
+});
+
+test("claimThenSend keeps the claim once something went out, so nothing is sent twice", async () => {
+  const db = fakeLog();
+  await assert.rejects(
+    claimThenSend(db, [bill("rent")], async (went) => {
+      went(); // the email went out
+      throw new Error("push 500");
+    }),
+  );
+  assert.deepEqual(db.rows, [bill("rent")]);
+  let sends = 0;
+  assert.equal(await claimThenSend(db, [bill("rent")], async () => sends++), false);
+  assert.equal(sends, 0);
+});
+
+test("claimThenSend sends only for rows it claimed, and gives back only those", async () => {
+  const db = fakeLog([bill("late:a:0")]);
+  let got;
+  await assert.rejects(
+    claimThenSend(db, [bill("late:a:0"), bill("late:b:0")], async (_went, claimed) => {
+      got = claimed.map((r) => r.ref);
+      throw new Error("Resend down");
+    }),
+  );
+  assert.deepEqual(got, ["late:b:0"]);
+  assert.deepEqual(db.rows, [bill("late:a:0")]);
 });

@@ -10,6 +10,7 @@ import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
 export { categoryAlerts } from "../_shared/budget/categoryPace.mjs";
 export { recap, recapPeriod } from "../_shared/budget/recap.mjs";
+export { fetchAll } from "../_shared/budget/fetchAll.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -351,6 +352,31 @@ export const lateReminders = (entries, today) =>
     ref: `late:${item.id}:${monthsSince(addDays(item.date, LATE_DAYS), today)}`,
     item,
   }));
+
+/**
+ * Claims reminders (one notification_log row each), then sends them, so a second run (or a retry)
+ * can't send the same reminder again. `send` calls `went()` after each message that went out. If
+ * it throws before anything went out, the claims are given back and the next run tries again; once
+ * something went out they stay, so nothing is sent twice.
+ * @param {any} db service client
+ * @param {Array<{ user_id: string, kind: string, ref: string }>} rows
+ * @param {(went: () => void, claimed: typeof rows) => Promise<unknown>} send
+ * @returns {Promise<boolean>} false when every row was already claimed (nothing sent)
+ */
+export async function claimThenSend(db, rows, send) {
+  const claimed = [];
+  for (const row of rows)
+    if ((await db.from("notification_log").insert(row).select()).error === null) claimed.push(row);
+  if (!claimed.length) return false;
+  let sentAny = false;
+  try {
+    await send(() => (sentAny = true), claimed);
+  } catch (e) {
+    if (!sentAny) for (const row of claimed) await db.from("notification_log").delete().match(row);
+    throw e;
+  }
+  return true;
+}
 
 /**
  * Lock-screen text for late shares: the title is the People tile's late line for the oldest one

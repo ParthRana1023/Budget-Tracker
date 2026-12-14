@@ -5,6 +5,7 @@ import { addDaysStr } from "./cycle.mjs";
 import { cycleFor, parseLocalDate, toLocalDateString } from "./periods.mjs";
 import { transactionsToCsv } from "./csvExport.mjs";
 import { baseCurrency } from "./money.mjs";
+import { fetchAll } from "./fetchAll.mjs";
 
 /** @typedef {import("./periods.mjs").PayDayEntry} PayDayEntry */
 /** @typedef {import("./periods.mjs").PlanChange} PlanChange */
@@ -263,29 +264,20 @@ export async function removeAvatar(supabase, userId) {
   return error ? { error } : removeAvatarFiles(supabase, userId);
 }
 
-/** Rows per request: Supabase returns at most 1000 by default. */
-const PAGE = 1000;
-
 /**
  * Every transaction of the signed-in user (with category names and income types), newest first, fetched
  * page by page so large histories are not cut off at the API's row limit.
  * @param {any} supabase
  * @returns {Promise<{ data: any[], error: any }>}
  */
-export async function fetchAllTransactions(supabase) {
-  const all = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
+export const fetchAllTransactions = (supabase) =>
+  fetchAll(() =>
+    supabase
       .from("transactions")
       .select("*, category:categories(name, type), income:income_sources(type)")
       .order("date", { ascending: false })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) return { data: [], error };
-    all.push(...data);
-    if (data.length < PAGE) return { data: all, error: null };
-  }
-}
+      .order("id", { ascending: true }),
+  );
 
 /**
  * All transactions as CSV text (the same columns as the dashboard export).

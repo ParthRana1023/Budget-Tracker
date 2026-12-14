@@ -3,6 +3,7 @@ import { createClient } from "@/utils/supabase/server";
 import { addDaysStr } from "@/lib/cycle.mjs";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { SETTINGS_SELECT } from "@/lib/settings.mjs";
+import { fetchAll } from "@/lib/fetchAll.mjs";
 import type { SettingsPageData } from "@/components/settings/SettingsClient";
 
 /** Rows for /settings and /settings/account (both protected like /dashboard). */
@@ -32,12 +33,15 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
       .select("id, start_date, fund, trip_limit, ended_at")
       .eq("user_id", user.id)
       .eq("fund", "safe"),
-    supabase
-      .from("transactions")
-      .select("*, category:categories(name, type)")
-      .eq("user_id", user.id)
-      .eq("type", "expense")
-      .not("trip_id", "is", null),
+    fetchAll(() =>
+      supabase
+        .from("transactions")
+        .select("*, category:categories(name, type)")
+        .eq("user_id", user.id)
+        .eq("type", "expense")
+        .not("trip_id", "is", null)
+        .order("id"),
+    ),
   ]);
   const failed = [settings, categories, recurring, transactions, cards, trips, tripTx].find((r) => r.error);
   if (failed) throw new Error(`Could not load your settings: ${failed.error!.message}`);

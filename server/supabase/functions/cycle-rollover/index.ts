@@ -7,7 +7,7 @@
 // in the cron job; shared with send-notifications).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { addDays, inTodaysBase, localParts, withTripEntries } from "../send-notifications/logic.mjs";
+import { addDays, fetchAll, inTodaysBase, localParts, withTripEntries } from "../send-notifications/logic.mjs";
 import { endedCycle, planRollover } from "./logic.mjs";
 import { cycleBefore } from "../_shared/budget/rollover.mjs";
 
@@ -21,19 +21,24 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
 
-  // shortcut: one pass over every set-up user each hour; page through past a few thousand users.
-  const { data: people, error } = await db
-    .from("user_settings")
-    .select(
-      "user_id, currency, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
-    )
-    .not("onboarded_at", "is", null);
+  // Every read pages past the API's 1000-row limit (fetchAll), which otherwise drops rows silently:
+  // a cut-off read would write a wrong carry-over for good.
+  // shortcut: one pass over every set-up user each hour; split into batches past ~10k users.
+  const { data: people, error } = await fetchAll(() =>
+    db
+      .from("user_settings")
+      .select(
+        "user_id, currency, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+      )
+      .not("onboarded_at", "is", null)
+      .order("user_id"),
+  );
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   const now = new Date();
   let applied = 0,
     failed = 0;
-  for (const s of people ?? []) {
+  for (const s of people) {
     try {
       const period = endedCycle(s, localParts(now, s.timezone).date);
       if (!period) continue;
@@ -52,22 +57,33 @@ Deno.serve(async (req) => {
       const [cats, items, txs, trips, tripTx, reviews, goals, contribs, earlierPayday] = await Promise.all([
         db.from("categories").select("*").eq("user_id", s.user_id),
         db.from("recurring_items").select("*").eq("user_id", s.user_id),
-        db
-          .from("transactions")
-          .select("*")
-          .eq("user_id", s.user_id)
-          .gte("date", addDays(earlier.startStr, -6))
-          .lte("date", period.endStr),
+        fetchAll(() =>
+          db
+            .from("transactions")
+            .select("*")
+            .eq("user_id", s.user_id)
+            .gte("date", addDays(earlier.startStr, -6))
+            .lte("date", period.endStr)
+            .order("id"),
+        ),
         // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
         db
           .from("trips")
           .select("id, start_date, fund, trip_limit, ended_at")
           .eq("user_id", s.user_id)
           .eq("fund", "safe"),
-        db.from("transactions").select("*").eq("user_id", s.user_id).eq("type", "expense").not("trip_id", "is", null),
+        fetchAll(() =>
+          db
+            .from("transactions")
+            .select("*")
+            .eq("user_id", s.user_id)
+            .eq("type", "expense")
+            .not("trip_id", "is", null)
+            .order("id"),
+        ),
         db.from("cycle_reviews").select("cycle_end, rule, limits").eq("user_id", s.user_id),
         db.from("savings_goals").select("id, target_amount, saved_before, parent_id").eq("user_id", s.user_id),
-        db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id),
+        fetchAll(() => db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id).order("id")),
         db
           .from("cycle_rollovers")
           .select("entries")
