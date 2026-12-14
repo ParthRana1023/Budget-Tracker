@@ -43,6 +43,8 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 
 - Password and email-code sign-ins go through the app's server. Before Supabase checks a password, 5 wrong tries in 15 minutes for one email (or 20 from one address) pause further tries.
 - 10 wrong tries in 24 hours on an existing account pause its sign-in for 24 hours and email the owner a one-hour unlock link, which also asks for a new password. Only a hash of the link's token is stored, and a link works once.
+- Changing the password in Settings › Password checks the current one through the same limits, so it can't be used to guess a password.
+- Setting a new password (the unlock link, Forgot password or Settings › Password) lifts a pause and clears the failed tries.
 - Failed tries are kept as a hash of the email and a salted hash of the IP address, never the address itself.
 - A successful sign-in from a browser the account hasn't used in the last 90 days sends a "New sign-in" email.
 

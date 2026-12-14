@@ -65,6 +65,10 @@ export default function SecurityPage() {
             link. It works once, for an hour, and asks you to set a new password.
           </li>
           <li>
+            Setting a new password, from the unlock link, Forgot password or Settings › Password, lifts a pause at once.
+            Wrong current passwords in Settings › Password count as wrong tries too.
+          </li>
+          <li>
             When a browser that hasn’t signed in to your account in the last 90 days does, we email you. If it wasn’t
             you, change your password in Settings › Password.
           </li>

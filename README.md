@@ -52,11 +52,11 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
   - Top payees breakdown and next-cycle predictive budget recommendations.
 - **Account & Security**:
   - Password and magic link authentication with rate-limited server endpoints.
-  - Sign-in lockout: 5 wrong passwords or codes in 15 minutes pause tries for that email; 10 in a day pause sign-in for 24 hours and email a one-hour unlock link that also sets a new password.
+  - Sign-in lockout: 5 wrong passwords or codes in 15 minutes pause tries for that email; 10 in a day pause sign-in for 24 hours and email a one-hour unlock link that also sets a new password. Wrong current passwords in Settings › Password count the same way, and setting a new password any way lifts a pause.
   - A new sign-in alert by email when an account is used from a browser it hasn't signed in from before.
   - Optional Google OAuth identity linking/unlinking.
   - Active device session management (sign out individual devices or all other sessions).
-  - Geographic sign-in history tracking without storing raw IP addresses.
+  - Geographic sign-in history (passwords, codes and emailed sign-in links) without storing raw IP addresses.
 - **Data Ownership**:
   - Full account export in structured JSON format (`savefirst-my-data.json`).
   - Two-way CSV export and import with preview, deduplication, and row-level validation. Each exported entry carries the currency it was recorded in.
@@ -176,19 +176,19 @@ No env file is needed at the repo root.
 
 ### Client (`client/.env.example`)
 
-| Variable                               | Required    | Description                                                                                |
-| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Yes         | Supabase project URL                                                                       |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes         | Supabase anonymous / public API key                                                        |
-| `SUPABASE_SECRET_KEY`                  | Server-only | Supabase secret key: records sign-in history and caches exchange rates                     |
-| `RESEND_API_KEY` / `EMAIL_FROM`        | Server-only | Same as the job's; for the welcome, new sign-in and sign-in paused emails                  |
-| `EMAIL_TOKEN_SECRET`                   | Server-only | Same as the job's; checks the email settings and unsubscribe links                         |
-| `APP_URL`                              | Optional    | The app's address for links in emails and link previews (default: the request's address)   |
-| `MAINTENANCE`                          | Optional    | Set to `1` (then redeploy) to serve the maintenance page with a 503 for every page and API |
-| `NEXT_PUBLIC_GOOGLE_AUTH`              | Optional    | Set to `1` to enable Google OAuth sign-in and account linking                              |
-| `NEXT_PUBLIC_EMAIL_NOTIFICATIONS`      | Optional    | Set to `1` to display email notification controls in Settings                              |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`         | Optional    | Public VAPID key for Web Push. Empty hides push in Settings                                |
-| `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`  | Server-only | Same key pair's private half and `mailto:` contact; used by Send a test                    |
+| Variable                               | Required    | Description                                                                                 |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Yes         | Supabase project URL                                                                        |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes         | Supabase anonymous / public API key                                                         |
+| `SUPABASE_SECRET_KEY`                  | Server-only | Supabase secret key: sign-in history and lockout, Contact and feedback, exchange-rate cache |
+| `RESEND_API_KEY` / `EMAIL_FROM`        | Server-only | Same as the job's; for the welcome, new sign-in and sign-in paused emails                   |
+| `EMAIL_TOKEN_SECRET`                   | Server-only | Same as the job's; checks the email settings and unsubscribe links                          |
+| `APP_URL`                              | Optional    | The app's address for links in emails and link previews (default: the request's address)    |
+| `MAINTENANCE`                          | Optional    | Set to `1` (then redeploy) to serve the maintenance page with a 503 for every page and API  |
+| `NEXT_PUBLIC_GOOGLE_AUTH`              | Optional    | Set to `1` to enable Google OAuth sign-in and account linking                               |
+| `NEXT_PUBLIC_EMAIL_NOTIFICATIONS`      | Optional    | Set to `1` to display email notification controls in Settings                               |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`         | Optional    | Public VAPID key for Web Push. Empty hides push in Settings                                 |
+| `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`  | Server-only | Same key pair's private half and `mailto:` contact; used by Send a test                     |
 
 ### Notification job (`server/supabase/functions/.env.example`)
 
@@ -220,26 +220,26 @@ To update a project that already has data, run only the migrations it doesn't ha
 
 ### Setup Checklist
 
-| What                                       | Where                               | Why                                                                                                                                                                                     |
-| ------------------------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vercel project**                         | Vercel › Settings › Build           | Framework Preset `Next.js`, Root Directory `client`, Output Directory empty. One project serves the app and its API routes.                                                             |
-| **Run `savefirst_full_setup.sql`**         | Supabase SQL editor                 | Creates full schema, tables, views, RLS policies, and RPC functions.                                                                                                                    |
-| **`NEXT_PUBLIC_SUPABASE_URL`**             | Vercel / Client env                 | Connects application to the Supabase backend.                                                                                                                                           |
-| **`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`** | Vercel / Client env                 | Public client access token.                                                                                                                                                             |
-| **`SUPABASE_SECRET_KEY`**                  | Vercel (Server-only env)            | Records sign-in audit logs and caches exchange rates via secure server routes. Without it, rates are fetched on every request.                                                          |
-| **VAPID keys (optional)**                  | Vercel + Edge Function secrets      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in Vercel; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` as function secrets.                           |
-| **Raise sign-in rate limits**              | Supabase › Auth › Rate Limits       | Password and code sign-ins go through the app's server, so every user shares its IP's limit.                                                                                            |
-| **`NEXT_PUBLIC_GOOGLE_AUTH=1`**            | Vercel / Client env                 | Enables Google Sign-In and identity linking UI.                                                                                                                                         |
-| **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                                                        |
-| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                                 |
-| **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                                          |
-| **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `npx supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).                                  |
-| **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                                            |
-| **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                                               |
-| **Email from the app**                     | Vercel (Server-only env)            | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET` (the same value as the job's) and `APP_URL`, for the welcome, new sign-in, sign-in paused and email settings pages.                |
-| **Resend domain**                          | Resend › Domains                    | Verify the sender's domain (SPF and DKIM records) so emails aren't marked as spam.                                                                                                      |
-| **Auth email templates**                   | Supabase › Auth › Email Templates   | Paste `server/supabase/templates/confirmation.html`, `magic_link.html` and `recovery.html` with the subjects in `config.toml`. Rebuild them with `npm run build:auth-emails -w client`. |
-| **OTP expiry 1 hour**                      | Supabase › Auth › Providers › Email | Email OTP expiry `3600`, matching the emails' "works for 1 hour".                                                                                                                       |
+| What                                       | Where                               | Why                                                                                                                                                                                            |
+| ------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Vercel project**                         | Vercel › Settings › Build           | Framework Preset `Next.js`, Root Directory `client`, Output Directory empty. One project serves the app and its API routes.                                                                    |
+| **Run `savefirst_full_setup.sql`**         | Supabase SQL editor                 | Creates full schema, tables, views, RLS policies, and RPC functions.                                                                                                                           |
+| **`NEXT_PUBLIC_SUPABASE_URL`**             | Vercel / Client env                 | Connects application to the Supabase backend.                                                                                                                                                  |
+| **`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`** | Vercel / Client env                 | Public client access token.                                                                                                                                                                    |
+| **`SUPABASE_SECRET_KEY`**                  | Vercel (Server-only env)            | Records sign-in history, runs the sign-in lockout, saves Contact and feedback messages, and caches exchange rates. Without it, feedback is unavailable and rates are fetched on every request. |
+| **VAPID keys (optional)**                  | Vercel + Edge Function secrets      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in Vercel; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` as function secrets.                                  |
+| **Raise sign-in rate limits**              | Supabase › Auth › Rate Limits       | Password and code sign-ins go through the app's server, so every user shares its IP's limit.                                                                                                   |
+| **`NEXT_PUBLIC_GOOGLE_AUTH=1`**            | Vercel / Client env                 | Enables Google Sign-In and identity linking UI.                                                                                                                                                |
+| **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                                                               |
+| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                                        |
+| **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                                                 |
+| **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `npx supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).                                         |
+| **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                                                   |
+| **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                                                      |
+| **Email from the app**                     | Vercel (Server-only env)            | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET` (the same value as the job's) and `APP_URL`, for the welcome, new sign-in, sign-in paused and email settings pages.                       |
+| **Resend domain**                          | Resend › Domains                    | Verify the sender's domain (SPF and DKIM records) so emails aren't marked as spam.                                                                                                             |
+| **Auth email templates**                   | Supabase › Auth › Email Templates   | Paste `server/supabase/templates/confirmation.html`, `magic_link.html` and `recovery.html` with the subjects in `config.toml`. Rebuild them with `npm run build:auth-emails -w client`.        |
+| **OTP expiry 1 hour**                      | Supabase › Auth › Providers › Email | Email OTP expiry `3600`, matching the emails' "works for 1 hour".                                                                                                                              |
 
 ---
 
@@ -278,7 +278,7 @@ Budget-Tracker/
 │   │   ├── app/                # App Router (pages, error boundaries, API routes)
 │   │   │   ├── (auth)/         # Login, signup, password reset routes
 │   │   │   ├── (site)/         # About, FAQ, Help, What's new, Contact, legal pages, Email settings
-│   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/budget, /api/health, /api/ingest/sms, /api/feedback, /api/email)
+│   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/health, /api/ingest/sms, /api/feedback, /api/email)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks
 │   │   │   ├── dashboard/      # Safe to spend, tile groups, Until Payday, Ledger, Budgets
 │   │   │   ├── investments/    # Investments page

@@ -11,6 +11,29 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-15",
+    date: "2026-12-15",
+    label: "15 Dec 2026",
+    headline: "Safer sign-in and steadier saves",
+    highlights: [
+      "A new password lifts a paused sign-in",
+      "Category and recurring changes save all at once",
+      "A faster Dashboard",
+    ],
+    items: [
+      ["Improved", "Setting a new password, including from Forgot password, lifts a paused sign-in straight away."],
+      ["Improved", "Wrong current passwords in Settings › Password count toward the sign-in pause."],
+      ["Improved", "Signing in with an emailed link now shows in your sign-in history."],
+      ["Improved", "The Dashboard loads faster."],
+      [
+        "Fixed",
+        "Changes in the Categories and Recurring items popups save all together, or not at all if something fails.",
+      ],
+      ["Fixed", "Reminders that failed to send are tried again in the next hour instead of being skipped."],
+      ["Fixed", "Accounts with more than 1,000 entries get correct reminders, summaries and payday moves."],
+    ],
+  },
+  {
     id: "r-2026-12-13",
     date: "2026-12-13",
     label: "13 Dec 2026",
