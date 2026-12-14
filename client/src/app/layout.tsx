@@ -20,7 +20,7 @@ import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import MotionProvider from "@/components/ui/MotionProvider";
-import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { IOS_NO_FOCUS_ZOOM_SCRIPT, THEME_INIT_SCRIPT } from "@/lib/theme";
 import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import "./globals.css";
 
@@ -74,7 +74,8 @@ export const metadata: Metadata = {
 };
 
 // viewport-fit=cover lets the installed app draw under the notch; layouts pad with
-// env(safe-area-inset-*). Pinch-zoom stays allowed (WCAG 1.4.4).
+// env(safe-area-inset-*). Pinch-zoom stays allowed (WCAG 1.4.4); on iOS, IOS_NO_FOCUS_ZOOM_SCRIPT
+// adds maximum-scale=1, which stops zoom-on-focus but not pinch.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -94,6 +95,7 @@ export default function RootLayout({
     <html lang="en" data-theme="dark" className={`${hanken.variable} ${instrument.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: IOS_NO_FOCUS_ZOOM_SCRIPT }} />
         {/* Settings › Accessibility, before first paint (handoff v4 §10). */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>

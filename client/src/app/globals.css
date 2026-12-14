@@ -322,6 +322,28 @@ html[data-theme="light"] {
   body {
     overflow-x: clip;
   }
+  /* Feel like an app, not a web page: no grey flash on tap, no double-tap zoom delay, and no
+     copy/share callout or text selection when a control is held down. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Installed app: the page doesn't rubber-band past its top and bottom. */
+  @media (display-mode: standalone) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  label {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
   input,
   select,
   textarea {

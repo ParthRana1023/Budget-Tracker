@@ -36,4 +36,12 @@ export function syncSavedTheme(saved: Theme | null | undefined) {
 }
 
 /** Inline <head> script: runs before paint so the page never flashes the wrong theme. */
+/**
+ * iOS zooms into any field under 16px when it gets focus. maximum-scale=1 stops that, and iOS still
+ * lets people pinch-zoom (it ignores maximum-scale for gestures). iOS only: Android honours it and
+ * would lose pinch-zoom (WCAG 1.4.4), and Android doesn't zoom on focus anyway. Next adds a second
+ * viewport tag on the client, so every one is patched, now and whenever <head> changes.
+ */
+export const IOS_NO_FOCUS_ZOOM_SCRIPT = `if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)){var f=function(){document.querySelectorAll('meta[name="viewport"]').forEach(function(m){if(m.content.indexOf("maximum-scale")<0)m.content+=", maximum-scale=1"})};f();new MutationObserver(f).observe(document.head,{childList:true})}`;
+
 export const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem("${THEME_KEY}")||localStorage.getItem("${LEGACY_THEME_KEY}");if(t==="system")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";t=t==="light"?"light":"dark";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="dark"}`;

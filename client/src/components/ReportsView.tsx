@@ -11,6 +11,7 @@ import { formatExact, inr, inrShort } from "@/lib/money.mjs";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { cycleFor, paySchedule } from "@/lib/periods.mjs";
 import { planFor } from "@/lib/plan.mjs";
+import { dueBetween, kindOf } from "@/lib/investments.mjs";
 import {
   cycleHistory,
   flexByDay,
@@ -1203,6 +1204,9 @@ export default function ReportsView({
     });
     const sugg = suggestLimits(flex, done);
     const fits = f.gap >= 0;
+    // SIP and RD instalments (and lump sums starting then) come out of savings, not safe to spend.
+    const invDue = dueBetween(investments, next.startStr, next.endStr);
+    const invTotal = invDue.reduce((s, x) => s + x.amount, 0);
     const rows = [
       {
         label: "Take-home pay",
@@ -1217,6 +1221,25 @@ export default function ReportsView({
         amount: -f.savings,
         color: "var(--lime)",
         go: () => setTab("overview"),
+      },
+      {
+        label: "Investments",
+        sub: !invTotal
+          ? "Nothing due · SIPs and RDs come from savings"
+          : invTotal > f.savings
+            ? `${inr(invTotal - f.savings)} more than you set aside`
+            : "Paid from your savings",
+        amount: invTotal,
+        part: true,
+        color: "var(--invested)",
+        go: () =>
+          invDue.length
+            ? open(
+                `Investments · ${nextName}`,
+                "Paid from your savings",
+                invDue.map(({ inv, amount }) => ({ a: inv.name, b: kindOf(inv.kind).label, amt: amount })),
+              )
+            : onInvestments?.(),
       },
       {
         label: "Fixed bills",
@@ -1324,7 +1347,9 @@ export default function ReportsView({
             {rows.map((r, k) => {
               const base = Math.max(1, f.income);
               let left = 0;
-              if (k > 0 && k < rows.length - 1) {
+              // A part of savings (investments) sits inside the savings bar instead of taking its own share.
+              if ("part" in r && r.part) left = (cursor / base) * 100;
+              else if (k > 0 && k < rows.length - 1) {
                 cursor += r.amount;
                 left = (cursor / base) * 100;
               }

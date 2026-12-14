@@ -6,11 +6,12 @@
 //
 // Caching: only files that are the same for everyone. Build assets (/_next/static, hashed) and
 // icons/fonts are stale-while-revalidate. Pages, API routes and Supabase are never cached, so a
-// shared device never shows the last person's money; offline navigation gets /offline.
+// shared device never shows the last person's money; offline navigation gets /offline. The two
+// exceptions, /launch and /offline, hold no account data.
 
 const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE = `savefirst-${VERSION}`;
-const PRECACHE = ["/offline", "/manifest.json", "/icon.svg", "/android-chrome-192x192.png"];
+const PRECACHE = ["/launch", "/offline", "/manifest.json", "/icon.svg", "/android-chrome-192x192.png"];
 const STATIC = /^\/_next\/static\/|\.(?:png|svg|ico|webp|woff2)$/;
 
 self.addEventListener("install", (event) => {
@@ -40,6 +41,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return; // Supabase, analytics: straight to the network
 
   if (req.mode === "navigate") {
+    // The installed app's start page (app/launch): cache first, so opening the app paints at once.
+    if (url.pathname === "/launch") {
+      event.respondWith(caches.match("/launch").then((r) => r || fetch(req)));
+      return;
+    }
     event.respondWith(fetch(req).catch(() => caches.match("/offline").then((r) => r || Response.error())));
     return;
   }

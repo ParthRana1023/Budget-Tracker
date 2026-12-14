@@ -43,6 +43,7 @@ export const updateSession = async (request: NextRequest) => {
     path.startsWith("/api") ||
     path.startsWith("/auth/") ||
     path === "/offline" ||
+    path === "/launch" ||
     path === "/goodbye" ||
     path === "/email-settings" ||
     // Link-preview images (v11), fetched by chat apps that never sign in.

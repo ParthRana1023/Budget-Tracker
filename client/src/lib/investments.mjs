@@ -121,6 +121,19 @@ export function bankMoves(list, from, to) {
 }
 
 /**
+ * What goes into each open investment between `from` and `to` (both included): monthly instalments
+ * due then and lump sums starting then. Paid from savings, so it never lowers safe to spend.
+ * @template {Investment} T
+ * @param {T[]} list @param {string} from @param {string} to
+ * @returns {Array<{ inv: T, amount: number }>}
+ */
+export const dueBetween = (list, from, to) =>
+  list
+    .filter((v) => !v.closed_on)
+    .map((inv) => ({ inv, amount: -bankMoves([inv], from, to) }))
+    .filter((x) => x.amount > 0);
+
+/**
  * The open investment maturing soonest, when that's within 45 days (days ≤ 0: matured and not
  * closed yet). Null otherwise.
  * @template {Investment} T

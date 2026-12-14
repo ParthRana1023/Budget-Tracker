@@ -10,6 +10,7 @@ test.describe("PWA", () => {
     expect(m.id).toBe("/");
     expect(m.scope).toBe("/");
     expect(m.display).toBe("standalone");
+    expect(m.start_url).toBe("/launch");
     expect(m.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(["/dashboard?add=expense", "/dashboard"]);
     expect((await request.get("/maskable-512x512.png")).ok()).toBe(true);
@@ -20,6 +21,26 @@ test.describe("PWA", () => {
     const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
     expect(viewport).toContain("viewport-fit=cover");
     expect(viewport).not.toMatch(/user-scalable=(0|no)|maximum-scale=1\b/);
+  });
+
+  test("on iOS, fields don't zoom on focus (maximum-scale=1; iOS still allows pinch)", async ({ browser }) => {
+    const iphone = await browser.newContext({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+    const page = await iphone.newPage();
+    await page.goto("/login");
+    const metas = page.locator('meta[name="viewport"]');
+    await expect(metas.first()).toHaveAttribute("content", /maximum-scale=1/);
+    await expect(metas.last()).toHaveAttribute("content", /maximum-scale=1/);
+    await iphone.close();
+  });
+
+  test("the installed app opens on the loading screen, then the dashboard", async ({ page }) => {
+    await setUpAccount(page);
+    await page.goto("/launch");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByText("Safe to spend").first()).toBeVisible();
   });
 
   test("service worker caches only public files and shows /offline without a network", async ({ page, context }) => {
@@ -35,6 +56,7 @@ test.describe("PWA", () => {
       return urls;
     });
     expect(cached).toContain("/offline");
+    expect(cached).toContain("/launch");
     expect(cached.filter((p) => ["/", "/login", "/signup", "/dashboard", "/settings"].includes(p))).toEqual([]);
 
     await context.setOffline(true);

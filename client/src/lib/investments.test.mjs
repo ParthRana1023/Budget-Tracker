@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   addMonths,
   bankMoves,
+  dueBetween,
   expectedInterest,
   fyStart,
   hasMaturity,
@@ -81,6 +82,19 @@ test("bank moves: lump sums on their day, each instalment, a close brings back a
   assert.equal(bankMoves([sip], "2026-11-01", "2026-12-31"), -600000, "5 Nov and 5 Dec");
   const closed = { ...fd, closed_on: "2026-12-10", closed_amount: 21000000, closed_gain: 1000000 };
   assert.equal(bankMoves([closed], "2026-12-01", "2026-12-31"), 20000000);
+});
+
+test("dueBetween: instalments and lump sums due in a period, open investments only", () => {
+  assert.deepEqual(
+    dueBetween([sip, fd], "2026-12-01", "2026-12-31").map((x) => [x.inv, x.amount]),
+    [[sip, 300000]],
+    "one SIP instalment on 5 Dec; the FD started in February",
+  );
+  assert.deepEqual(
+    dueBetween([fd], "2026-02-01", "2026-02-28").map((x) => x.amount),
+    [20000000],
+  );
+  assert.deepEqual(dueBetween([{ ...sip, closed_on: "2026-11-20" }], "2026-12-01", "2026-12-31"), []);
 });
 
 test("maturity notice: within 45 days, soonest first, matured ones too", () => {
