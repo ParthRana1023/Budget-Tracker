@@ -1,5 +1,4 @@
 import { createClient } from "@/utils/supabase/server";
-import { STARTER_CATEGORIES } from "@/lib/starterCategories.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 import { fetchAllTransactions, SETTINGS_SELECT } from "@/lib/settings.mjs";
 import { redirect } from "next/navigation";
@@ -67,23 +66,11 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     recurringItems = recurring.data,
     cards = cardRows.data;
 
-  // A user with no categories at all gets the starter set. The database function
-  // ensure_starter_categories() is preferred; if it is not installed yet (migration
-  // not applied) or fails, insert the same list directly so the user is never left
-  // with an empty dashboard. Limits start at 0 = "no limit set".
+  // A user with no categories at all gets the starter set from ensure_starter_categories()
+  // (in the full setup SQL). Limits start at 0 = "no limit set".
   if (!categories || categories.length === 0) {
     const { error: rpcError } = await supabase.rpc("ensure_starter_categories");
-    if (rpcError) {
-      log.warn("starter_categories_rpc_failed", {
-        ...errorFields(rpcError),
-        rpc: "ensure_starter_categories",
-        userId: user.id,
-      });
-      const { error: insertError } = await supabase
-        .from("categories")
-        .insert(STARTER_CATEGORIES.map((c) => ({ user_id: user.id, name: c.name, type: c.type, monthly_limit: 0 })));
-      if (insertError) throw new Error(`Could not create starter categories: ${insertError.message}`);
-    }
+    if (rpcError) throw new Error(`Could not create starter categories: ${rpcError.message}`);
     const { data: seeded, error: seededError } = await supabase
       .from("categories")
       .select("*")

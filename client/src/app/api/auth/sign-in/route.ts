@@ -4,12 +4,13 @@ import { clearFailures, countFailure, ipHashOf, recordSignIn, signInGate } from 
 import { appUrl } from "@/utils/email";
 import { isValidEmail } from "@/lib/auth.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
+import { overLimit } from "@/lib/rateLimit.mjs";
 
 // Password and email-code sign-in run here, not in the browser, so every attempt (failed ones
 // too) lands in the user's sign-in history with the city from the host's geo header.
 // The session cookies are set on this response, as with /auth/confirm.
 const PER_MINUTE = 10;
-// shortcut: the rate limit is per server instance (in memory); Supabase's own auth limits still apply.
+// Per instance (lib/rateLimit.mjs); Supabase's own auth limits still apply.
 const hits = new Map<string, { n: number; at: number }>();
 
 type Body = { method?: unknown; email?: unknown; password?: unknown; token?: unknown };
@@ -21,14 +22,8 @@ const refuse = (code: "too_many_attempts" | "account_locked") =>
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const now = Date.now();
-  const h = hits.get(ip);
-  if (h && now - h.at < 60_000) {
-    if (++h.n > PER_MINUTE) return NextResponse.json({ error: { code: "over_request_rate_limit" } }, { status: 429 });
-  } else {
-    if (hits.size > 5_000) hits.clear();
-    hits.set(ip, { n: 1, at: now });
-  }
+  if (overLimit(hits, ip, PER_MINUTE))
+    return NextResponse.json({ error: { code: "over_request_rate_limit" } }, { status: 429 });
 
   const body = (await request.json().catch(() => null)) as Body | null;
   const email = typeof body?.email === "string" ? body.email.trim() : "";

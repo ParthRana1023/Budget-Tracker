@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
+import { adminClient, ipHashOf } from "@/utils/supabase/admin";
 import { validateFeedback } from "@/lib/feedback.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -11,8 +10,8 @@ const ROUTE = "/api/feedback";
 // stores the message and enforces the hourly limits per IP hash and per account; nothing is sent
 // anywhere else. The IP is kept only as a salted hash, for the limit.
 export async function POST(request: Request) {
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!key) {
+  const admin = adminClient();
+  if (!admin) {
     log.error("feedback_unconfigured", { route: ROUTE, message: "SUPABASE_SECRET_KEY is not set" });
     return NextResponse.json({ error: { code: "unavailable" } }, { status: 503 });
   }
@@ -26,16 +25,7 @@ export async function POST(request: Request) {
   if (checked.error) return NextResponse.json({ error: { code: checked.error } }, { status: 400 });
   const v = checked.value!;
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ipHash = ip
-    ? createHash("sha256")
-        .update(`${key.slice(0, 16)}:${ip}`)
-        .digest("hex")
-        .slice(0, 32)
-    : null;
-  const admin = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const ipHash = ipHashOf(request.headers);
   const { data, error } = await admin.rpc("submit_feedback", {
     p_topic: v.topic,
     p_rating: v.rating,

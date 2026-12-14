@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { dedupeKey, parseBankSms } from "@/lib/bankSms.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
+import { overLimit } from "@/lib/rateLimit.mjs";
 
 const ROUTE = "/api/ingest/sms";
 
@@ -11,7 +12,7 @@ const ROUTE = "/api/ingest/sms";
 // "skipped" so the Shortcut never shows an error for them, and are never stored.
 const PER_MINUTE = 30;
 const MAX_TEXT = 2000;
-// shortcut: the rate limit is per server instance (in memory); ingest_bank_sms caps 200 drafts a day.
+// Per instance (lib/rateLimit.mjs); ingest_bank_sms also caps 200 drafts a day.
 const hits = new Map<string, { n: number; at: number }>();
 
 const supabase = () =>
@@ -23,14 +24,8 @@ export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? "";
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const key = `${ip}:${token.slice(0, 11)}`;
-  const now = Date.now();
-  const h = hits.get(key);
-  if (h && now - h.at < 60_000) {
-    if (++h.n > PER_MINUTE) return NextResponse.json({ error: { code: "over_request_rate_limit" } }, { status: 429 });
-  } else {
-    if (hits.size > 5_000) hits.clear();
-    hits.set(key, { n: 1, at: now });
-  }
+  if (overLimit(hits, key, PER_MINUTE))
+    return NextResponse.json({ error: { code: "over_request_rate_limit" } }, { status: 429 });
   if (!/^sf_[0-9a-f]{64}$/.test(token)) {
     return NextResponse.json({ error: { code: "invalid_token" } }, { status: 401 });
   }

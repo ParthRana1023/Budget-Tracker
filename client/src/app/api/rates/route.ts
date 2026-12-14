@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
+import { adminClient } from "@/utils/supabase/admin";
 import { CURRENCIES } from "@/lib/money.mjs";
 import { frankfurterUrl, parseFrankfurter } from "@/lib/fx.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
@@ -50,11 +50,8 @@ export async function GET(request: NextRequest) {
     const res = await fetch(frankfurterUrl(currency, base, date), { signal: AbortSignal.timeout(5000) });
     const parsed = res.ok ? parseFrankfurter(await res.json(), base) : null;
     if (!parsed) throw new Error(`Frankfurter ${res.status}`);
-    const key = process.env.SUPABASE_SECRET_KEY;
-    if (key) {
-      const admin = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
+    const admin = adminClient();
+    if (admin) {
       const { error } = await admin
         .from("fx_rates")
         .upsert(

@@ -116,15 +116,12 @@ export async function recordSignIn(
   attempt: { email: string; method: Method; success: boolean; accessToken?: string | null },
   app?: string,
 ) {
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!key) {
+  const admin = adminClient();
+  if (!admin) {
     log.warn("sign_in_log_skipped", { message: "SUPABASE_SECRET_KEY is not set" });
     return;
   }
   const city = headers.get("x-vercel-ip-city");
-  const admin = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   const place = city ? decodeURIComponent(city) : null;
   const { data: newDevice, error } = await admin.rpc("log_sign_in", {
     p_email: attempt.email,
