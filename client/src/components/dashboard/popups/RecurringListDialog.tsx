@@ -20,22 +20,14 @@ const SMALL =
   "h-10 rounded-[10px] border border-line-2 bg-tile-2 text-[15px] text-ink outline-none focus:border-lime focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
 const INCOME = "income";
 
-/** Applies a diff; returns the first error. */
+/** Applies a diff in one transaction (all or nothing); returns the error. */
 async function apply(d: ReturnType<typeof recurringDiff>) {
-  const db = createClient();
-  for (const u of d.updates) {
-    const r = await db.from("recurring_items").update(u.patch).eq("id", u.id);
-    if (r.error) return r.error;
-  }
-  if (d.deletes.length) {
-    const r = await db.from("recurring_items").delete().in("id", d.deletes);
-    if (r.error) return r.error;
-  }
-  if (d.inserts.length) {
-    const r = await db.from("recurring_items").insert(d.inserts);
-    if (r.error) return r.error;
-  }
-  return null;
+  const r = await createClient().rpc("save_recurring_items", {
+    p_updates: d.updates,
+    p_deletes: d.deletes,
+    p_inserts: d.inserts,
+  });
+  return r.error;
 }
 
 export default function RecurringListDialog({ ctx, onClose }: { ctx: PopupContext; onClose: () => void }) {

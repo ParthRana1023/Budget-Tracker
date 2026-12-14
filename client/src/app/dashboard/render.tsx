@@ -34,13 +34,38 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
   // New accounts set up their salary, savings, bills and categories first.
   if (settings && !settings.onboarded_at) redirect("/onboarding");
 
-  // Fetch categories
-  let { data: categories, error: categoriesError } = await supabase
-    .from("categories")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("name", { ascending: true });
-  if (categoriesError) throw new Error(`Could not load your categories: ${categoriesError.message}`);
+  // Every read at once. Transactions come page by page: the ledger shows the whole history and the
+  // API returns at most 1000 rows a request. No starter goal: the dashboard shows what the user set up.
+  const [cats, txns, goals, contribs, recurring, cardRows, inv, interest, trips, values, people] = await Promise.all([
+    supabase.from("categories").select("*").eq("user_id", user.id).order("name", { ascending: true }),
+    fetchAllTransactions(supabase),
+    supabase.from("savings_goals").select("*").eq("user_id", user.id),
+    supabase.from("goal_contributions").select("id, goal_id, amount, date, transaction_id").eq("user_id", user.id),
+    supabase.from("recurring_items").select("*").eq("user_id", user.id),
+    supabase.from("credit_cards").select("*").eq("user_id", user.id).order("created_at"),
+    supabase.from("investments").select("*").eq("user_id", user.id).order("start_date"),
+    supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", user.id),
+    supabase.from("trips").select("*").eq("user_id", user.id).order("start_date"),
+    supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", user.id),
+    supabase.from("people").select("id, name, note, kept_apart").eq("user_id", user.id).order("name"),
+  ]);
+  if (cats.error) throw new Error(`Could not load your categories: ${cats.error.message}`);
+  if (txns.error) throw new Error(`Could not load your transactions: ${txns.error.message}`);
+  if (goals.error) throw new Error(`Could not load your savings goals: ${goals.error.message}`);
+  if (contribs.error) throw new Error(`Could not load your savings contributions: ${contribs.error.message}`);
+  if (recurring.error) throw new Error(`Could not load your recurring items: ${recurring.error.message}`);
+  if (cardRows.error) throw new Error(`Could not load your cards: ${cardRows.error.message}`);
+  if (inv.error) throw new Error(`Could not load your investments: ${inv.error.message}`);
+  if (interest.error) throw new Error(`Could not load your investment interest: ${interest.error.message}`);
+  if (trips.error) throw new Error(`Could not load your trips: ${trips.error.message}`);
+  if (values.error) throw new Error(`Could not load your investment values: ${values.error.message}`);
+  if (people.error) throw new Error(`Could not load your people: ${people.error.message}`);
+  let categories = cats.data;
+  const transactions = txns.data,
+    savingsGoals = goals.data,
+    contributions = contribs.data,
+    recurringItems = recurring.data,
+    cards = cardRows.data;
 
   // A user with no categories at all gets the starter set. The database function
   // ensure_starter_categories() is preferred; if it is not installed yet (migration
@@ -67,49 +92,6 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     if (seededError) throw new Error(`Could not load starter categories: ${seededError.message}`);
     if (seeded) categories = seeded;
   }
-
-  // Every transaction with its category, page by page: the ledger shows the whole history and the
-  // API returns at most 1000 rows a request.
-  const { data: transactions, error: transactionsError } = await fetchAllTransactions(supabase);
-  if (transactionsError) throw new Error(`Could not load your transactions: ${transactionsError.message}`);
-
-  // Fetch savings goals
-  // No starter goal: the dashboard shows what the user set up (design handoff).
-  const { data: savingsGoals, error: goalsError } = await supabase
-    .from("savings_goals")
-    .select("*")
-    .eq("user_id", user.id);
-  if (goalsError) throw new Error(`Could not load your savings goals: ${goalsError.message}`);
-
-  // Fetch goal contributions
-  const { data: contributions, error: contributionsError } = await supabase
-    .from("goal_contributions")
-    .select("id, goal_id, amount, date, transaction_id")
-    .eq("user_id", user.id);
-  if (contributionsError) throw new Error(`Could not load your savings contributions: ${contributionsError.message}`);
-  const { data: recurringItems, error: recurringError } = await supabase
-    .from("recurring_items")
-    .select("*")
-    .eq("user_id", user.id);
-  if (recurringError) throw new Error(`Could not load your recurring items: ${recurringError.message}`);
-  const { data: cards, error: cardsError } = await supabase
-    .from("credit_cards")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at");
-  if (cardsError) throw new Error(`Could not load your cards: ${cardsError.message}`);
-  const [inv, interest, trips, values, people] = await Promise.all([
-    supabase.from("investments").select("*").eq("user_id", user.id).order("start_date"),
-    supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", user.id),
-    supabase.from("trips").select("*").eq("user_id", user.id).order("start_date"),
-    supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", user.id),
-    supabase.from("people").select("id, name, note, kept_apart").eq("user_id", user.id).order("name"),
-  ]);
-  if (inv.error) throw new Error(`Could not load your investments: ${inv.error.message}`);
-  if (interest.error) throw new Error(`Could not load your investment interest: ${interest.error.message}`);
-  if (trips.error) throw new Error(`Could not load your trips: ${trips.error.message}`);
-  if (values.error) throw new Error(`Could not load your investment values: ${values.error.message}`);
-  if (people.error) throw new Error(`Could not load your people: ${people.error.message}`);
 
   return (
     <DashboardClient

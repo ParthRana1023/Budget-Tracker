@@ -34,7 +34,10 @@ test("fetchAll stops after an exact page with one empty request", async () => {
 });
 
 test("fetchAll returns the error and no rows when a page fails", async () => {
-  const { query } = fake(Array.from({ length: PAGE + 5 }, (_, i) => ({ id: i })), PAGE);
+  const { query } = fake(
+    Array.from({ length: PAGE + 5 }, (_, i) => ({ id: i })),
+    PAGE,
+  );
   const { data, error } = await fetchAll(query);
   assert.deepEqual(data, []);
   assert.equal(error.message, "boom");

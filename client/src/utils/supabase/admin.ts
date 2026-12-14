@@ -70,7 +70,11 @@ export async function countFailure(
   if (failErr) log.error("sign_in_failure_log_failed", { ...errorFields(failErr), route });
   if (data !== "locked") return false;
   log.warn("sign_in_locked", { route });
-  await sendEmail({ kind: "sign_in_paused", to: email, ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }) });
+  await sendEmail({
+    kind: "sign_in_paused",
+    to: email,
+    ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }),
+  });
   return true;
 }
 

@@ -376,7 +376,10 @@ const fakeLog = (existing = []) => {
       }),
       delete: () => ({
         match: async (row) => {
-          rows.splice(rows.findIndex((r) => same(r, row)), 1);
+          rows.splice(
+            rows.findIndex((r) => same(r, row)),
+            1,
+          );
           return { error: null };
         },
       }),

@@ -46,18 +46,10 @@ const asCat = (c: Category): Cat => ({
 const SMALL =
   "h-10 rounded-[10px] border border-line-2 bg-tile-2 text-[15px] text-ink outline-none focus:border-lime focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
 
-/** Applies a diff; returns the first error. */
-async function apply(userId: string, d: ReturnType<typeof categoryDiff>) {
-  const db = createClient();
-  for (const u of d.updates) {
-    const r = await db.from("categories").update(u.patch).eq("id", u.id);
-    if (r.error) return r.error;
-  }
-  if (d.inserts.length) {
-    const r = await db.from("categories").insert(d.inserts.map((row) => ({ ...row, user_id: userId })));
-    if (r.error) return r.error;
-  }
-  return null;
+/** Applies a diff in one transaction (all or nothing); returns the error. */
+async function apply(d: ReturnType<typeof categoryDiff>) {
+  const r = await createClient().rpc("save_categories", { p_updates: d.updates, p_inserts: d.inserts });
+  return r.error;
 }
 
 export default function CategoriesDialog({ ctx, onClose }: { ctx: PopupContext; onClose: () => void }) {
@@ -174,7 +166,7 @@ export default function CategoriesDialog({ ctx, onClose }: { ctx: PopupContext; 
     if (!diff.updates.length && !diff.inserts.length) return onClose();
     if (!navigator.onLine) return setError("You’re offline, so this wasn’t saved. Reconnect and try again.");
     setBusy(true);
-    const err = await apply(ctx.userId, diff);
+    const err = await apply(diff);
     setBusy(false);
     if (err) return setError(SAVE_FAILED);
     onClose();
@@ -190,7 +182,7 @@ export default function CategoriesDialog({ ctx, onClose }: { ctx: PopupContext; 
         const r = await db.from("categories").update({ is_active: false }).eq("user_id", ctx.userId).in("name", added);
         if (r.error) return { error: r.error };
       }
-      return { error: await apply(ctx.userId, undo) };
+      return { error: await apply(undo) };
     });
   };
 
