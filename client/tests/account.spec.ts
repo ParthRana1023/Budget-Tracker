@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { setUpAccount, openLogExpense } from "./helpers";
+import { asAdmin, setUpAccount, openLogExpense } from "./helpers";
 
 // Design handoff v2, Settings.dc.html: Notifications, Data, Security and the Account flows.
 // Sign-in history needs SUPABASE_SECRET_KEY in the server's env (the local stack's SECRET_KEY).
@@ -14,6 +14,20 @@ async function signOut(page: Page) {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/login");
+}
+/** The Sign in link of the newest email to `email` in the local stack's Mailpit inbox. */
+async function linkFromInbox(email: string) {
+  const mailpit = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
+  for (let i = 0; i < 40; i++) {
+    const found = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json();
+    const id = found.messages?.[0]?.ID;
+    if (id) {
+      const { HTML } = await (await fetch(`${mailpit}/api/v1/message/${id}`)).json();
+      return (HTML as string).match(/href="([^"]*\/auth\/v1\/verify[^"]*)"/)![1].replaceAll("&amp;", "&");
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`No email to ${email} in Mailpit`);
 }
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/login");
@@ -106,6 +120,29 @@ test.describe("Account and data", () => {
     await page.goto("/ledger"); // phones: the Ledger page; wide screens: /dashboard#ledger
     // A ledger row (the Dashboard also offers it as a Log again chip).
     await expect(page.locator("[data-txr]").filter({ hasText: "Imported milk" })).toBeVisible();
+  });
+
+  test("an emailed sign-in link lands in sign-in history", async ({ page }) => {
+    const email = await setUpAccount(page);
+    await page.context().clearCookies({ name: /^sb-/ });
+    await page.goto("/login");
+    await page.getByRole("tab", { name: "Email link" }).click();
+    await page.locator("#email").fill(email);
+    await page.locator("#login-submit-btn").click();
+    await expect(page.locator("#login-submit-btn")).not.toHaveText("Email me a sign-in link");
+
+    // The email's Sign in link, from the local stack's inbox. It goes to Supabase's verify, which
+    // sends back a PKCE ?code= (to site_url locally: config.toml doesn't allow this test server).
+    const link = await linkFromInbox(email);
+    const verified = await fetch(link, { redirect: "manual" });
+    const code = new URL(verified.headers.get("location")!).searchParams.get("code");
+    expect(code).toBeTruthy();
+    await page.goto(`/auth/confirm?code=${code}&next=/dashboard`);
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    const { admin, userId } = await asAdmin(email);
+    const { data } = await admin.from("sign_in_events").select("method, success").eq("user_id", userId);
+    expect(data).toContainEqual({ method: "link", success: true });
   });
 
   test("security: this device, sign-in history with a failed attempt, password change", async ({ page }) => {

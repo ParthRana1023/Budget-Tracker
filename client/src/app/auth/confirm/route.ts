@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 import { appUrl } from "@/utils/email";
-import { recordSignIn } from "@/utils/supabase/admin";
+import { isLinkSignIn, recordSignIn } from "@/utils/supabase/admin";
 import { errorFields, log } from "@/lib/log.mjs";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -41,10 +41,18 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  // Handle PKCE code exchange (primary flow for @supabase/ssr)
+  // Handle PKCE code exchange (primary flow for @supabase/ssr). Email links ({{ .ConfirmationURL }})
+  // land here: sign-in and sign-up links count as sign-ins; reset and email-change links don't.
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      const token = data.session?.access_token;
+      if (data.user?.email && next !== "/reset-password" && isLinkSignIn(token))
+        await recordSignIn(
+          request.headers,
+          { email: data.user.email, method: "link", success: true, accessToken: token },
+          appUrl(request),
+        );
       return response;
     }
     log.warn("auth_confirm_exchange_failed", { ...errorFields(error), route: "/auth/confirm" });

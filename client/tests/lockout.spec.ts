@@ -57,6 +57,18 @@ test.describe("Sign-in lockout", () => {
     await expect(page).toHaveURL(/\/contact\?topic=question$/);
   });
 
+  test("Account › Password counts wrong current passwords like sign-in does", async ({ page }) => {
+    await freshIp(page);
+    await setUpAccount(page);
+    const change = (current: string) =>
+      page.request.post("/api/account/password", { data: { current, next: "brand-new-pass-1" } });
+    for (let i = 0; i < 5; i++) expect((await change(`wrong-${i}`)).status()).toBe(400);
+    // Even the right password waits now, so a stolen session can't keep guessing.
+    const res = await change("e2e-password-123");
+    expect(res.status()).toBe(429);
+    expect((await res.json()).error.message).toBe("Too many tries. Wait 15 minutes, then try again.");
+  });
+
   test("the unlock link clears the lock and opens Choose a new password; a used link fails", async ({ page }) => {
     const email = await signedOutUser(page);
     const { admin, userId } = await asAdmin(email);

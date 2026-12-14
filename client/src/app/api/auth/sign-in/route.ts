@@ -1,9 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { adminClient, recordSignIn } from "@/utils/supabase/admin";
-import { appUrl, sendEmail } from "@/utils/email";
-import { pausedEmail } from "@/lib/emails.mjs";
+import { clearFailures, countFailure, ipHashOf, recordSignIn, signInGate } from "@/utils/supabase/admin";
+import { appUrl } from "@/utils/email";
 import { isValidEmail } from "@/lib/auth.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 
@@ -16,10 +14,8 @@ const hits = new Map<string, { n: number; at: number }>();
 
 type Body = { method?: unknown; email?: unknown; password?: unknown; token?: unknown };
 
-// Lockout (v11, migration 20261230000000_sign_in_lockout.sql): sign_in_gate refuses before Supabase
-// sees the password; wrong passwords and codes are counted by record_sign_in_failure.
-const COUNTED = new Set(["invalid_credentials", "otp_expired"]);
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+// Lockout (v11): utils/supabase/admin.ts signInGate and countFailure.
+const ROUTE = "/api/auth/sign-in";
 const refuse = (code: "too_many_attempts" | "account_locked") =>
   NextResponse.json({ error: { code } }, { status: code === "account_locked" ? 423 : 429 });
 
@@ -48,15 +44,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { message: "Enter your email and password." } }, { status: 400 });
   }
 
-  const admin = adminClient();
-  const ipHash =
-    ip === "unknown" ? null : sha256(`${process.env.SUPABASE_SECRET_KEY?.slice(0, 16)}:${ip}`).slice(0, 32);
-  if (admin) {
-    const { data: gate, error } = await admin.rpc("sign_in_gate", { p_email: email, p_ip_hash: ipHash });
-    if (error) log.error("sign_in_gate_failed", { ...errorFields(error), route: "/api/auth/sign-in" });
-    if (gate === "locked") return refuse("account_locked");
-    if (gate === "throttled") return refuse("too_many_attempts");
-  }
+  const ipHash = ipHashOf(request.headers);
+  const gate = await signInGate(email, ipHash, ROUTE);
+  if (gate === "locked") return refuse("account_locked");
+  if (gate === "throttled") return refuse("too_many_attempts");
 
   const supabase = await createClient();
   const { data, error } =
@@ -73,29 +64,10 @@ export async function POST(request: Request) {
     },
     appUrl(request),
   );
-  if (error && admin && error.code && COUNTED.has(error.code)) {
-    const token = randomBytes(32).toString("base64url");
-    const { data: result, error: failErr } = await admin.rpc("record_sign_in_failure", {
-      p_email: email,
-      p_ip_hash: ipHash,
-      p_token_hash: sha256(token),
-    });
-    if (failErr) log.error("sign_in_failure_log_failed", { ...errorFields(failErr), route: "/api/auth/sign-in" });
-    if (result === "locked") {
-      log.warn("sign_in_locked", { route: "/api/auth/sign-in" });
-      const app = appUrl(request);
-      await sendEmail({
-        kind: "sign_in_paused",
-        to: email,
-        ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }),
-      });
-      return refuse("account_locked");
-    }
-  }
-  if (!error && admin) await admin.rpc("clear_sign_in_failures", { p_email: email });
+  if (error && (await countFailure(error, email, ipHash, appUrl(request), ROUTE))) return refuse("account_locked");
+  if (!error) await clearFailures(email);
   if (error) {
-    if (!error.status || error.status >= 500)
-      log.error("sign_in_failed", { ...errorFields(error), route: "/api/auth/sign-in" });
+    if (!error.status || error.status >= 500) log.error("sign_in_failed", { ...errorFields(error), route: ROUTE });
     // Only what lib/auth.mjs authErrorFor needs to word the message.
     return NextResponse.json(
       { error: { code: error.code, status: error.status, name: error.name, message: error.message } },

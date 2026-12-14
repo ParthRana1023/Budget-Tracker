@@ -3,9 +3,10 @@
 // client component; SUPABASE_SECRET_KEY has no NEXT_PUBLIC_ prefix, so it never reaches
 // the browser bundle anyway.
 
+import { createHash, randomBytes } from "node:crypto";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { errorFields, log } from "@/lib/log.mjs";
-import { newSignInEmail } from "@/lib/emails.mjs";
+import { newSignInEmail, pausedEmail } from "@/lib/emails.mjs";
 import { deviceName } from "@/lib/settings.mjs";
 import { sendEmail } from "@/utils/email";
 
@@ -20,14 +21,85 @@ export function adminClient() {
   });
 }
 
-/** A claim from an access token (no signature check: it came from Supabase just now). */
-function claimOf(accessToken: string | null | undefined, claim: "session_id" | "sub") {
+// ---------------------------------------------------------------- lockout (v11)
+// Migration 20261230000000_sign_in_lockout.sql: sign_in_gate refuses before Supabase sees the
+// password; wrong passwords and codes are counted by record_sign_in_failure. Used by sign-in and
+// by Account > Password, which checks the current password too.
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** Supabase error codes for a wrong password or code: the only failures that count. */
+const COUNTED = new Set(["invalid_credentials", "otp_expired"]);
+
+/** The caller's IP as the salted hash the lockout counts by, or null without one. */
+export function ipHashOf(headers: Headers) {
+  const ip = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return ip ? sha256(`${process.env.SUPABASE_SECRET_KEY?.slice(0, 16)}:${ip}`).slice(0, 32) : null;
+}
+
+/** "locked", "throttled" or "ok" for tries at this email from this IP; "ok" when it can't check. */
+export async function signInGate(
+  email: string,
+  ipHash: string | null,
+  route: string,
+): Promise<"locked" | "throttled" | "ok"> {
+  const admin = adminClient();
+  if (!admin) return "ok";
+  const { data, error } = await admin.rpc("sign_in_gate", { p_email: email, p_ip_hash: ipHash });
+  if (error) log.error("sign_in_gate_failed", { ...errorFields(error), route });
+  return data === "locked" || data === "throttled" ? data : "ok";
+}
+
+/**
+ * Counts a failed try when it was a wrong password or code. Returns true when this try locked the
+ * account; the owner is then emailed a one-hour unlock link.
+ */
+export async function countFailure(
+  error: { code?: string },
+  email: string,
+  ipHash: string | null,
+  app: string,
+  route: string,
+) {
+  const admin = adminClient();
+  if (!admin || !error.code || !COUNTED.has(error.code)) return false;
+  const token = randomBytes(32).toString("base64url");
+  const { data, error: failErr } = await admin.rpc("record_sign_in_failure", {
+    p_email: email,
+    p_ip_hash: ipHash,
+    p_token_hash: sha256(token),
+  });
+  if (failErr) log.error("sign_in_failure_log_failed", { ...errorFields(failErr), route });
+  if (data !== "locked") return false;
+  log.warn("sign_in_locked", { route });
+  await sendEmail({ kind: "sign_in_paused", to: email, ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }) });
+  return true;
+}
+
+/** A right password or code clears that email's failed tries. */
+export async function clearFailures(email: string) {
+  await adminClient()?.rpc("clear_sign_in_failures", { p_email: email });
+}
+
+/** An access token's claims (no signature check: it came from Supabase just now). */
+function claimsOf(accessToken: string | null | undefined): Record<string, unknown> {
   try {
-    const payload = JSON.parse(Buffer.from(accessToken!.split(".")[1], "base64url").toString());
-    return typeof payload[claim] === "string" ? (payload[claim] as string) : null;
+    return JSON.parse(Buffer.from(accessToken!.split(".")[1], "base64url").toString());
   } catch {
-    return null;
+    return {};
   }
+}
+function claimOf(accessToken: string | null | undefined, claim: "session_id" | "sub") {
+  const value = claimsOf(accessToken)[claim];
+  return typeof value === "string" ? value : null;
+}
+
+/**
+ * How the session was made (the token's `amr` methods, e.g. "magiclink", "otp", "recovery").
+ * A link that only resets a password or changes an email isn't a sign-in.
+ */
+export function isLinkSignIn(accessToken: string | null | undefined) {
+  const amr = claimsOf(accessToken).amr;
+  const methods = Array.isArray(amr) ? amr.map((a) => (a as { method?: unknown })?.method) : [];
+  return !methods.some((m) => m === "recovery" || m === "email_change");
 }
 
 /**
