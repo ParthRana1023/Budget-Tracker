@@ -36,7 +36,7 @@ import { AppIcon } from "../dashboard/InstallCard";
 import type { CreditCard, Settings } from "../dashboard/types";
 import { Card, Row, SaveState, SELECT, SectionHead, useSave } from "./parts";
 import BankSmsCard from "./BankSmsCard";
-import { currencySymbol, toMajor, toMinor } from "@/lib/money.mjs";
+import { currencySymbol, inr, toMajor, toMinor } from "@/lib/money.mjs";
 import { ALERT_PCTS } from "@/lib/categoryPace.mjs";
 
 const EMAIL_ON = process.env.NEXT_PUBLIC_EMAIL_NOTIFICATIONS === "1";
@@ -52,11 +52,14 @@ const Eyebrow = ({ children }: { children: ReactNode }) => <span className="eyeb
 export default function NotifSection({
   settings,
   cards = [],
+  loans = 0,
   onSaved,
 }: {
   settings: Settings;
   /** Card bills push: how many cards in use have reminders on. */
   cards?: CreditCard[];
+  /** Open loans: Loan milestones is off without any. */
+  loans?: number;
   onSaved: (patch: Partial<Settings>) => void;
 }) {
   const save = useSave();
@@ -262,11 +265,34 @@ export default function NotifSection({
                           "Category alerts",
                           `When a category is ${alertPct}% above your usual. Set the limits in Timing.`,
                         ],
-                        ["push_pace", "Spending pace", "When everyday spending runs 25% or more above your usual"],
-                        ["push_price_up", "Price went up", "When a bill is logged above its usual amount"],
-                        ["push_debt", "Loan milestones", "25%, 50% and 75% paid, the last EMI, and paid off"],
-                        ["push_net_worth", "Monthly net worth", "On the 1st: how your net worth changed last month"],
                         ["recaps", "Recaps", "When a pay cycle or a year ends", "By email too with the weekly summary"],
+                        // v12 (handoff Settings › Notifications): each shows its lock-screen copy.
+                        [
+                          "push_pace",
+                          "Spending pace",
+                          "When everything you’ve spent this cycle runs ahead of plan. At most once a week.",
+                          `Lock screen: “You’re spending ahead of pace” · ${inr(toMinor(4200))} more than planned by today, with 4 days to payday.`,
+                        ],
+                        [
+                          "push_price_up",
+                          "Price went up",
+                          "When a bill or subscription charges more than last time",
+                          `Lock screen: “Netflix went up by ${inr(toMinor(150))}” · It’s ${inr(toMinor(649))} a month now. Check it in Bills & recurring.`,
+                        ],
+                        [
+                          "push_debt",
+                          "Loan milestones",
+                          loans
+                            ? "When a loan is half paid, has 3 EMIs left, and is paid off"
+                            : "Add a loan in Debts to get these",
+                          `Lock screen: “Education loan is half paid” · ${inr(toMinor(150000))} to go. Debt-free by Aug 2028 with your plan.`,
+                        ],
+                        [
+                          "push_net_worth",
+                          "Monthly net worth",
+                          "On the 1st at 9:00 am, with the change from last month",
+                          `Lock screen: “November net worth: ${inr(toMinor(433803))}” · Up ${inr(toMinor(21340))} from October. Tap for the breakdown.`,
+                        ],
                       ] as [keyof Settings, string, string, string?][]
                     ).map(([k, label, sub, more], i) => (
                       <div
@@ -280,10 +306,11 @@ export default function NotifSection({
                           {more && <span className="text-[13px] text-pretty text-ink-2">{more}</span>}
                         </div>
                         <Switch
-                          on={on(k)}
+                          // No loans: Loan milestones shows off (handoff 17), whatever is saved.
+                          on={on(k) && !(k === "push_debt" && !loans)}
                           onToggle={() => set({ [k]: !on(k) })}
                           label={label}
-                          disabled={k === "push_cards" && !liveCards.length}
+                          disabled={(k === "push_cards" && !liveCards.length) || (k === "push_debt" && !loans)}
                         />
                       </div>
                     ))}

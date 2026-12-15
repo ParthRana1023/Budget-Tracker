@@ -16,7 +16,7 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
 
   // Entries only feed the Categories popup ("spent this cycle"); a cycle is at most ~2 months.
   const since = addDaysStr(toLocalDateString(), -70);
-  const [settings, categories, recurring, transactions, cards, trips, tripTx] = await Promise.all([
+  const [settings, categories, recurring, transactions, cards, trips, tripTx, loans] = await Promise.all([
     supabase.from("user_settings").select(SETTINGS_SELECT).eq("user_id", user.id).maybeSingle(),
     supabase.from("categories").select("*").eq("user_id", user.id).order("name"),
     supabase.from("recurring_items").select("*").eq("user_id", user.id).order("created_at"),
@@ -42,8 +42,9 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
         .not("trip_id", "is", null)
         .order("id"),
     ),
+    supabase.from("debts").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("closed_on", null),
   ]);
-  const failed = [settings, categories, recurring, transactions, cards, trips, tripTx].find((r) => r.error);
+  const failed = [settings, categories, recurring, transactions, cards, trips, tripTx, loans].find((r) => r.error);
   if (failed) throw new Error(`Could not load your settings: ${failed.error!.message}`);
   // No plan yet: set one up first. Same rule as the Dashboard (app/dashboard/page.tsx).
   const s = settings.data;
@@ -66,6 +67,7 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
     ],
     cards: cards.data ?? [],
     trips: trips.data ?? [],
+    loans: loans.count ?? 0,
   };
 }
 

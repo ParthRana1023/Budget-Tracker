@@ -147,6 +147,19 @@ test.describe("PWA", () => {
     await expect(page.getByRole("switch", { name: "Bill reminders" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByText(/Push reminders that fall in this window arrive at 8:00 am\./)).toBeVisible();
 
+    // v12 nudges after Recaps, each with its lock-screen copy. Net worth starts off; with no loans,
+    // Loan milestones is off and can't be turned on.
+    await expect(page.getByRole("switch", { name: "Spending pace" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch", { name: "Price went up" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch", { name: "Monthly net worth" })).toHaveAttribute("aria-checked", "false");
+    const loans = page.getByRole("switch", { name: "Loan milestones" });
+    await expect(loans).toHaveAttribute("aria-disabled", "true");
+    await expect(loans).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByText("Add a loan in Debts to get these")).toBeVisible();
+    await expect(page.getByText(/Lock screen: “You’re spending ahead of pace”/)).toBeVisible();
+    await page.getByRole("switch", { name: "Monthly net worth" }).click();
+    await expect(page.getByRole("switch", { name: "Monthly net worth" })).toHaveAttribute("aria-checked", "true");
+
     // The test push goes through /api/push/test (stubbed: the E2E server has no private VAPID key).
     let reply = { status: 200, json: { ok: true } as object };
     await page.route("**/api/push/test", (route) => route.fulfill(reply));

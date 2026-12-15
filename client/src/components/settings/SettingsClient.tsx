@@ -44,6 +44,8 @@ export type SettingsPageData = {
   cards: CreditCard[];
   /** Safe-to-spend trips, for the trip hold in safe to spend. */
   trips: Pick<Trip, "id" | "start_date" | "fund" | "trip_limit" | "ended_at">[];
+  /** Open loans, for Notifications › Loan milestones. */
+  loans: number;
 };
 
 type View = "settings" | "account";
@@ -99,6 +101,10 @@ const INDEX: [string, Section, string | null, string][] = [
   ["Bank messages", "notif", "bank-msgs", "sms texts shortcut iphone token drafts upi card last 4 digits"],
   ["Category alerts", "notif", "f-alert-pct", "push pace usual above spending threshold minimum"],
   ["Recaps", "notif", null, "recap story year cycle summary wrapped push email"],
+  ["Spending pace", "notif", null, "push ahead plan overspending alert"],
+  ["Price went up", "notif", null, "push bill subscription price increase"],
+  ["Loan milestones", "notif", null, "push debts emi half paid paid off"],
+  ["Monthly net worth", "notif", null, "push wealth change month"],
   ["Theme", "prefs", null, "dark light mode appearance"],
   ["Base currency", "prefs", "f-cur", "currency rupee inr dollar usd euro symbol"],
   ["Number format", "prefs", "f-num", "commas decimal lakh thousands separator"],
@@ -445,6 +451,7 @@ export default function SettingsClient({
               <NotifSection
                 settings={settings}
                 cards={cards}
+                loans={data.loans}
                 onSaved={(patch) => setSettings((s) => ({ ...s, ...patch }))}
               />
             )}
