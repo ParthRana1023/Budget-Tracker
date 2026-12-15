@@ -7,7 +7,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
-import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, monthLabel, shortDate } from "@/lib/cycle.mjs";
+import { payoff, payoffPlan } from "@/lib/debts.mjs";
+import { changeSince, netWorth, netWorthHistory } from "@/lib/netWorth.mjs";
 import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
@@ -48,15 +50,21 @@ import Ledger from "./dashboard/Ledger";
 import CardBills from "./dashboard/CardBills";
 import PeopleCard from "./dashboard/PeopleCard";
 import People from "./people/People";
+import Debts from "./debts/Debts";
+import NetWorth from "./networth/NetWorth";
+import { viewParam } from "./shellView";
 import {
   LINK_BUTTON,
   type Category,
   type Contribution,
   type CreditCard,
+  type Debt,
+  type DebtPayment,
   type Goal,
   type Investment,
   type InvestmentInterest,
   type InvestmentValue,
+  type NetWorthMonth,
   type Person,
   type Trip,
   type RecurringItem,
@@ -99,22 +107,23 @@ type Rollover = {
 const NOTES_OFF_KEY = "sf-notes-off";
 
 /**
- * The shell's five views (handoff v9 §1.1: /dashboard, /reports, /trips, /investments, /people),
- * plus the phone-only pages (handoff v3, Mobile): /ledger, /more and, from More, /bills, /budgets,
- * /goals. They switch in place with the URL kept in step; on 720px and wider a phone page becomes
- * /dashboard#section.
+ * The shell's views (handoff v9 §1.1: /dashboard, /reports, /trips, /investments, /people; v12
+ * /debts, and /net-worth with no nav pill), plus the phone-only pages (handoff v3, Mobile):
+ * /ledger, /more and, from More, /bills, /budgets, /goals. They switch in place with the URL kept
+ * in step; on 720px and wider a phone page becomes /dashboard#section.
  */
 export type View = Tab | "ledger" | "more" | MoreView | "people";
 const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
 const SHELL_VIEWS: View[] = TABS.map(([t]) => t);
-/** Trips, Investments and People sit under More on a phone. */
-const FROM_MORE: View[] = ["bills", "budgets", "goals", "trips", "investments", "people"];
-const urlFor = (v: View) => `/${v}`;
+/** Trips, Investments, People, Debts and Net worth sit under More on a phone. */
+const FROM_MORE: View[] = ["bills", "budgets", "goals", "trips", "investments", "people", "debts", "networth"];
+const urlFor = (v: View) => (v === "networth" ? "/net-worth" : `/${v}`);
 const viewAt = (path: string, search: string): View => {
+  if (path === "/net-worth") return "networth";
   const v = path.slice(1) as View;
   if (PHONE_VIEWS.includes(v) || SHELL_VIEWS.includes(v)) return v;
-  // /dashboard?view=reports, the old Reports address.
-  return new URLSearchParams(search).get("view") === "reports" ? "reports" : "dashboard";
+  // /dashboard?view=reports (the old Reports address), budgets or bills (push taps).
+  return viewParam(new URLSearchParams(search).get("view"));
 };
 const NAV_TAB: Record<View, NavTab> = {
   dashboard: "home",
@@ -127,6 +136,8 @@ const NAV_TAB: Record<View, NavTab> = {
   investments: "more",
   trips: "more",
   people: "more",
+  debts: "more",
+  networth: "more",
 };
 /** Where a phone page lives on the wide Dashboard. */
 const SECTION: Partial<Record<View, string>> = {
@@ -147,6 +158,8 @@ const OFFLINE_EYEBROW: Record<View, string> = {
   investments: "Investments",
   trips: "Trips",
   people: "People",
+  debts: "Debts",
+  networth: "Net worth",
 };
 
 interface DashboardClientProps {
@@ -163,6 +176,9 @@ interface DashboardClientProps {
   initialValues: InvestmentValue[];
   initialPeople: Person[];
   initialTrips: Trip[];
+  initialDebts: Debt[];
+  initialDebtPayments: DebtPayment[];
+  initialNetWorthMonths: NetWorthMonth[];
   /** The page's view: a shell view, or a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
@@ -208,6 +224,9 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [values, setValues] = useState(props.initialValues);
   const [people, setPeople] = useState(props.initialPeople);
   const [trips, setTrips] = useState(props.initialTrips);
+  const [debts, setDebts] = useState(props.initialDebts);
+  const [debtPayments, setDebtPayments] = useState(props.initialDebtPayments);
+  const [netWorthMonths, setNetWorthMonths] = useState(props.initialNetWorthMonths);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
   const [notesOff, setNotesOff] = useState<string[]>([]);
@@ -280,6 +299,12 @@ export default function DashboardClient(props: DashboardClientProps) {
       window.history.replaceState(null, "", "/dashboard");
     }
     if (q.get("view") === "reports") window.history.replaceState(null, "", "/reports");
+    // A tapped "Price went up" push: /dashboard?view=bills&rule=<recurring item> opens that bill.
+    const rule = recurringItems.find((r) => r.id === q.get("rule"));
+    if (rule) {
+      setEditingItem(rule);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     setSyncedAt(new Date());
   }, []);
   // Back online: fetch fresh numbers before showing any.
@@ -636,6 +661,43 @@ export default function DashboardClient(props: DashboardClientProps) {
   );
   const investedTotal = investments.filter((v) => !v.closed_on).reduce((s, v) => s + valueOf(v, interest, today), 0);
   const activeTrip = openTrips(trips, today).first;
+  // Debts and Net worth (v12): what's left on loans, the debt-free date with the saved payoff plan,
+  // and net worth now, over the last 12 months and against the last tracked month.
+  const openDebts = debts.filter((d) => !d.closed_on);
+  const debtLeft = openDebts.reduce((s, d) => s + payoff(d, debtPayments, today).left, 0);
+  const debtFree = useMemo(
+    () =>
+      payoffPlan(
+        debts,
+        debtPayments,
+        today,
+        Number(settings?.payoff_extra ?? 0),
+        settings?.payoff_method === "snowball" ? "snowball" : "avalanche",
+      ).debtFreeDate,
+    [debts, debtPayments, today, settings?.payoff_extra, settings?.payoff_method],
+  );
+  const worthInput = {
+    settings,
+    entries: txs,
+    investments,
+    interest,
+    values,
+    cards,
+    debts,
+    payments: debtPayments,
+    manualMonths: netWorthMonths,
+    goalMoney: goalsSaved,
+    today,
+  };
+  const worthHistory = useMemo(
+    () => netWorthHistory(worthInput),
+    [settings, txs, investments, interest, values, cards, debts, debtPayments, netWorthMonths, goalsSaved, today],
+  );
+  const worth = useMemo(
+    () => netWorth(worthInput),
+    [settings, txs, investments, interest, values, cards, debts, debtPayments, goalsSaved, today],
+  );
+  const worthChange = changeSince(worthHistory);
   const morePlan = {
     bills: billsLeft ? `${billsLeft} still to pay this cycle` : "All paid this cycle",
     budgets: `${inr(model.flexSpent)} of ${inr(model.flexBudget)} spent`,
@@ -655,11 +717,18 @@ export default function DashboardClient(props: DashboardClientProps) {
       ? `${investments.filter((v) => !v.closed_on).length} open · ${inr(investedTotal)}`
       : "None yet",
     people: "Who owes you and who you owe",
+    debts: openDebts.length
+      ? `${inr(debtLeft)} left${debtFree ? ` · debt-free ${monthLabel(debtFree)}` : ""}`
+      : "Loans, EMIs and a payoff plan",
+    networth:
+      worth.total == null
+        ? "What you have minus what you owe"
+        : `${inr(worth.total)}${worthChange ? ` · ${worthChange.change >= 0 ? "up" : "down"} ${inr(Math.abs(worthChange.change))}` : ""}`,
   };
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl] = await Promise.all([
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm] = await Promise.all([
       supabase.from("categories").select("*").eq("user_id", userId).order("name"),
       fetchAllTransactions(supabase),
       supabase.from("savings_goals").select("*").eq("user_id", userId),
@@ -679,8 +748,13 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
       supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", userId),
       supabase.from("people").select("id, name, note, kept_apart").eq("user_id", userId).order("name"),
+      supabase.from("debts").select("*").eq("user_id", userId).order("start_date"),
+      supabase.from("debt_payments").select("*").eq("user_id", userId).order("date"),
+      supabase.from("net_worth_months").select("*").eq("user_id", userId).order("month"),
     ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl].find((r) => r.error);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm].find(
+      (r) => r.error,
+    );
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -700,6 +774,9 @@ export default function DashboardClient(props: DashboardClientProps) {
     setTrips(trip.data as Trip[]);
     setValues(vals.data as InvestmentValue[]);
     setPeople(ppl.data as Person[]);
+    setDebts(debt.data as Debt[]);
+    setDebtPayments(dpay.data as DebtPayment[]);
+    setNetWorthMonths(nwm.data as NetWorthMonth[]);
     return true;
   };
 
@@ -953,7 +1030,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             avatarUrl: settings?.avatar_url ?? null,
             verified: props.initialUser.verified,
           }}
-          current={SHELL_VIEWS.includes(view) ? (view as Tab) : "dashboard"}
+          current={SHELL_VIEWS.includes(view) ? (view as Tab) : view === "networth" ? null : "dashboard"}
           onTab={go}
         >
           {view === "dashboard" && (
@@ -1038,6 +1115,16 @@ export default function DashboardClient(props: DashboardClientProps) {
             pool={pool}
             act={act}
           />
+        ) : view === "debts" ? (
+          <Debts
+            debts={debts}
+            payments={debtPayments}
+            today={today}
+            payoffExtra={Number(settings?.payoff_extra ?? 0)}
+            payoffMethod={settings?.payoff_method ?? "avalanche"}
+          />
+        ) : view === "networth" ? (
+          <NetWorth worth={worth} history={worthHistory} change={worthChange} />
         ) : view === "more" ? (
           <More
             plan={morePlan}

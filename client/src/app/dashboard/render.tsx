@@ -3,12 +3,13 @@ import { errorFields, log } from "@/lib/log.mjs";
 import { fetchAllTransactions, SETTINGS_SELECT } from "@/lib/settings.mjs";
 import { redirect } from "next/navigation";
 import DashboardClient, { type View } from "@/components/DashboardClient";
+import { viewParam } from "@/components/shellView";
 
 export type DashboardPageProps = { searchParams: Promise<{ [key: string]: string | string[] | undefined }> };
 
 /**
- * Loads everything the Dashboard shows. /dashboard and the phone pages (/ledger, /more,
- * /bills, /budgets, /goals) all render it; `page` picks which one opens.
+ * Loads everything the Dashboard shows. /dashboard, the shell views and the phone pages (/ledger,
+ * /more, /bills, /budgets, /goals) all render it; `page` picks which one opens.
  */
 export async function renderDashboard({ searchParams }: DashboardPageProps, page?: View) {
   const { view, add } = await searchParams;
@@ -35,7 +36,22 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
 
   // Every read at once. Transactions come page by page: the ledger shows the whole history and the
   // API returns at most 1000 rows a request. No starter goal: the dashboard shows what the user set up.
-  const [cats, txns, goals, contribs, recurring, cardRows, inv, interest, trips, values, people] = await Promise.all([
+  const [
+    cats,
+    txns,
+    goals,
+    contribs,
+    recurring,
+    cardRows,
+    inv,
+    interest,
+    trips,
+    values,
+    people,
+    debts,
+    payments,
+    nwMonths,
+  ] = await Promise.all([
     supabase.from("categories").select("*").eq("user_id", user.id).order("name", { ascending: true }),
     fetchAllTransactions(supabase),
     supabase.from("savings_goals").select("*").eq("user_id", user.id),
@@ -47,6 +63,9 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     supabase.from("trips").select("*").eq("user_id", user.id).order("start_date"),
     supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", user.id),
     supabase.from("people").select("id, name, note, kept_apart").eq("user_id", user.id).order("name"),
+    supabase.from("debts").select("*").eq("user_id", user.id).order("start_date"),
+    supabase.from("debt_payments").select("*").eq("user_id", user.id).order("date"),
+    supabase.from("net_worth_months").select("*").eq("user_id", user.id).order("month"),
   ]);
   if (cats.error) throw new Error(`Could not load your categories: ${cats.error.message}`);
   if (txns.error) throw new Error(`Could not load your transactions: ${txns.error.message}`);
@@ -59,6 +78,9 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
   if (trips.error) throw new Error(`Could not load your trips: ${trips.error.message}`);
   if (values.error) throw new Error(`Could not load your investment values: ${values.error.message}`);
   if (people.error) throw new Error(`Could not load your people: ${people.error.message}`);
+  if (debts.error) throw new Error(`Could not load your loans: ${debts.error.message}`);
+  if (payments.error) throw new Error(`Could not load your loan payments: ${payments.error.message}`);
+  if (nwMonths.error) throw new Error(`Could not load your net worth months: ${nwMonths.error.message}`);
   let categories = cats.data;
   const transactions = txns.data,
     savingsGoals = goals.data,
@@ -95,7 +117,10 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialTrips={(trips.data || []) as any}
       initialValues={(values.data || []) as any}
       initialPeople={(people.data || []) as any}
-      initialView={page ?? (view === "reports" ? "reports" : "dashboard")}
+      initialDebts={(debts.data || []) as any}
+      initialDebtPayments={(payments.data || []) as any}
+      initialNetWorthMonths={(nwMonths.data || []) as any}
+      initialView={page ?? viewParam(view)}
       initialAdd={add === "expense"}
     />
   );

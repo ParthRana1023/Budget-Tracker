@@ -30,13 +30,14 @@ import FeedbackSheet from "./FeedbackSheet";
 import Logo from "./Logo";
 import { Avatar } from "./settings/parts";
 
-/** The shell's five top-level views (handoff v9 §1.1). */
-export type Tab = "dashboard" | "reports" | "trips" | "investments" | "people";
+/** The shell's top-level views (handoff v9 §1.1; Debts since v12, after Investments). */
+export type Tab = "dashboard" | "reports" | "trips" | "investments" | "debts" | "people";
 export const TABS: Array<[Tab, string]> = [
   ["dashboard", "Dashboard"],
   ["reports", "Reports"],
   ["trips", "Trips"],
   ["investments", "Investments"],
+  ["debts", "Debts"],
   ["people", "People"],
 ];
 export const tabHref = (t: Tab) => `/${t}`;

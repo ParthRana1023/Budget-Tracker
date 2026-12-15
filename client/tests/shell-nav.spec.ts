@@ -1,14 +1,21 @@
 import { test, expect } from "@playwright/test";
 import { isPhone, setUpAccount } from "./helpers";
 
-// Handoff v9 §1: five pills in one app shell. Switching keeps the page (no reload), pushes
+// Handoff v9 §1: the pills of one app shell (Debts since v12). Switching keeps the page (no reload), pushes
 // history, and Back, Forward and refresh restore the view.
 
-test("the five pills switch in place, with Back, Forward and refresh", async ({ page }) => {
+test("the pills switch in place, with Back, Forward and refresh", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
   const pills = page.getByRole("navigation", { name: "Main" });
-  await expect(pills.getByRole("button")).toHaveText(["Dashboard", "Reports", "Trips", "Investments", "People"]);
+  await expect(pills.getByRole("button")).toHaveText([
+    "Dashboard",
+    "Reports",
+    "Trips",
+    "Investments",
+    "Debts",
+    "People",
+  ]);
 
   // A marker on window survives in-place switches but not a reload.
   await page.evaluate(() => ((window as unknown as { shell: number }).shell = 1));
@@ -16,6 +23,7 @@ test("the five pills switch in place, with Back, Forward and refresh", async ({ 
     ["Reports", "/reports"],
     ["Trips", "/trips"],
     ["Investments", "/investments"],
+    ["Debts", "/debts"],
     ["People", "/people"],
   ]) {
     await pills.getByRole("button", { name }).click();
@@ -25,8 +33,8 @@ test("the five pills switch in place, with Back, Forward and refresh", async ({ 
   expect(await page.evaluate(() => (window as unknown as { shell?: number }).shell)).toBe(1);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/investments$/);
-  await expect(pills.getByRole("button", { name: "Investments" })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/debts$/);
+  await expect(pills.getByRole("button", { name: "Debts" })).toHaveAttribute("aria-current", "page");
   await page.goForward();
   await expect(pills.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
   await page.reload();
@@ -36,6 +44,18 @@ test("the five pills switch in place, with Back, Forward and refresh", async ({ 
   await page.goto("/dashboard?view=reports");
   await expect(page).toHaveURL(/\/reports$/);
   await expect(pills.getByRole("button", { name: "Reports" })).toHaveAttribute("aria-current", "page");
+});
+
+// v12: Net worth has no pill (nothing lit); push taps open Budgets and a bill.
+test("Net worth opens with no pill lit; push taps open Budgets and Bills", async ({ page }) => {
+  test.skip(isPhone(page), "Wide screens only");
+  await setUpAccount(page);
+  await page.goto("/net-worth");
+  await expect(page.getByText("Net worth", { exact: true }).first()).toBeVisible();
+  const pills = page.getByRole("navigation", { name: "Main" });
+  await expect(pills.locator('[aria-current="page"]')).toHaveCount(0);
+  await page.goto("/dashboard?view=budgets");
+  await expect(page.locator("#budgets")).toBeInViewport();
 });
 
 test("the account menu no longer lists Trips, Investments or People", async ({ page }) => {

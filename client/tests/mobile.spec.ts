@@ -122,13 +122,17 @@ test.describe("Phones", () => {
     await expect(page.getByRole("list", { name: "Everyone" })).toBeVisible();
   });
 
-  test("More opens Trips, Investments and People in place, with ‹ More back (v9 §1.1)", async ({ page }) => {
+  test("More opens Trips, Investments, People, Debts and Net worth in place, with ‹ More back (v9 §1.1, v12)", async ({
+    page,
+  }) => {
     await setUpAccount(page);
     await nav(page).getByRole("button", { name: "More", exact: true }).click();
     for (const [name, path] of [
       ["Trips", "/trips"],
       ["Investments", "/investments"],
       ["People", "/people"],
+      ["Debts", "/debts"],
+      ["Net worth", "/net-worth"],
     ]) {
       await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
