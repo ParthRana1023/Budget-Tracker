@@ -15,7 +15,7 @@ test.describe("Policy acceptance and notices", () => {
       .select("policy_version, policy_accepted_at")
       .eq("user_id", userId)
       .single();
-    expect(data?.policy_version).toBe("2026-12-13");
+    expect(data?.policy_version).toBe("2026-12-16");
     expect(data?.policy_accepted_at).toBeTruthy();
   });
 
@@ -37,8 +37,8 @@ test.describe("Policy acceptance and notices", () => {
 
     const policy = page.getByRole("dialog", { name: "We’ve updated our Privacy policy and Terms" });
     await expect(policy).toBeVisible();
-    await expect(policy).toContainText("Policy update · 13 Dec");
-    await expect(policy).toContainText("Applies from 13 December 2026.");
+    await expect(policy).toContainText("Policy update · 16 Dec");
+    await expect(policy).toContainText("Applies from 16 December 2026.");
     await expect(policy.getByRole("link", { name: "Read the policy" })).toHaveAttribute("href", "/privacy");
     await policy.getByRole("button", { name: "Got it" }).click();
 
@@ -55,7 +55,7 @@ test.describe("Policy acceptance and notices", () => {
           (await admin.from("user_settings").select("policy_version").eq("user_id", userId).single()).data
             ?.policy_version,
       )
-      .toBe("2026-12-13");
+      .toBe("2026-12-16");
     await page.reload();
     await page.waitForTimeout(900);
     await expect(page.getByRole("dialog", { name: /updated our Privacy policy|Bank messages, recaps/ })).toHaveCount(0);

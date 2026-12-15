@@ -30,7 +30,7 @@ test.describe("Site pages", () => {
 
   test("legal pages show the date they apply from", async ({ page }) => {
     await page.goto("/privacy");
-    await expect(page.getByText("Last updated 13 December 2026 · Applies from 13 December 2026")).toBeVisible();
+    await expect(page.getByText("Last updated 16 December 2026 · Applies from 16 December 2026")).toBeVisible();
     await expect(page.getByText("The short version")).toBeVisible();
   });
 
