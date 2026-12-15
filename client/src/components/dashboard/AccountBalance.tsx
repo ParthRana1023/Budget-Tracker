@@ -5,7 +5,7 @@
 // removes money by itself: a gap is closed by fixing amounts already logged ("Fix old entries",
 // one commit with Undo) or by logging a missed entry. Nothing here changes safe to spend.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellRing, Check, Plus, Scale } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
@@ -52,7 +52,12 @@ export default function AccountBalance({
   act,
   refresh,
   investments = [],
+  ask = false,
+  onAsked,
 }: {
+  /** Open "Add my starting balance" now (Net worth's "Add my balance"); onAsked clears it. */
+  ask?: boolean;
+  onAsked?: () => void;
   /** Investments: what went into them left the bank. */
   investments?: Investment[];
   settings: Settings | null;
@@ -88,6 +93,12 @@ export default function AccountBalance({
   };
   const [q, setQ] = useState<null | "set" | "check">(null);
   const [fixOpen, setFixOpen] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    setQ(tracked === null ? "set" : "check");
+    onAsked?.();
+    // Only when asked; tracked and onAsked change with every render.
+  }, [ask]);
 
   return (
     <section

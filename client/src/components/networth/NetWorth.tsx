@@ -68,6 +68,7 @@ export default function NetWorth({
   loans,
   act,
   onGo,
+  onAddBank,
 }: {
   userId: string;
   today: string;
@@ -80,6 +81,8 @@ export default function NetWorth({
   loans: number;
   act: Act;
   onGo: (v: View) => void;
+  /** To the Dashboard with the Account balance sheet open. */
+  onAddBank: () => void;
 }) {
   const last = history.length - 1;
   const [pick, setPick] = useState(last);
@@ -163,7 +166,8 @@ export default function NetWorth({
             </p>
             <button
               type="button"
-              onClick={() => onGo("dashboard")}
+              onClick={onAddBank}
+              aria-haspopup="dialog"
               className="flex h-12 cursor-pointer items-center gap-2 self-start rounded-full border-0 bg-lime px-5 text-sm font-bold text-lime-ink"
             >
               <Plus size={16} aria-hidden />

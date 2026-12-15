@@ -64,6 +64,14 @@ test("debts: add a loan with its bill, log an EMI, save a plan, delete it", asyn
   await expect(page.getByText("1 of 12 EMIs logged")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Logged EMIs" })).toBeVisible();
 
+  // The Dashboard tile: what's left, EMIs a month; Open Debts goes back.
+  await page.goto("/dashboard");
+  const tile = page.getByRole("region", { name: "Debts" });
+  await expect(tile).toContainText("₹1,10,000");
+  await expect(tile).toContainText("1 loan · ₹10,000 in EMIs a month.");
+  await tile.getByRole("button", { name: "Open Debts" }).click();
+  await expect(page).toHaveURL(/\/debts/);
+
   // Payoff planner: ₹5,000 extra, saved.
   await page.getByRole("button", { name: /Payoff planner/ }).click();
   await expect(page).toHaveURL(/dv=planner/);

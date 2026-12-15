@@ -52,6 +52,8 @@ import PeopleCard from "./dashboard/PeopleCard";
 import People from "./people/People";
 import Debts from "./debts/Debts";
 import NetWorth from "./networth/NetWorth";
+import NetWorthCard from "./dashboard/NetWorthCard";
+import DebtsCard from "./dashboard/DebtsCard";
 import { viewParam } from "./shellView";
 import {
   LINK_BUTTON,
@@ -228,6 +230,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [debtPayments, setDebtPayments] = useState(props.initialDebtPayments);
   // A phone loan detail or the payoff planner has its own "‹ Debts" back row (v12 U4).
   const [debtSub, setDebtSub] = useState(false);
+  // Net worth's "Add my balance": the Account balance tile opens its starting-balance sheet.
+  const [askBalance, setAskBalance] = useState(false);
   const [netWorthMonths, setNetWorthMonths] = useState(props.initialNetWorthMonths);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
@@ -1138,6 +1142,10 @@ export default function DashboardClient(props: DashboardClientProps) {
             loans={openDebts.length}
             act={act}
             onGo={go}
+            onAddBank={() => {
+              go("dashboard");
+              setAskBalance(true);
+            }}
           />
         ) : view === "more" ? (
           <More
@@ -1229,9 +1237,10 @@ export default function DashboardClient(props: DashboardClientProps) {
                 </div>
 
                 {/* Three titled groups (v8 §1.1): a 3-column grid on wide screens, where display: contents
-                    puts each group's heading and tiles in rows 1–3 of its column so a row's tiles match
-                    in height; stacked groups below 720px. */}
-                <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto] min-[720px]:gap-y-3">
+                    puts each group's heading and tiles down its column so a row's tiles match in
+                    height; stacked groups below 720px. Row 4 (v12): Net worth across columns 1–2,
+                    Debts under Trips; on phones Net worth sits full width before Coming up. */}
+                <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto_auto] min-[720px]:gap-y-3">
                   <TileGroup title="Money you have" sub="Bank and wallet">
                     <AccountBalance
                       settings={settings}
@@ -1243,6 +1252,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                       act={act}
                       refresh={refreshData}
                       investments={investments}
+                      ask={askBalance}
+                      onAsked={() => setAskBalance(false)}
                     />
                     <CashInHand ctx={popupCtx} settings={settings} />
                   </TileGroup>
@@ -1258,6 +1269,14 @@ export default function DashboardClient(props: DashboardClientProps) {
                     />
                     <PeopleCard entries={txs} today={today} onOpen={() => go("people")} />
                   </TileGroup>
+                  <NetWorthCard
+                    worth={worth}
+                    history={worthHistory}
+                    change={worthChange}
+                    onOpen={() => go("networth")}
+                    onAddBalance={() => setAskBalance(true)}
+                    wide={!activeTrip}
+                  />
                   <TileGroup title="Coming up" sub="Bills and plans">
                     <CardBills
                       cards={cards}
@@ -1273,6 +1292,14 @@ export default function DashboardClient(props: DashboardClientProps) {
                       today={today}
                       setAside={model.tripHeld}
                       onOpen={() => go("trips")}
+                    />
+                    <DebtsCard
+                      debts={debts}
+                      payments={debtPayments}
+                      today={today}
+                      extra={Number(settings?.payoff_extra ?? 0)}
+                      method={settings?.payoff_method ?? "avalanche"}
+                      onOpen={() => go("debts")}
                     />
                   </TileGroup>
                 </div>

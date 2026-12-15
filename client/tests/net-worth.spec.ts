@@ -53,4 +53,11 @@ test("net worth: no bank balance yet, then fill a gap and make it a gap again", 
   await page.getByRole("dialog", { name: month }).getByRole("button", { name: "Make it a gap again" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${month} is a gap again` })).toBeVisible();
   await expect(page.getByRole("button", { name: `Add ${short} balances` })).toBeVisible();
+
+  // The Dashboard tile: no total yet; "Add my balance" opens the Account balance sheet.
+  await page.goto("/dashboard");
+  const tile = page.getByRole("region", { name: "Net worth" });
+  await expect(tile).toContainText("Add your bank balance and your net worth fills in.");
+  await tile.getByRole("button", { name: "Add my balance" }).click();
+  await expect(page.getByRole("dialog", { name: "Add my starting balance" })).toBeVisible();
 });
