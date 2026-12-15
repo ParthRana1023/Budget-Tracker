@@ -33,6 +33,14 @@ export const SHARED = [
   "policy.mjs",
   // Paged reads past the API's 1000-row limit.
   "fetchAll.mjs",
+  // Nudges (v12): overall pace, price rises, loan milestones, monthly net worth and what they need.
+  "nudges.mjs",
+  "debts.mjs",
+  "netWorth.mjs",
+  "accountBalance.mjs",
+  "cash.mjs",
+  "investments.mjs",
+  "invChart.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

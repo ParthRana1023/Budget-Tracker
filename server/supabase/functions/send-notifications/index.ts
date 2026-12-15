@@ -21,6 +21,15 @@ import {
   ALERT_HOUR,
   categoryAlerts,
   categoryPush,
+  debtMilestones,
+  debtPush,
+  lastMonthChange,
+  netWorthDue,
+  netWorthPush,
+  overallPace,
+  pacePush,
+  priceUpPush,
+  priceUps,
   recap,
   recapPeriod,
   recapPush,
@@ -104,7 +113,7 @@ Deno.serve(async (req) => {
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [
@@ -377,9 +386,11 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Category alerts (v10): checked once a day from ALERT_HOUR; each category alerts once a cycle.
-      // A check that fails is given back and runs again next hour; alerts already sent stay claimed.
-      if (on.category.push && local.hour >= ALERT_HOUR) {
+      // Category alerts (v10) and the daily nudges (v12: overall pace, price rises, loan milestones):
+      // checked once a day from ALERT_HOUR. Each category alerts once a cycle, each pace step once a
+      // cycle, each price once, each loan milestone once. A check that fails is given back and runs
+      // again next hour; what was already sent stays claimed.
+      if ((on.category.push || on.pace.push || on.priceUp.push || on.debt.push) && local.hour >= ALERT_HOUR) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
           const [cats, items, txs] = await Promise.all([
@@ -396,18 +407,94 @@ Deno.serve(async (req) => {
           ]);
           const failedRead = [cats, items, txs].find((r) => r.error);
           if (failedRead) throw failedRead.error;
-          const { cycleStart, day, alerts } = categoryAlerts({
-            transactions: inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
-            categories: cats.data ?? [],
-            settings: s,
-            today: local.date,
-            thresholdPct: s.category_alert_pct ?? 40,
-            minAmount: Number(s.category_alert_min ?? 50000),
-          });
-          for (const a of alerts)
-            await once("bill", [`category:${cycleStart}:${a.categoryId}`], async (went) => {
-              sent += await push(subs, categoryPush(a, day, s.currency), went);
+          const rateRows = [...(cats.data ?? []), ...(items.data ?? [])];
+          const inBase = inTodaysBase(txs.data, s.currency, rateRows);
+          const minAmount = Number(s.category_alert_min ?? 50000);
+          if (on.category.push) {
+            const { cycleStart, day, alerts } = categoryAlerts({
+              transactions: inBase,
+              categories: cats.data ?? [],
+              settings: s,
+              today: local.date,
+              thresholdPct: s.category_alert_pct ?? 40,
+              minAmount,
             });
+            for (const a of alerts)
+              await once("bill", [`category:${cycleStart}:${a.categoryId}`], async (went) => {
+                sent += await push(subs, categoryPush(a, day, s.currency), went);
+              });
+          }
+          if (on.pace.push) {
+            const p = overallPace({
+              transactions: inBase,
+              categories: cats.data ?? [],
+              settings: s,
+              today: local.date,
+              minAmount,
+            });
+            if (p)
+              await once("bill", [`pace:${p.cycleStart}:${p.step}`], async (went) => {
+                sent += await push(subs, pacePush(p, s.currency), went);
+              });
+          }
+          if (on.priceUp.push) {
+            for (const x of priceUps({ transactions: inBase, recurringItems: items.data ?? [], today: local.date }))
+              await once("bill", [`price:${x.itemId}:${x.now}`], async (went) => {
+                sent += await push(subs, priceUpPush(x, s.currency), went);
+              });
+          }
+          if (on.debt.push) {
+            // Loan payments can be older than the 240 days above: read them all.
+            const [debts, paid] = await Promise.all([
+              db.from("debts").select("*").eq("user_id", s.user_id).is("closed_on", null),
+              fetchAll(() =>
+                db
+                  .from("transactions")
+                  .select("type, amount, date, debt_id, base_currency")
+                  .eq("user_id", s.user_id)
+                  .not("debt_id", "is", null)
+                  .order("id"),
+              ),
+            ]);
+            if (debts.error) throw debts.error;
+            if (paid.error) throw paid.error;
+            for (const m of debtMilestones(debts.data ?? [], inTodaysBase(paid.data, s.currency, rateRows), local.date))
+              await once("bill", [`debt:${m.debtId}:${m.key}`], async (went) => {
+                sent += await push(subs, debtPush(m, s.currency), went);
+              });
+          }
+        });
+      }
+
+      // Net worth (v12): last month's change, on the 1st to 3rd. Nothing goes out (and the claim
+      // stays) when either month-end isn't known, e.g. no starting bank balance.
+      if (on.netWorth.push && netWorthDue(local.date) && local.hour >= WEEKLY_HOUR) {
+        await once("bill", [`networth:${local.date.slice(0, 7)}`], async (went) => {
+          const [cats, items, txs, investments, interest, values, cards, debts] = await Promise.all([
+            db.from("categories").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
+            db.from("recurring_items").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
+            // Every entry: the bank balance is worked out from the starting balance either way.
+            fetchAll(() => db.from("transactions").select("*").eq("user_id", s.user_id).order("id")),
+            db.from("investments").select("*").eq("user_id", s.user_id),
+            fetchAll(() => db.from("investment_interest").select("*").eq("user_id", s.user_id).order("id")),
+            fetchAll(() => db.from("investment_values").select("*").eq("user_id", s.user_id).order("id")),
+            db.from("credit_cards").select("*").eq("user_id", s.user_id),
+            db.from("debts").select("*").eq("user_id", s.user_id),
+          ]);
+          const failedRead = [cats, items, txs, investments, interest, values, cards, debts].find((r) => r.error);
+          if (failedRead) throw failedRead.error;
+          const c = lastMonthChange({
+            settings: s,
+            entries: inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+            investments: investments.data ?? [],
+            interest: interest.data,
+            values: values.data,
+            cards: cards.data ?? [],
+            debts: debts.data ?? [],
+            today: local.date,
+          });
+          if (!c) return;
+          sent += await push(subs, netWorthPush(c, s.currency), went);
         });
       }
 

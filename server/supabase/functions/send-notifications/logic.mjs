@@ -11,6 +11,8 @@ import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/peo
 export { categoryAlerts } from "../_shared/budget/categoryPace.mjs";
 export { recap, recapPeriod } from "../_shared/budget/recap.mjs";
 export { fetchAll } from "../_shared/budget/fetchAll.mjs";
+export { debtMilestones, netWorthDue, overallPace, priceUps } from "../_shared/budget/nudges.mjs";
+export { lastMonthChange } from "../_shared/budget/netWorth.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -146,6 +148,11 @@ export function channels(s, { emailReady, pushReady, devices }) {
     weekly: { email: emailReady && !!s.weekly_summary, push: push && s.push_weekly !== false },
     cards: { push: push && s.push_cards !== false },
     category: { push: push && s.push_category_alerts !== false },
+    // Nudges (v12): push only, each on its own switch.
+    pace: { push: push && s.push_pace !== false },
+    priceUp: { push: push && s.push_price_up !== false },
+    debt: { push: push && s.push_debt !== false },
+    netWorth: { push: push && s.push_net_worth !== false },
     recap: {
       email: emailReady && s.recaps !== false,
       push: push && s.recaps !== false,
@@ -195,6 +202,67 @@ export const categoryPush = (a, day, currency = "INR") => ({
 });
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 'Mar 2027' from a date or a 'YYYY-MM' month. */
+const monthYear = (/** @type {string} */ d) => `${MON[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+
+/**
+ * Lock-screen text for everyday spending running above its usual pace (v12). Opens Reports; one
+ * tag, so a later step replaces the earlier one.
+ * @param {{ spent: number, usual: number, pct: number, day: number }} p @param {string} [currency]
+ */
+export const pacePush = (p, currency = "INR") => ({
+  title: `Spending is ${p.pct}% above your usual pace`,
+  body: `${money(p.spent, currency)} on everyday spending by day ${p.day}, against a usual ${money(p.usual, currency)}.`,
+  url: "/reports",
+  tag: "pace",
+});
+
+/**
+ * Lock-screen text for a recurring bill logged above its amount (v12). Opens Bills to update it.
+ * @param {{ itemId: string, name: string, was: number, now: number, pct: number }} x @param {string} [currency]
+ */
+export const priceUpPush = (x, currency = "INR") => ({
+  title: `${x.name} went up to ${money(x.now, currency)}`,
+  body: `It was ${money(x.was, currency)}, ${x.pct}% less. Update the bill if this is the new price.`,
+  url: "/bills",
+  tag: `price:${x.itemId}`,
+});
+
+/**
+ * Lock-screen text for a loan milestone (v12): 'p25' / 'p50' / 'p75', 'last' or 'done'. Opens Loans.
+ * @param {{ debtId: string, name: string, key: string, paidPct: number, left: number, endDate: string | null, nextDue: string | null }} m
+ * @param {string} [currency]
+ */
+export function debtPush(m, currency = "INR") {
+  const body =
+    m.key === "done"
+      ? "No more EMIs. That money is yours again."
+      : m.key === "last"
+        ? `Last EMI${m.nextDue ? ` on ${Number(m.nextDue.slice(8))} ${MON[Number(m.nextDue.slice(5, 7)) - 1]}` : ""}, then it's done.`
+        : `${money(m.left, currency)} left${m.endDate ? `, done by ${monthYear(m.endDate)}` : ""}.`;
+  return {
+    title:
+      m.key === "done"
+        ? `${m.name} is paid off`
+        : m.key === "last"
+          ? `One EMI left on ${m.name}`
+          : `${m.name} is ${m.key.slice(1)}% paid off`,
+    body,
+    url: "/debts",
+    tag: `debt:${m.debtId}`,
+  };
+}
+
+/**
+ * Lock-screen text for last month's net worth change (v12). Opens Net worth.
+ * @param {{ month: string, now: number, change: number }} c @param {string} [currency]
+ */
+export const netWorthPush = (c, currency = "INR") => ({
+  title: `Net worth ${c.change >= 0 ? "up" : "down"} ${money(Math.abs(c.change), currency)} in ${MON[Number(c.month.slice(5, 7)) - 1]}`,
+  body: `It was ${money(c.now, currency)} at the end of ${monthYear(c.month)}.`,
+  url: "/net-worth",
+  tag: "net-worth",
+});
 
 /**
  * Lock-screen text for a bill reminder (design handoff v3, Push). Tapping opens Log expense filled

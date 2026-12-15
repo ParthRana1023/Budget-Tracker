@@ -21,6 +21,10 @@ import {
   safeNow,
   weeklyPush,
   withTripEntries,
+  debtPush,
+  netWorthPush,
+  pacePush,
+  priceUpPush,
 } from "./logic.mjs";
 
 test("local date, hour and weekday in the user's time zone", () => {
@@ -85,6 +89,10 @@ test("channels: email needs a sender and the switch, push needs a device and the
     weekly: { email: false, push: false },
     cards: { push: true },
     category: { push: true },
+    pace: { push: true },
+    priceUp: { push: true },
+    debt: { push: true },
+    netWorth: { push: true },
     recap: { email: true, push: true },
   });
   assert.deepEqual(channels(s, { emailReady: false, pushReady: true, devices: 0 }), {
@@ -92,8 +100,23 @@ test("channels: email needs a sender and the switch, push needs a device and the
     weekly: { email: false, push: false },
     cards: { push: false },
     category: { push: false },
+    pace: { push: false },
+    priceUp: { push: false },
+    debt: { push: false },
+    netWorth: { push: false },
     recap: { email: false, push: false },
   });
+  for (const [key, col] of [
+    ["pace", "push_pace"],
+    ["priceUp", "push_price_up"],
+    ["debt", "push_debt"],
+    ["netWorth", "push_net_worth"],
+  ])
+    assert.equal(
+      channels({ ...s, [col]: false }, { emailReady: true, pushReady: true, devices: 1 })[key].push,
+      false,
+      col,
+    );
   assert.equal(
     channels({ ...s, push_category_alerts: false }, { emailReady: true, pushReady: true, devices: 1 }).category.push,
     false,
@@ -427,4 +450,27 @@ test("claimThenSend sends only for rows it claimed, and gives back only those", 
   );
   assert.deepEqual(got, ["late:b:0"]);
   assert.deepEqual(db.rows, [bill("late:a:0")]);
+});
+
+test("nudge push text (v12)", () => {
+  assert.deepEqual(pacePush({ spent: 600000, usual: 400000, pct: 50, day: 12 }), {
+    title: "Spending is 50% above your usual pace",
+    body: "₹6,000 on everyday spending by day 12, against a usual ₹4,000.",
+    url: "/reports",
+    tag: "pace",
+  });
+  const up = priceUpPush({ itemId: "net", name: "Fibernet", was: 70000, now: 80000, pct: 14 });
+  assert.equal(up.title, "Fibernet went up to ₹800");
+  assert.equal(up.url, "/bills");
+  const base = { debtId: "l", name: "Car", paidPct: 50, left: 5000000, endDate: "2028-03-10", nextDue: "2026-12-10" };
+  assert.equal(debtPush({ ...base, key: "p50" }).title, "Car is 50% paid off");
+  assert.equal(debtPush({ ...base, key: "p50" }).body, "₹50,000 left, done by Mar 2028.");
+  assert.equal(debtPush({ ...base, key: "last" }).body, "Last EMI on 10 Dec, then it's done.");
+  assert.equal(debtPush({ ...base, key: "done" }).title, "Car is paid off");
+  assert.deepEqual(netWorthPush({ month: "2026-11", now: 12300000, change: -450000 }), {
+    title: "Net worth down ₹4,500 in Nov",
+    body: "It was ₹1,23,000 at the end of Nov 2026.",
+    url: "/net-worth",
+    tag: "net-worth",
+  });
 });

@@ -36,6 +36,31 @@ function byCategory(transactions, from, to) {
 }
 
 /**
+ * Spending by category this cycle so far, and by the same day of up to 3 earlier cycles (each
+ * started on or after the first logged expense). Null before day 5 or with no earlier cycle.
+ * Also used by the overall pace nudge (nudges.mjs).
+ * @param {any[]} transactions @param {any} settings @param {string} today
+ * @returns {{ cycleStart: string, day: number, earlier: Map<string, number>[], now: Map<string, number> } | null}
+ */
+export function paceHistory(transactions, settings, today) {
+  const cycle = periodOf(settings, today);
+  const day = daysFrom(cycle.startStr, today) + 1;
+  if (day < ALERT_FROM_DAY) return null;
+  const first = transactions.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
+  /** @type {Map<string, number>[]} */
+  const earlier = [];
+  for (let p = periodOf(settings, addDaysStr(cycle.startStr, -1)); earlier.length < HISTORY;) {
+    if (p.startStr < first) break;
+    // The same day of that cycle, or its last day if it was shorter.
+    const upTo = addDaysStr(p.startStr, day - 1);
+    earlier.push(byCategory(transactions, p.startStr, upTo < p.endStr ? upTo : p.endStr));
+    p = periodOf(settings, addDaysStr(p.startStr, -1));
+  }
+  if (!earlier.length) return null;
+  return { cycleStart: cycle.startStr, day, earlier, now: byCategory(transactions, cycle.startStr, today) };
+}
+
+/**
  * Categories running at least `thresholdPct` above their usual pace and `minAmount` over it, from
  * day 5 of the cycle. Needs at least one earlier cycle that started on or after the first logged
  * expense; a category with no usual spending (new, or never used by this day) doesn't alert.
@@ -47,21 +72,9 @@ export function categoryAlerts({ transactions, categories, settings, today, thre
   const cycle = periodOf(settings, today);
   const day = daysFrom(cycle.startStr, today) + 1;
   const result = { cycleStart: cycle.startStr, day, alerts: /** @type {any[]} */ ([]) };
-  if (day < ALERT_FROM_DAY) return result;
-
-  const first = transactions.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
-  /** @type {Map<string, number>[]} */
-  const earlier = [];
-  for (let p = periodOf(settings, addDaysStr(cycle.startStr, -1)); earlier.length < HISTORY;) {
-    if (p.startStr < first) break;
-    // The same day of that cycle, or its last day if it was shorter.
-    const upTo = addDaysStr(p.startStr, day - 1);
-    earlier.push(byCategory(transactions, p.startStr, upTo < p.endStr ? upTo : p.endStr));
-    p = periodOf(settings, addDaysStr(p.startStr, -1));
-  }
-  if (!earlier.length) return result;
-
-  const now = byCategory(transactions, cycle.startStr, today);
+  const h = paceHistory(transactions, settings, today);
+  if (!h) return result;
+  const { earlier, now } = h;
   for (const c of categories) {
     if (c.type === "fixed" || c.is_active === false) continue;
     const spent = now.get(c.id) ?? 0;
