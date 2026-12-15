@@ -129,11 +129,14 @@ export default function SettingsClient({
   data,
   section: initialSection,
   field: initialField,
+  whatIf = false,
 }: {
   view: View;
   data: SettingsPageData;
   section?: string;
   field?: string;
+  /** ?wi=1: open What if in Budget plan. */
+  whatIf?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -382,6 +385,13 @@ export default function SettingsClient({
                 today={today}
                 cycleDays={period.totalDays}
                 fixedBills={fixedBills}
+                userId={userId}
+                safe={model.safe}
+                categories={categories}
+                recurringItems={recurringItems}
+                cards={cards}
+                saved={popupCtx.saved}
+                whatIf={whatIf}
                 onApplied={async (message) => {
                   await refresh();
                   toast(

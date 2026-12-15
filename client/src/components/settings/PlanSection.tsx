@@ -4,8 +4,8 @@
 // payday and save first wait for "Apply from when?" (this cycle or the next), then land in the
 // plan history.
 
-import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Minus, Plus, Sparkles } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { currencySymbol, formatMoney, NUMBER_LOCALES, toMajor, toMinor } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
@@ -20,10 +20,11 @@ import {
   planHistory,
 } from "@/lib/settings.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
-import type { Settings } from "../dashboard/types";
+import type { Category, CreditCard, RecurringItem, Settings } from "../dashboard/types";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import SaveModeSwitch, { type SaveMode } from "../ui/SaveModeSwitch";
 import { BTN_LINK, Card, INPUT, Row, SAVE_ERROR, SELECT, SectionHead } from "./parts";
+import WhatIf, { type PlanPreset } from "./WhatIf";
 
 type Field = "salary" | "payday" | "mode" | "save_pct" | "fixed";
 type Format = NonNullable<Settings["number_format"]>;
@@ -59,6 +60,13 @@ export default function PlanSection({
   cycleDays,
   fixedBills,
   onApplied,
+  userId,
+  safe,
+  categories,
+  recurringItems,
+  cards,
+  saved,
+  whatIf = false,
 }: {
   settings: Settings;
   schedule: PayDayEntry[];
@@ -67,6 +75,16 @@ export default function PlanSection({
   fixedBills: number;
   /** After a save: refresh, then toast with Undo. */
   onApplied: (message: string) => Promise<void>;
+  userId: string;
+  /** Safe to spend this cycle, for What if. */
+  safe: number;
+  categories: Category[];
+  recurringItems: RecurringItem[];
+  cards: CreditCard[];
+  /** Refresh, then toast with Undo (What if's extra loan payment). */
+  saved: (message: string, undo?: () => PromiseLike<{ error: unknown }>) => Promise<void>;
+  /** Opened with ?wi=1. */
+  whatIf?: boolean;
 }) {
   const format: Format = settings.number_format ?? "indian";
   const money = (p: number) => formatMoney(p, format);
@@ -89,6 +107,35 @@ export default function PlanSection({
   const [error, setError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<{ fields: Field[]; from: string | null } | null>(null);
   const [allHistory, setAllHistory] = useState(false);
+  // Opened after hydration: the dialog portals into document.body, which the server doesn't have.
+  const [wi, setWi] = useState(false);
+  useEffect(() => {
+    if (whatIf) setWi(true);
+  }, [whatIf]);
+  // ?wi=1 while What if is open, so a reload opens it again.
+  const openWi = (on: boolean) => {
+    setWi(on);
+    const q = new URLSearchParams(window.location.search);
+    if (on) q.set("wi", "1");
+    else q.delete("wi");
+    window.history.replaceState(null, "", `?${q}`);
+  };
+  // What if's Apply: save first and salary land in the fields, so "Apply from when?" shows.
+  const preset = (p: PlanPreset) => {
+    setForm((f) => ({
+      ...f,
+      ...(p.salary != null && { salary: String(Math.round(toMajor(p.salary))) }),
+      ...(p.savePct != null && { mode: "pct" as SaveMode, save_pct: String(p.savePct) }),
+    }));
+    setError(null);
+    setJustSaved(null);
+    setTimeout(() => {
+      const el = document.getElementById("f-sal");
+      if (!el) return;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 120) });
+      el.focus({ preventScroll: true });
+    }, 60);
+  };
 
   // A fresh base (after a save or Undo) resets the form.
   const baseKey = `${base.salary}|${base.payday}|${base.save_pct}|${base.mode}|${base.fixed}`;
@@ -424,6 +471,43 @@ export default function PlanSection({
       <span className="text-[13px] text-muted">
         Name and preferences save on their own. Plan changes wait until you choose when they apply.
       </span>
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[18px] border border-line bg-lime-soft px-6 py-5">
+        <span
+          aria-hidden
+          className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-lime text-lime-ink"
+        >
+          <Sparkles size={20} />
+        </span>
+        <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
+          <h3 className="m-0 text-[15px] font-semibold">What if</h3>
+          <p className="m-0 text-sm text-pretty text-ink-2">
+            See how a raise, saving more, a big purchase or paying loans faster changes safe to spend, your goals, your
+            debt-free date and your net worth. Nothing changes until you apply it.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openWi(true)}
+          className="h-11 flex-none cursor-pointer rounded-full border-0 bg-ink px-5 text-sm font-semibold text-bg"
+        >
+          Try a what if
+        </button>
+      </div>
+      <WhatIf
+        open={wi}
+        onClose={() => openWi(false)}
+        userId={userId}
+        settings={settings}
+        schedule={schedule}
+        today={today}
+        safe={safe}
+        categories={categories}
+        recurringItems={recurringItems}
+        cards={cards}
+        onPlan={preset}
+        saved={saved}
+      />
 
       <div id="plan-hist" tabIndex={-1} className="flex flex-col gap-2.5 pt-1.5 outline-none">
         <h3 className="eyebrow m-0">Plan history</h3>

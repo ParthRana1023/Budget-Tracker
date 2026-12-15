@@ -19,7 +19,13 @@ import { useKeyboardInset } from "./useKeyboardInset";
 import { reducedMotion } from "@/lib/a11y";
 import { EASE_OUT } from "@/lib/motion";
 
-const WIDTHS = { sm: "max-w-[440px]", md: "max-w-[540px]", lg: "max-w-[620px]" } as const;
+const WIDTHS = {
+  sm: "max-w-[440px]",
+  md: "max-w-[540px]",
+  lg: "max-w-[620px]",
+  // What if (v12): 1040px up to 780px tall; a full-height sheet on phones. Its body lays itself out.
+  xl: "max-w-[1040px] min-[641px]:h-[min(780px,calc(100vh-48px))] max-[640px]:h-[calc(100dvh-env(safe-area-inset-top)-12px)]",
+} as const;
 /** Dragging the sheet down further than this closes it (design handoff v3, Mobile). */
 const DRAG_CLOSE_PX = 110;
 const CLOSE_MAIN = "cubic-bezier(.4,0,1,1)";
@@ -67,7 +73,11 @@ export type DialogProps = {
   onClose: () => void;
   eyebrow: string;
   title: ReactNode;
-  /** sm 440px (confirms), md 540px (default), lg 620px (Log expense, Bonus split, Categories). */
+  /** A line under the title. */
+  lede?: string;
+  /** A button beside the X, e.g. Reset. */
+  headerAction?: ReactNode;
+  /** sm 440px (confirms), md 540px (default), lg 620px (Log expense, Bonus split, Categories), xl 1040px (What if). */
   size?: keyof typeof WIDTHS;
   /** Half-filled form: closing asks "Discard what you've entered?" first. */
   dirty?: boolean;
@@ -103,6 +113,8 @@ export default function Dialog({
   onClose,
   eyebrow,
   title,
+  lede,
+  headerAction,
   size = "md",
   dirty = false,
   error,
@@ -254,7 +266,9 @@ export default function Dialog({
             <h2 id={titleId} className="m-0 font-serif text-[34px] leading-none font-normal">
               {title}
             </h2>
+            {lede && <p className="m-0 mt-1 text-sm text-pretty text-ink-2">{lede}</p>}
           </div>
+          {headerAction}
           <button
             type="button"
             onClick={requestClose}
@@ -267,7 +281,11 @@ export default function Dialog({
 
         <div
           ref={body}
-          className="flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden *:shrink-0 overflow-y-auto overscroll-contain px-[26px] pt-[22px] pb-6 max-[640px]:gap-5 max-[640px]:px-[18px] max-[640px]:pt-[18px] max-[640px]:pb-5"
+          className={clsx(
+            "flex min-h-0 flex-1 flex-col overflow-x-hidden *:shrink-0 overflow-y-auto overscroll-contain",
+            size !== "xl" &&
+              "gap-6 px-[26px] pt-[22px] pb-6 max-[640px]:gap-5 max-[640px]:px-[18px] max-[640px]:pt-[18px] max-[640px]:pb-5",
+          )}
         >
           {children}
         </div>
@@ -298,7 +316,14 @@ export default function Dialog({
             </div>
           )}
           {/* No hint: just a spacer that pushes the buttons right, so a long label fits on one row. */}
-          <span className={clsx(hint ? "flex-[1_1_120px]" : "flex-1", "text-xs text-muted max-[640px]:hidden")}>
+          <span
+            className={clsx(
+              hint ? "flex-[1_1_120px]" : "flex-1",
+              size === "xl"
+                ? "text-[13px] text-pretty text-ink-2 max-[640px]:basis-full"
+                : "text-xs text-muted max-[640px]:hidden",
+            )}
+          >
             {hint}
           </span>
           {showCancel && (

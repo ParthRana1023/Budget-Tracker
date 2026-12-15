@@ -10,5 +10,5 @@ export default async function SettingsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const [data, q] = await Promise.all([loadSettingsPage(), searchParams]);
-  return <SettingsClient view="settings" data={data} section={pick(q.s)} field={pick(q.f)} />;
+  return <SettingsClient view="settings" data={data} section={pick(q.s)} field={pick(q.f)} whatIf={q.wi === "1"} />;
 }
