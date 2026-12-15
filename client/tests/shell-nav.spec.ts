@@ -55,6 +55,7 @@ test("Net worth opens with no pill lit; push taps open Budgets and Bills", async
   const pills = page.getByRole("navigation", { name: "Main" });
   await expect(pills.locator('[aria-current="page"]')).toHaveCount(0);
   await page.goto("/dashboard?view=budgets");
+  await expect(page.locator("#budgets")).toHaveCount(1); // the view cross-fade briefly shows two
   await expect(page.locator("#budgets")).toBeInViewport();
 });
 

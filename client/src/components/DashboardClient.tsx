@@ -226,6 +226,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [trips, setTrips] = useState(props.initialTrips);
   const [debts, setDebts] = useState(props.initialDebts);
   const [debtPayments, setDebtPayments] = useState(props.initialDebtPayments);
+  // A phone loan detail or the payoff planner has its own "‹ Debts" back row (v12 U4).
+  const [debtSub, setDebtSub] = useState(false);
   const [netWorthMonths, setNetWorthMonths] = useState(props.initialNetWorthMonths);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
@@ -735,11 +737,11 @@ export default function DashboardClient(props: DashboardClientProps) {
       supabase.from("goal_contributions").select("id, goal_id, amount, date, transaction_id").eq("user_id", userId),
       supabase.from("recurring_items").select("*").eq("user_id", userId),
       supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
-      // The account balance and cash cards' figures (the rest of settings changes only in Settings).
+      // The account balance, cash cards' figures and the saved payoff plan (the rest of settings changes only in Settings).
       supabase
         .from("user_settings")
         .select(
-          "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low",
+          "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low, payoff_extra, payoff_method",
         )
         .eq("user_id", userId)
         .maybeSingle(),
@@ -1060,7 +1062,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
         {offline && <OfflineBanner retrying={retrying} onRetry={retryOnline} />}
         {/* Pages opened from More (phone only, handoff v9 §1.1) go back to it; the More tab stays lit. */}
-        {!offline && FROM_MORE.includes(view) && (
+        {!offline && FROM_MORE.includes(view) && !(view === "debts" && debtSub) && (
           <button
             type="button"
             onClick={() => go("more")}
@@ -1117,11 +1119,13 @@ export default function DashboardClient(props: DashboardClientProps) {
           />
         ) : view === "debts" ? (
           <Debts
+            ctx={popupCtx}
             debts={debts}
             payments={debtPayments}
-            today={today}
             payoffExtra={Number(settings?.payoff_extra ?? 0)}
             payoffMethod={settings?.payoff_method ?? "avalanche"}
+            act={act}
+            onSub={setDebtSub}
           />
         ) : view === "networth" ? (
           <NetWorth worth={worth} history={worthHistory} change={worthChange} />
