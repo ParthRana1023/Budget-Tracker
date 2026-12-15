@@ -179,6 +179,12 @@ export interface Settings {
   category_alert_min?: number;
   /** Recaps (v10): when a cycle ends and each 1 January, by push and (with weekly_summary) email. */
   recaps?: boolean;
+  /** Nudges (v12, lib/nudges.mjs), push only: everyday spending pace, a bill logged above its
+   * amount, loan milestones, and last month's net worth change on the 1st. */
+  push_pace?: boolean;
+  push_price_up?: boolean;
+  push_debt?: boolean;
+  push_net_worth?: boolean;
 }
 
 /** A credit card (credit_cards; lib/cards.mjs). Removing one archives it. */

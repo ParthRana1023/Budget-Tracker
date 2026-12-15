@@ -262,6 +262,10 @@ export default function NotifSection({
                           "Category alerts",
                           `When a category is ${alertPct}% above your usual. Set the limits in Timing.`,
                         ],
+                        ["push_pace", "Spending pace", "When everyday spending runs 25% or more above your usual"],
+                        ["push_price_up", "Price went up", "When a bill is logged above its usual amount"],
+                        ["push_debt", "Loan milestones", "25%, 50% and 75% paid, the last EMI, and paid off"],
+                        ["push_net_worth", "Monthly net worth", "On the 1st: how your net worth changed last month"],
                         ["recaps", "Recaps", "When a pay cycle or a year ends", "By email too with the weekly summary"],
                       ] as [keyof Settings, string, string, string?][]
                     ).map(([k, label, sub, more], i) => (
