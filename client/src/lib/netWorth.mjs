@@ -38,7 +38,11 @@ export function bankOn(settings, entries, investments, date) {
   if (settings?.balance_amount == null || !asOf) return null;
   const be = bankEntries(entries, settings);
   if (date >= asOf)
-    return trackedBalance(settings, be.filter((t) => t.date <= date), bankMoves(investments, asOf, date));
+    return trackedBalance(
+      settings,
+      be.filter((t) => t.date <= date),
+      bankMoves(investments, asOf, date),
+    );
   const first = entries.reduce((d, t) => (!d || t.date < d ? t.date : d), "");
   if (!first || date < first) return null;
   let b = Number(settings.balance_amount);
@@ -53,7 +57,13 @@ export function bankOn(settings, entries, investments, date) {
  */
 function cashOn(/** @type {any} */ settings, /** @type {any[]} */ entries, /** @type {string} */ date) {
   if (!cashTracked(settings) || date < (settings.cash_from ?? settings.cash_as_of)) return 0;
-  if (date >= settings.cash_as_of) return cashInHand(settings, entries.filter((t) => t.date <= date)) ?? 0;
+  if (date >= settings.cash_as_of)
+    return (
+      cashInHand(
+        settings,
+        entries.filter((t) => t.date <= date),
+      ) ?? 0
+    );
   const later = new Set(sinceCount(settings, entries));
   return Math.round(
     entries

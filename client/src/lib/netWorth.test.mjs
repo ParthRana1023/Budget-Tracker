@@ -4,7 +4,16 @@ import { bankOn, lastMonthChange, netWorth, netWorthHistory, netWorthOn } from "
 
 const settings = { balance_amount: 50000, balance_as_of: "2026-10-01" };
 const CARD = { id: "c1", name: "Regalia", statement_day: 20, due_day: 5, opening_balance: 0 };
-const fd = { id: "fd", kind: "fd", name: "FD", amount: 10000, rate: 7, payout: "maturity", start_date: "2026-10-05", maturity_date: "2027-10-05" };
+const fd = {
+  id: "fd",
+  kind: "fd",
+  name: "FD",
+  amount: 10000,
+  rate: 7,
+  payout: "maturity",
+  start_date: "2026-10-05",
+  maturity_date: "2027-10-05",
+};
 const loan = { id: "l1", name: "Phone", principal: 100000, rate: 0, tenure_months: 10, start_date: "2026-09-01" };
 const entries = [
   { id: "e1", type: "income", amount: 100000, date: "2026-09-01" },
@@ -16,7 +25,15 @@ const entries = [
   // Dinner you paid; Rohan owes his part.
   { id: "e7", type: "expense", payment_method: "upi", amount: 3000, date: "2026-10-20", shares: { Rohan: 1000 } },
 ];
-const input = { settings, entries, investments: [fd], cards: [CARD], debts: [loan], goalMoney: 200000, today: "2026-11-15" };
+const input = {
+  settings,
+  entries,
+  investments: [fd],
+  cards: [CARD],
+  debts: [loan],
+  goalMoney: 200000,
+  today: "2026-11-15",
+};
 
 test("bankOn: forward from the starting balance, backward to the first entry, null before", () => {
   // 50k + 100k − 10k EMI − 30k − 3k dinner − 10k into the FD; the card spend waits for its bill.

@@ -17,7 +17,16 @@ import { addMonths, daysBetween, monthsBetween } from "./investments.mjs";
  *   balance: number }} Row
  */
 
-export const KINDS = /** @type {const} */ (["home", "car", "bike", "personal", "education", "gold", "consumer", "other"]);
+export const KINDS = /** @type {const} */ ([
+  "home",
+  "car",
+  "bike",
+  "personal",
+  "education",
+  "gold",
+  "consumer",
+  "other",
+]);
 /** Days after a due date before a short month counts as missed. */
 export const GRACE_DAYS = 5;
 const MAX_MONTHS = 1200;
@@ -119,7 +128,17 @@ export function payoff(d, entries, today) {
   const emi = emiOf(d);
   const interestPaid = rows.filter((r) => r.date <= today).reduce((s, r) => s + r.interest, 0);
   if (isClosed(d, today))
-    return { emi, left: 0, paidPct: 100, monthsLeft: 0, endDate: d.closed_on ?? null, nextDue: null, interestPaid, interestLeft: 0, missed: [] };
+    return {
+      emi,
+      left: 0,
+      paidPct: 100,
+      monthsLeft: 0,
+      endDate: d.closed_on ?? null,
+      nextDue: null,
+      interestPaid,
+      interestLeft: 0,
+      missed: [],
+    };
   // A loan starting later shows its full amount here; net worth (outstanding) counts it from the start.
   const left = today < d.start_date ? Number(d.principal) : outstanding(d, entries, today);
   const endless = !rows.length || rows[rows.length - 1].balance > 0;
@@ -130,7 +149,10 @@ export function payoff(d, entries, today) {
     paidPct: Math.min(100, Math.max(0, Math.round((1 - left / Number(d.principal)) * 100))),
     monthsLeft: endless ? null : future.length,
     endDate: endless ? null : rows[rows.length - 1].date,
-    nextDue: left <= 0 ? null : (future[0]?.date ?? dueDate(d, today < d.start_date ? 1 : monthsBetween(d.start_date, today) + 1)),
+    nextDue:
+      left <= 0
+        ? null
+        : (future[0]?.date ?? dueDate(d, today < d.start_date ? 1 : monthsBetween(d.start_date, today) + 1)),
     interestPaid,
     interestLeft: endless ? null : future.reduce((s, r) => s + r.interest, 0),
     missed: missedEmis(d, entries, today),
@@ -187,7 +209,12 @@ export function payoffPlan(debts, entries, today, extra = 0, method = "avalanche
     return {
       months: done ? m : null,
       interest,
-      loans: xs.map((x) => ({ id: x.d.id, name: x.d.name, months: x.end, endDate: x.end ? addMonths(today, x.end) : null })),
+      loans: xs.map((x) => ({
+        id: x.d.id,
+        name: x.d.name,
+        months: x.end,
+        endDate: x.end ? addMonths(today, x.end) : null,
+      })),
     };
   };
 

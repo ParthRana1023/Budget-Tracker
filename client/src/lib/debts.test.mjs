@@ -45,7 +45,12 @@ test("payments map to the nearest EMI date", () => {
   // Paid two days early for EMI 3 (10 Apr): no extra, nothing missed.
   const e = [pay("2026-02-10", 899726), pay("2026-03-10", 899726), pay("2026-04-08", 899726)];
   assert.deepEqual(missedEmis(home, e, "2026-04-20"), []);
-  assert.equal(schedule(home, e).slice(0, 3).reduce((s, r) => s + r.extra, 0), 0);
+  assert.equal(
+    schedule(home, e)
+      .slice(0, 3)
+      .reduce((s, r) => s + r.extra, 0),
+    0,
+  );
 });
 
 test("missed EMIs are flagged only once payments are logged, after the grace days", () => {
