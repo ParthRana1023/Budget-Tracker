@@ -39,9 +39,10 @@ test.describe("Phones", () => {
     await expect(page).toHaveURL(/\/more$/);
     await expect(page.getByRole("heading", { name: "More" })).toBeVisible();
 
-    // A phone page opens straight from its URL.
+    // A phone page opens straight from its URL. While it streams in, React can hold a second copy in
+    // a hidden slot (div#S:0[hidden]) for a moment: match the visible one.
     await page.goto("/goals");
-    await expect(page.getByText("No goals yet.")).toBeVisible();
+    await expect(page.getByText("No goals yet.").filter({ visible: true })).toBeVisible();
   });
 
   test("Add opens a sheet: tabs keep the amount, a chip and Log make three taps", async ({ page }) => {
@@ -155,6 +156,7 @@ test("on a wide screen a phone page becomes its Dashboard section", async ({ pag
   await setUpAccount(page);
   await page.goto("/ledger");
   await expect(page).toHaveURL(/\/dashboard#ledger$/);
-  await expect(page.locator("#ledger-body")).toBeVisible();
+  // The streaming page can hold a hidden copy for a moment (div#S:0[hidden]): match the visible one.
+  await expect(page.locator("#ledger-body").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add an entry" })).toBeHidden();
 });

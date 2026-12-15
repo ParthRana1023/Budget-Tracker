@@ -224,7 +224,7 @@ function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string
     });
   const bandL = X(sI);
   return (
-    <section aria-labelledby="burn-h" className={CARD}>
+    <section data-chart aria-labelledby="burn-h" className={CARD}>
       <span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
         <span className="flex flex-col gap-1">
           <h2 id="burn-h" className={H2}>
@@ -316,7 +316,7 @@ function PerDay({ st, today }: { st: Stats; today: string }) {
   const lastK = known.at(-1) ?? 0;
   const live = !st.trip.ended_at;
   return (
-    <section aria-labelledby="day-h" className={CARD}>
+    <section data-chart aria-labelledby="day-h" className={CARD}>
       <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
         <h2 id="day-h" className={H2}>
           Per day
@@ -430,7 +430,7 @@ export function TripAnalysis({
       />
       <SpendingOverTime st={st} today={today} budgetLabel={budgetLabel} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-3.5">
-        <section aria-labelledby="cat-h" className={`${CARD} gap-1`}>
+        <section data-chart aria-labelledby="cat-h" className={`${CARD} gap-1`}>
           <h2 id="cat-h" className={`${H2} mb-2`}>
             By category
           </h2>
@@ -638,7 +638,7 @@ export function AllTrips({
       </section>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-3.5">
         {taken.length > 0 && (
-          <section aria-labelledby="apd-h" className={CARD}>
+          <section data-chart aria-labelledby="apd-h" className={CARD}>
             <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
               <h2 id="apd-h" className={H2}>
                 Per day on the trip
@@ -680,7 +680,7 @@ export function AllTrips({
             </span>
           </section>
         )}
-        <section aria-labelledby="acat-h" className={`${CARD} gap-1`}>
+        <section data-chart aria-labelledby="acat-h" className={`${CARD} gap-1`}>
           <h2 id="acat-h" className={`${H2} mb-2`}>
             Where trip money goes
           </h2>
@@ -694,7 +694,7 @@ export function AllTrips({
         </section>
       </div>
       {mix.length > 0 && (
-        <section aria-labelledby="mix-h" className={CARD}>
+        <section data-chart aria-labelledby="mix-h" className={CARD}>
           <span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
             <span className="flex flex-col gap-1">
               <h2 id="mix-h" className={H2}>

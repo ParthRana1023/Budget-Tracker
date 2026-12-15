@@ -118,8 +118,8 @@ test.describe("Account and data", () => {
     await expect(dialog).toContainText("Everything in this file is already saved.");
     await page.keyboard.press("Escape");
     await page.goto("/ledger"); // phones: the Ledger page; wide screens: /dashboard#ledger
-    // A ledger row (the Dashboard also offers it as a Log again chip). By role: a re-render can leave
-    // the row's exit copy in the DOM for a moment, hidden from the accessibility tree.
+    // A ledger row (the Dashboard also offers it as a Log again chip). By role: while the page streams
+    // in, React can hold a hidden second copy (div#S:0[hidden]), which the accessibility tree skips.
     await expect(page.getByRole("button", { name: /^Edit Imported milk/ })).toBeVisible();
   });
 

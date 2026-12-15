@@ -78,6 +78,7 @@ export default function WeekChart({ week }: { week: Week }) {
       aria-label={`Flexible spending this week: ${R(thisWeek)} so far, against a usual ${R(usualToDate)} by ${LONG[now]}.`}
       className="flex min-h-[110px] flex-[1_1_auto] flex-col gap-2"
       data-testid="week-chart"
+      data-chart
     >
       <div className="tabular flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px]">
         <span className="text-muted">

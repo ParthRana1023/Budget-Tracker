@@ -166,6 +166,7 @@ export function ValueChart({
       aria-labelledby="vot-h"
       className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-line bg-tile p-5"
       data-testid="value-chart"
+      data-chart
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <h2 id="vot-h" className="m-0 text-base font-bold">
@@ -478,6 +479,7 @@ export function TypeSplit({
   );
   return (
     <section
+      data-chart
       aria-labelledby="mix-h"
       className="flex min-w-0 flex-col gap-3.5 rounded-[18px] border border-line bg-tile p-5"
     >
@@ -532,6 +534,7 @@ export function InterestByMonth({ items, cur }: { items: ChartItem[]; cur: strin
   const yr = cur.slice(0, 4);
   return (
     <section
+      data-chart
       aria-labelledby="ibm-h"
       className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-line bg-tile p-5"
     >

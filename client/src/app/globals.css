@@ -351,6 +351,16 @@ html[data-theme="light"] {
     -webkit-user-select: none;
     user-select: none;
   }
+  /* Holding a finger on a chart reads its tooltip; it shouldn't start selecting the labels. */
+  @media (pointer: coarse) {
+    svg,
+    [role="img"],
+    [data-chart] {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
   input,
   select,
   textarea {

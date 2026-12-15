@@ -357,7 +357,7 @@ export default function UntilPayday({
               {lines.map(([a, b], i) => (
                 <span key={i} className="flex justify-between gap-3 text-xs text-ink-2">
                   <span>{a}</span>
-                  <span className="tabular">{b}</span>
+                  <span className="tabular shrink-0 whitespace-nowrap">{b}</span>
                 </span>
               ))}
             </div>
