@@ -90,7 +90,7 @@ const GROUPS: FaqGroup[] = [
       ],
       [
         "Why is my sign-in paused?",
-        "After 10 wrong tries in a day, sign-in to that account pauses for 24 hours. We email you a link that unlocks it straight away and asks for a new password. It works once, for an hour. Resetting your password from Forgot password lifts the pause too.",
+        "After 10 wrong tries in a day, password sign-in to that account pauses for 24 hours. You can still sign in with a code or link sent to your email. We also email you a link that unlocks it straight away and asks for a new password. It works once, for an hour. Resetting your password from Forgot password lifts the pause too.",
       ],
       [
         "What emails will I get?",

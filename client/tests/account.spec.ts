@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { asAdmin, setUpAccount, openLogExpense } from "./helpers";
+import { asAdmin, freshIp, setUpAccount, openLogExpense } from "./helpers";
 
 // Design handoff v2, Settings.dc.html: Notifications, Data, Security and the Account flows.
 // Sign-in history needs SUPABASE_SECRET_KEY in the server's env (the local stack's SECRET_KEY).
@@ -118,8 +118,9 @@ test.describe("Account and data", () => {
     await expect(dialog).toContainText("Everything in this file is already saved.");
     await page.keyboard.press("Escape");
     await page.goto("/ledger"); // phones: the Ledger page; wide screens: /dashboard#ledger
-    // A ledger row (the Dashboard also offers it as a Log again chip).
-    await expect(page.locator("[data-txr]").filter({ hasText: "Imported milk" })).toBeVisible();
+    // A ledger row (the Dashboard also offers it as a Log again chip). By role: a re-render can leave
+    // the row's exit copy in the DOM for a moment, hidden from the accessibility tree.
+    await expect(page.getByRole("button", { name: /^Edit Imported milk/ })).toBeVisible();
   });
 
   test("an emailed sign-in link lands in sign-in history", async ({ page }) => {
@@ -147,6 +148,7 @@ test.describe("Account and data", () => {
 
   test("security: this device, sign-in history with a failed attempt, password change", async ({ page }) => {
     test.setTimeout(90_000); // three sign-ins and a password change
+    await freshIp(page);
     const email = await setUpAccount(page);
     await signOut(page);
     await signIn(page, email, "wrong-password");

@@ -14,25 +14,36 @@ export const THEME_EVENT = "sf-theme";
 export const resolveTheme = (theme: Theme): ThemeMode =>
   theme === "system" ? (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark") : theme;
 
-/** Applies a theme to <html>. Dark is the default; light is html[data-theme="light"]. */
+/**
+ * Applies a theme to <html>. Dark is the default; light is html[data-theme="light"]. With `fade`
+ * (a switch the user made), the change cross-fades where the browser has View Transitions
+ * (globals.css sets the fade); loading a saved theme is instant. Resolves once <html> shows it.
+ */
 // shortcut: "system" is resolved when applied, not live; listen to the media query if the Settings screen needs it.
-export function applyTheme(theme: Theme) {
-  document.documentElement.dataset.theme = resolveTheme(theme);
+export async function applyTheme(theme: Theme, fade = false) {
+  const root = document.documentElement;
+  const next = resolveTheme(theme);
+  if (root.dataset.theme === next) return;
+  const set = () => {
+    root.dataset.theme = next;
+  };
+  if (!fade || document.visibilityState !== "visible" || !document.startViewTransition) return set();
+  await document.startViewTransition(set).updateCallbackDone.catch(set);
 }
 
 /**
  * The account's saved theme (user_settings.theme) wins over this device's last choice:
- * apply it, remember it locally for a flash-free next load, and tell the toggle.
+ * apply it, remember it locally for a flash-free next load, and tell the toggle. `fade` when the
+ * user just chose it.
  */
-export function syncSavedTheme(saved: Theme | null | undefined) {
+export function syncSavedTheme(saved: Theme | null | undefined, fade = false) {
   if (!saved) return;
-  applyTheme(saved);
   try {
     setPref(THEME_KEY, saved);
   } catch {
     // Storage blocked (private mode): the theme still applies for this visit.
   }
-  window.dispatchEvent(new Event(THEME_EVENT));
+  void applyTheme(saved, fade).then(() => window.dispatchEvent(new Event(THEME_EVENT)));
 }
 
 /** Inline <head> script: runs before paint so the page never flashes the wrong theme. */

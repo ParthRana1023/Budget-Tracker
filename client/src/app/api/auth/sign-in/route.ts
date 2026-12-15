@@ -15,10 +15,10 @@ const hits = new Map<string, { n: number; at: number }>();
 
 type Body = { method?: unknown; email?: unknown; password?: unknown; token?: unknown };
 
-// Lockout (v11): utils/supabase/admin.ts signInGate and countFailure.
+// Lockout (v11): utils/supabase/admin.ts signInGate and countFailure. A paused account and a
+// throttled email get the same answer, so it never tells whether an account exists.
 const ROUTE = "/api/auth/sign-in";
-const refuse = (code: "too_many_attempts" | "account_locked") =>
-  NextResponse.json({ error: { code } }, { status: code === "account_locked" ? 423 : 429 });
+const tooMany = () => NextResponse.json({ error: { code: "too_many_attempts" } }, { status: 429 });
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -40,9 +40,7 @@ export async function POST(request: Request) {
   }
 
   const ipHash = ipHashOf(request.headers);
-  const gate = await signInGate(email, ipHash, ROUTE);
-  if (gate === "locked") return refuse("account_locked");
-  if (gate === "throttled") return refuse("too_many_attempts");
+  if ((await signInGate(email, ipHash, ROUTE, method)) !== "ok") return tooMany();
 
   const supabase = await createClient();
   const { data, error } =
@@ -59,8 +57,9 @@ export async function POST(request: Request) {
     },
     appUrl(request),
   );
-  if (error && (await countFailure(error, email, ipHash, appUrl(request), ROUTE))) return refuse("account_locked");
-  if (!error) await clearFailures(email);
+  // The try that locks the account answers like any wrong password; the next one gets tooMany.
+  if (error) await countFailure(error, email, ipHash, appUrl(request), ROUTE);
+  else await clearFailures(email);
   if (error) {
     if (!error.status || error.status >= 500) log.error("sign_in_failed", { ...errorFields(error), route: ROUTE });
     // Only what lib/auth.mjs authErrorFor needs to word the message.

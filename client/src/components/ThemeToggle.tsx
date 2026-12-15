@@ -35,15 +35,14 @@ export function useThemeToggle(onChange?: (theme: ThemeMode) => void) {
 
   const toggleTheme = () => {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
-    applyTheme(next);
+    // Settings › Preferences shows the choice too, once <html> has it.
+    void applyTheme(next, true).then(() => window.dispatchEvent(new Event(THEME_EVENT)));
     try {
       setPref(THEME_KEY, next);
     } catch {
       // Storage blocked (private mode): the theme still applies for this visit.
     }
     setTheme(next);
-    // Settings › Preferences shows the choice too.
-    window.dispatchEvent(new Event(THEME_EVENT));
     onChange?.(next);
   };
   return { theme, toggleTheme };

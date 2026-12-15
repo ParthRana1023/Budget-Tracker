@@ -35,15 +35,19 @@ export function ipHashOf(headers: Headers) {
   return ip ? sha256(`${process.env.SUPABASE_SECRET_KEY?.slice(0, 16)}:${ip}`).slice(0, 32) : null;
 }
 
-/** "locked", "throttled" or "ok" for tries at this email from this IP; "ok" when it can't check. */
+/**
+ * "locked", "throttled" or "ok" for tries at this email from this IP; "ok" when it can't check.
+ * A lock refuses passwords only: an email code proves the owner holds the inbox.
+ */
 export async function signInGate(
   email: string,
   ipHash: string | null,
   route: string,
+  method: "password" | "code" = "password",
 ): Promise<"locked" | "throttled" | "ok"> {
   const admin = adminClient();
   if (!admin) return "ok";
-  const { data, error } = await admin.rpc("sign_in_gate", { p_email: email, p_ip_hash: ipHash });
+  const { data, error } = await admin.rpc("sign_in_gate", { p_email: email, p_ip_hash: ipHash, p_method: method });
   if (error) log.error("sign_in_gate_failed", { ...errorFields(error), route });
   return data === "locked" || data === "throttled" ? data : "ok";
 }
@@ -73,7 +77,7 @@ export async function countFailure(
   await sendEmail({
     kind: "sign_in_paused",
     to: email,
-    ...pausedEmail({ app, unlockUrl: `${app}/auth/unlock?t=${token}` }),
+    ...pausedEmail({ app, unlockUrl: `${app}/unlock?t=${token}` }),
   });
   return true;
 }
@@ -122,7 +126,10 @@ export async function recordSignIn(
     return;
   }
   const city = headers.get("x-vercel-ip-city");
-  const place = city ? decodeURIComponent(city) : null;
+  let place: string | null = null;
+  try {
+    place = city ? decodeURIComponent(city) : null;
+  } catch {} // a malformed header: no city
   const { data: newDevice, error } = await admin.rpc("log_sign_in", {
     p_email: attempt.email,
     p_method: attempt.method,

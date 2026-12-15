@@ -579,7 +579,9 @@ test("EVERYDAY: money others owe you on expenses outside trips, trip entries lef
     ],
   );
   // The linked payment fills e2 (30000); the 10000 past it goes to Riya's oldest open share.
-  assert.deepEqual(backByTx(EVERYDAY, entries).back, { e1: { Riya: 10000 }, e2: { Riya: 30000 } });
+  // back's maps have no prototype; compare plain copies.
+  const plain = (/** @type {object} */ o) => JSON.parse(JSON.stringify(o));
+  assert.deepEqual(plain(backByTx(EVERYDAY, entries).back), { e1: { Riya: 10000 }, e2: { Riya: 30000 } });
   const r = reimburse(EVERYDAY, entries, { dir: "in", person: "Riya", amount: 150000, how: "upi", auto: true });
   assert.ok(!r.error);
   assert.deepEqual(r.parts, [
@@ -683,4 +685,23 @@ test("forgiveMine: paying someone back a rounded amount, your share drops to wha
   assert.deepEqual(forgiveMine(trip, entries, [{ ...row, repays: null }], "Kabir").changes, [
     { id: "t1", my_share: 100000 },
   ]);
+});
+
+test("a person named __proto__ or constructor is just a name", () => {
+  const entries = [
+    // JSON.parse keeps "__proto__" as an own key, as rows from the database do.
+    {
+      id: "e1",
+      type: "expense",
+      amount: 30000,
+      date: "2026-12-01",
+      shares: JSON.parse('{"__proto__": 10000, "Riya": 10000}'),
+    },
+    { id: "r1", type: "repayment", amount: 4000, date: "2026-12-02", payee: "__proto__", repays: "e1" },
+    { id: "r2", type: "repayment", amount: 3000, date: "2026-12-02", payee: "constructor" },
+  ];
+  const { back } = backByTx(EVERYDAY, entries);
+  assert.equal(back.e1["__proto__"], 4000);
+  // "constructor" has no share, so nothing lands on e1 for them (it was NaN before).
+  assert.equal(back.e1.constructor, undefined);
 });

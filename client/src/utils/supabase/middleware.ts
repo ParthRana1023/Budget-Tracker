@@ -46,6 +46,7 @@ export const updateSession = async (request: NextRequest) => {
     path === "/launch" ||
     path === "/goodbye" ||
     path === "/email-settings" ||
+    path === "/unlock" ||
     // Link-preview images (v11), fetched by chat apps that never sign in.
     /\/opengraph-image(?:-[\w-]+)?$/.test(path) ||
     DOC_PATHS.includes(path) ||

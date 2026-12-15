@@ -174,7 +174,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         "Unlock a paused sign-in",
         [
           "Open the unlock email we sent when sign-in was paused.",
-          "Tap the link within an hour and set a new password.",
+          "Tap the link within an hour, choose Unlock my account, then set a new password.",
+          "Or sign in with a code or link sent to your email: a pause stops passwords only.",
           "Or reset your password from Forgot password, which lifts the pause too.",
           "Or wait 24 hours and sign in as usual.",
         ],

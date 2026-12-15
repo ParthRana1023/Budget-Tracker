@@ -148,3 +148,12 @@ export async function openRecordIncome(page: Page) {
   await page.getByRole("button", { name: "Add an entry" }).click();
   await page.getByRole("dialog").getByRole("tab", { name: "Income" }).click();
 }
+
+/**
+ * A made-up IP for this test's browser context, page loads and page.request alike, so the sign-in
+ * limit per IP (20 failures in 15 minutes) never spills between tests that enter wrong passwords.
+ */
+export const freshIp = (page: Page) =>
+  page.context().setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+  });

@@ -30,13 +30,11 @@ test("Supabase errors map to the handoff's wording and actions", () => {
   assert.match(authErrorFor(null).message, /Something went wrong/);
 });
 
-test("lockout codes from /api/auth/sign-in", () => {
+test("lockout code from /api/auth/sign-in", () => {
   const tooMany = authErrorFor({ code: "too_many_attempts" });
-  assert.match(tooMany.message, /^Too many tries\. Wait 15 minutes/);
+  assert.match(tooMany.message, /^Too many tries with a password\./);
+  assert.match(tooMany.message, /email code/);
   assert.equal(tooMany.action, "forgot");
-  const locked = authErrorFor({ code: "account_locked" });
-  assert.match(locked.message, /paused after unusual activity/);
-  assert.equal(locked.action, "help");
 });
 
 test("?error= on /login only accepts known codes", () => {

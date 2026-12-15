@@ -16,11 +16,14 @@ export const RELEASES = [
     label: "15 Dec 2026",
     headline: "Safer sign-in and steadier saves",
     highlights: [
-      "A new password lifts a paused sign-in",
+      "A paused sign-in still lets you in with an email code",
+      "Theme changes fade smoothly",
       "Category and recurring changes save all at once",
-      "A faster Dashboard",
     ],
     items: [
+      ["Improved", "A paused sign-in stops passwords only: an emailed code or link, or Google, still signs you in."],
+      ["Improved", "The unlock email opens a page with an Unlock button, so email scanners can’t use the link up."],
+      ["New", "Switching between dark and light fades smoothly."],
       ["Improved", "Setting a new password, including from Forgot password, lifts a paused sign-in straight away."],
       ["Improved", "Wrong current passwords in Settings › Password count toward the sign-in pause."],
       ["Improved", "Signing in with an emailed link now shows in your sign-in history."],
@@ -31,6 +34,7 @@ export const RELEASES = [
       ],
       ["Fixed", "Reminders that failed to send are tried again in the next hour instead of being skipped."],
       ["Fixed", "Accounts with more than 1,000 entries get correct reminders, summaries and payday moves."],
+      ["Fixed", "Money back on trips adds up whatever a person is called."],
     ],
   },
   {

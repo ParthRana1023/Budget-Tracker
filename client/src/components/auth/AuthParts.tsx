@@ -9,7 +9,7 @@ import { CircleAlert, Eye, EyeOff, MailCheck } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { PASSWORD_HINTS, passwordScore } from "@/lib/auth.mjs";
 
-export type AuthError = { message: string; action?: "forgot" | "verify" | "resend" | "help" };
+export type AuthError = { message: string; action?: "forgot" | "verify" | "resend" };
 
 const INPUT =
   "h-[50px] w-full rounded-xl border bg-tile px-4 text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
@@ -234,7 +234,6 @@ const ACTION_LABEL = {
   forgot: "Reset password",
   verify: "Send a new link",
   resend: "Send a new code",
-  help: "Get help",
 };
 
 export function AuthAlert({

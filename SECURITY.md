@@ -42,11 +42,21 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 ## Sign-in Protection
 
 - Password and email-code sign-ins go through the app's server. Before Supabase checks a password, 5 wrong tries in 15 minutes for one email (or 20 from one address) pause further tries.
-- 10 wrong tries in 24 hours on an existing account pause its sign-in for 24 hours and email the owner a one-hour unlock link, which also asks for a new password. Only a hash of the link's token is stored, and a link works once.
+- 10 wrong tries in 24 hours at one email pause password sign-in for 24 hours. An existing account's owner gets a one-hour unlock link, which also asks for a new password. Only a hash of the link's token is stored, and a link works once.
+- A pause stops passwords only. An email code or link, Google, or a reset link still signs the owner in, so guessing can't lock them out.
+- A paused and a throttled email get the same answer (`429 too_many_attempts`), whether or not the account exists.
+- The unlock email links to a page whose Unlock button posts the token. Opening the link changes nothing, so email scanners can't spend it.
 - Changing the password in Settings › Password checks the current one through the same limits, so it can't be used to guess a password.
 - Setting a new password (the unlock link, Forgot password or Settings › Password) lifts a pause and clears the failed tries.
 - Failed tries are kept as a hash of the email and a salted hash of the IP address, never the address itself.
 - A successful sign-in from a browser the account hasn't used in the last 90 days sends a "New sign-in" email.
+
+## Web App and Database
+
+- Every page is sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a `strict-origin-when-cross-origin` referrer policy and a Permissions-Policy that turns off camera, microphone, location and payment. The CSP doesn't restrict scripts yet; that needs per-request nonces.
+- Every table has row level security tied to `auth.uid()`. Links between rows (an entry's category, card, trip, goal or investment) include `user_id`, so a row can only point at the same account's rows.
+- A push subscription moves to another account only when the request carries the same keys, which only the browser that made it holds.
+- `/api/log` takes browser error reports without signing in. It keeps a short event name and allow-listed, scrubbed fields only.
 
 ## Email Settings Links
 

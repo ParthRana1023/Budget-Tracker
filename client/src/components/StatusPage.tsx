@@ -10,8 +10,11 @@ export type StatusPageProps = {
   /** Italic, muted end of the title. */
   em: string;
   body: string;
-  /** Primary action: a link, or a retry callback (label switches to "Retrying…"). */
-  primary: { label: string; href: string } | { label: string; onRetry: () => void };
+  /** Primary action: a link, a retry callback (label switches to "Retrying…"), or a POST form. */
+  primary:
+    | { label: string; href: string }
+    | { label: string; onRetry: () => void }
+    | { label: string; post: string; fields: Record<string, string> };
   secondary?: { label: string; href: string };
   code: string;
   cardLabel: string;
@@ -68,6 +71,15 @@ export default function StatusPage(p: StatusPageProps) {
               <Link href={p.primary.href} className={primaryClass}>
                 {p.primary.label}
               </Link>
+            ) : "post" in p.primary ? (
+              <form method="post" action={p.primary.post}>
+                {Object.entries(p.primary.fields).map(([name, value]) => (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ))}
+                <button type="submit" className={primaryClass}>
+                  {p.primary.label}
+                </button>
+              </form>
             ) : (
               <button
                 type="button"

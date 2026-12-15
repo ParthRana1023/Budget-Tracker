@@ -275,6 +275,13 @@ html[data-theme="light"] {
     transform: translateY(14px);
   }
 }
+/* Switching theme cross-fades the page (lib/theme.ts applyTheme). A fade, so it stays under
+   Reduce motion too (v9 §2). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.35s;
+  animation-timing-function: ease;
+}
 /* Settings › Accessibility (handoff v4 §10). data-motion="reduce" follows the device unless the
    user chose Reduce or Full (lib/a11y.ts). */
 html[data-motion="reduce"] *,

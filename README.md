@@ -11,65 +11,57 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ## Features
 
-- **Save-First Allocation**: Sets aside your savings first on payday, as a percentage of salary or a fixed amount, before budgeting flexible spending.
-- **Dynamic Safe to Spend**: Real-time daily spending allowance calculated across your actual pay cycle with instant visual feedback. Under it, **This week vs your usual week** compares each day's flexible spending (your share only) with that weekday's average over the last 8 weeks; hover, tap or use the arrow keys to see a day's usual, its spend, the difference and its top expenses. **Log again** chips offer your most repeated recent expenses, pre-filled in Log expense with one tap.
-- **One App Shell**: Dashboard, Reports, Trips, Investments and People are five pills in the header (a sliding highlight marks the active one) and switch in place without a reload, with Back, Forward and refresh restoring the view. Reports has its own address, `/reports`. On phones, Trips, Investments and People sit under More.
-- **Motion**: Pages rise in on first visit and more softly after; Settings, Account and the sign-in pages slide forward and back. Large figures count up and charts draw in the first time you see them, line charts left to right up to today and then the projection. Dialogs, menus and new rows animate in and out, a reached goal or a settle-up bursts confetti, and logging an expense bounces the Safe to spend figure. Reduce motion keeps only fades.
-- **Dashboard**: Tiles in three titled groups: Money you have (account balance, cash in hand), Money elsewhere (investments, people) and Coming up (card bills, the current trip). The People tile shows who owes what and the oldest late shared bill; the Investments tile asks for an update when fund and stock values are over a month old; the card list opens over the tile without moving the page.
-- **Pay Cycle Intelligence**:
-  - Flexible paydays (1st–28th, or 31st for the last day of the month).
-  - Effective-dated plan changes: schedule salary, payday, or savings (% or amount) adjustments for _This cycle_ or _Next cycle_.
-  - Full audit history of plan changes with instant 15-minute undo capability.
-- **Income**: Salary or other income, counted once it reaches your bank. Bonuses are other income; what's left at payday is split by your leftover rule.
-- **Account Balance**: Your balance worked out from what you've logged (net since you started logging, or from an optional starting balance), shown to the paisa. Check it against your bank, and fix old entries to close a gap, with one Undo.
-- **Cash in Hand**: Optional. Withdrawals move money from the bank to cash, cash spending and cash income come out of and go into it, and Count my cash fixes a short count. Cash stays off the bank balance, with a reminder when it runs low.
-- **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Expected interest for fixed-rate types, reminders when interest is due or an investment matures, interest split across savings, goals and spending, closing with a gain or loss, and delete. A value or growth chart over the last year or all time, with a projection one or five years ahead (fixed-rate investments grow at their rate; funds and stocks stay at the value you last entered), a split by type that filters the list, interest by month and a maturities timeline. Update what a fund or stock is worth any time. Only savings that aren't in goals can be invested.
-- **Early Income Handling**: Income arriving 1–5 days before payday can optionally count toward the next cycle without skewing current safe-to-spend.
-- **Multiple Currencies**:
-  - Pick a base currency from 30 (the ones the ECB publishes rates for). Before your first entry it changes at once; after that a new base starts with your next cycle (Keep cancels it), so a cycle never mixes two.
-  - At the switch, salary, the save-first amount, balances, investments and money already saved are converted once; bills, limits and goals set in the old base keep their amount and follow each cycle's rate. Older cycles in Reports and goal totals are shown in today's base at the current cycle's rate.
-  - Log expenses, bills, category limits and goal targets in any of them. Each keeps what you typed and the rate on the day your cycle started.
-  - Bills, limits and goal targets re-price at each new cycle's rate; logged entries keep theirs.
-  - If the rates service is down, the last cached rate is used and you can type your own.
-- **Payment Methods**: Tag expenses with how they were paid (card, UPI, cash and more), with defaults per recurring bill, a Ledger filter and a Reports breakdown.
-- **Credit Cards**: Several cards, each with its statement and due day. The Dashboard shows what you owe on each and when it's due, with reminders before the due date. Card spend counts toward safe to spend when you spend it, so paying the bill never counts twice.
-- **Cycle Review & Rollover**: Near payday, review the cycle and choose how its leftover is placed: carried into the next cycle, saved, or moved to goals, always the whole amount. A payday job applies your choice, along with any new category limits.
-- **Money Split**: One control to place an amount across savings, this cycle's safe to spend and goals, by amount, percentage or ratio. Used for the cycle-end leftover, investment interest and closing, and what's left after a trip.
-- **Trips**: Plan trips ahead; each one goes active on its start day, and open trips can't overlap. Pay for a trip from a goal (drawn as you spend) or with a limit from safe to spend, set aside up front in the cycle it starts. Bookings made before the trip can join it. An expense can be split with friends, or paid by someone else (only your share counts either way). Reimbursements are recorded both ways: one amount can cover several people, and what you owe a friend can be netted against what they owe you. Each trip has an analysis (spending over time, per day, by category, booked ahead) and All trips compares them. End trip places the leftover with Money Split and keeps Past trips; an upcoming trip can be cancelled, with Undo. Trip spending stays out of everyday averages, categories and forecasts in Reports unless you switch Include trips on.
-- **Money Others Owe You**: Mark part of an everyday expense as owed by others, split equally, by amount or by ratio. Only your share counts toward safe to spend and category limits; the bank (or cash) drops by the whole amount and each repayment raises it back. The Ledger lists who still owes you under each expense, with Record and Undo, and Record reimbursement spreads one payment across everyone who owes you. When someone pays more than they owe, the extra covers others who owe you (amounts you can change), becomes money you owe them back (with a Pay back button), or is yours to keep. Paying someone more than you owe works the same way: they owe you the extra back. Deleting an expense an extra was recorded from asks what the extra becomes.
-- **People**: One balance per person across trips, everyday splits and shared bills, worked out from your entries. Settle up against the items you pick (UPI, cash or other), with Undo. Add people, merge two names for the same person (with Undo) or keep them apart, and keep notes. You're the fixed You row in every split and trip, so your own names (me, you, myself, your profile's name) are refused wherever you add a name and never show on People.
-- **Recurring Splits**: Split a monthly bill with others, whether you pay it or someone else does. Each time it's recorded their share is added on People, and only your share counts against safe to spend. Change the split from a month, pause a month or end it. A share still unpaid 7 days after it's added shows as late, with a reminder then and once a month until it's paid.
-- **Goals**: Sub-goals (folded until you open them), goals with or without an end date, finished goals behind a toggle, and Undo for splitting or deleting a goal. Add money from this cycle's savings or savings you already have, and spend a reached goal's money without touching safe to spend.
-- **Ledger Tools**: Search, select several entries to change their category or payment method or delete them (with one Undo), split one expense across up to 5 categories, and reorder entries within a day by drag or arrow keys.
-- **Phone-first & Installable**: Bottom navigation, bottom-sheet popups and phone pages under 720px. Installs as a PWA with offline handling (no amounts shown while offline) and an update prompt, plus optional Web Push bill reminders, late shared-bill reminders, category alerts, recaps and a weekly summary with what's safe to spend.
-- **Bank Message Drafts**: An iOS Shortcut forwards bank texts (debits, card spends, UPI) to the app with a token you make in Settings › Notifications › Bank messages. Each text becomes a draft, never an entry: the Dashboard shows a notice, and the review sheet lets you pick a category, then Log, Dismiss or mark it Already logged (with Undo). Duplicates are dropped, and card texts match your cards by their last 4 digits. The token is shown once and can be replaced or turned off at any time.
-- **No-spend Streaks**: Days with no flexible spending (bills don't break a streak). Safe to spend shows your current streak and your best this cycle, and the Reports calendar marks each no-spend day.
-- **Category Alerts**: A push when a flexible category is running a set percentage above your usual (the average of the last 3 cycles by the same day) and at least a set amount over, once per category per cycle.
-- **Recaps**: A short story for each pay cycle and each year at `/recap`: what you saved and spent, against the period before, your best week, the biggest category change, no-spend days, your biggest day, top payee, closest goal and trips. The cycle and year still running show "so far". A push and an email tell you when a new one lands (the Recaps switch turns both off). Share this recap makes a Story or Square image to post anywhere: amounts stay hidden unless you turn them on, and the image never links to your account.
-- **Spending Habits & Analytics**:
-  - Month-over-month comparisons, savings rate tracking, and spending pace curves.
-  - Interactive calendar heatmaps and weekday spending distributions.
-  - Top payees breakdown and next-cycle predictive budget recommendations.
-- **Account & Security**:
-  - Password and magic link authentication with rate-limited server endpoints.
-  - Sign-in lockout: 5 wrong passwords or codes in 15 minutes pause tries for that email; 10 in a day pause sign-in for 24 hours and email a one-hour unlock link that also sets a new password. Wrong current passwords in Settings › Password count the same way, and setting a new password any way lifts a pause.
-  - A new sign-in alert by email when an account is used from a browser it hasn't signed in from before.
-  - Optional Google OAuth identity linking/unlinking.
-  - Active device session management (sign out individual devices or all other sessions).
-  - Geographic sign-in history (passwords, codes and emailed sign-in links) without storing raw IP addresses.
-- **Data Ownership**:
-  - Full account export in structured JSON format (`savefirst-my-data.json`).
-  - Two-way CSV export and import with preview, deduplication, and row-level validation. Each exported entry carries the currency it was recorded in.
-  - Complete permanent account deletion with automated avatar storage cleanup. An optional reason is kept on its own, with no user id or email, and a goodbye page confirms it.
-- **Custom Preferences**:
-  - Number formatting: Indian (`1,00,000`), International (`100,000`), and European (`100.000`). Amounts show in whole units (the account balance and bank check show decimals); exports and exchange rates keep the exact figure.
-  - Weekday start preference (Monday or Sunday).
-  - Dark, light, and system theme support.
-  - Accessibility: reduce motion (fades only; or follow the device), larger text, higher contrast, underlined links and a stronger focus ring.
-- **Emails**: A welcome email after onboarding, new sign-in alerts, sign-in paused, and one email when the Privacy policy changes. Bill reminders, the weekly summary and recaps are optional. Each optional email has an unsubscribe link (one-click in mail apps) and a link to Email settings, which change these three without signing in. Every email uses one light design, and subjects never show amounts. The sign-in, confirm and reset emails use the same design (Supabase templates).
-- **Site & Support**: About, FAQ, a searchable Help page, a dated What's new, Contact, and the Privacy, Terms, Cookies and Security pages, with a shared header, side navigation and footer. Contact and the in-app Send feedback sheet save messages with a reference number (rate-limited). Each page has its own link-preview image. Sign-up records which policy version was accepted; when the policy changes, the Dashboard shows the update once, then What's new.
-- **Maintenance Mode**: `MAINTENANCE=1` serves a maintenance page (503) for every page and API, and the page retries when the connection comes back.
-- **Cookies & Privacy**: A first-visit banner and Settings › Cookies & privacy. Essential storage is always on; preferences, the offline copy and analytics (Vercel Analytics, off by default) are your choice per device. `/cookies` lists every key the app stores.
+### Budgeting
+
+- **Save first**: on payday your savings (a % of salary or a fixed amount) and bills are set aside before anything else.
+- **Safe to spend**: a live daily allowance for the rest of your pay cycle, with this week compared to your usual week and **Log again** chips for frequent expenses.
+- **Pay cycles**: any payday (1st–28th or month end). Salary, payday and savings changes apply this cycle or next, with history and a 15-minute undo.
+- **Income**: counted once it reaches your bank. Income arriving up to 5 days early can count toward the next cycle.
+- **Cycle review**: near payday, place the leftover in the next cycle, savings or goals. A payday job applies it.
+- **Money Split**: one control to split an amount across savings, safe to spend and goals, by amount, % or ratio.
+
+### Money
+
+- **Account balance**: worked out from your entries, to the paisa. Check it against your bank and fix old entries in one go.
+- **Cash in hand** (optional): withdrawals, cash spending and a quick recount, kept off the bank balance.
+- **Credit cards**: statement and due days, what you owe and reminders. Card spend counts when you spend, never twice.
+- **Payment methods**: tag how you paid, with defaults per bill, a Ledger filter and a Reports breakdown.
+- **Multiple currencies**: 30 base currencies (ECB rates). Entries keep the rate from the day the cycle started; a new base starts next cycle.
+- **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Interest and maturity reminders, value charts with projections, and close with a gain or loss.
+- **Goals**: sub-goals, optional end dates, money from savings, and spending a reached goal without touching safe to spend.
+
+### Sharing
+
+- **Trips**: plan ahead, pay from a goal or a limit, split with friends, record money back both ways, and compare trips. Trip spending stays out of everyday reports unless you include it.
+- **Money others owe you**: mark part of an everyday expense as owed. Only your share counts; repayments are tracked under each expense.
+- **People**: one balance per person across trips, splits and shared bills. Settle up, merge names and keep notes.
+- **Recurring splits**: share a monthly bill. Others' shares land on People, and late ones get reminders.
+
+### Tracking and insights
+
+- **Ledger tools**: search, bulk edit or delete with one Undo, split an expense across up to 5 categories, and reorder a day's entries.
+- **Bank message drafts**: an iOS Shortcut sends bank texts in as drafts (never entries) to review and log. Duplicates are dropped.
+- **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap, top payees and next-cycle suggestions.
+- **No-spend streaks**, **category alerts** when a category runs above your usual, and **recaps** for each cycle and year, shareable as an image with amounts hidden by default.
+
+### App
+
+- **One app shell**: Dashboard, Reports, Trips, Investments and People switch in place, with Back and Forward working.
+- **Phone-first PWA**: bottom navigation and sheets, installable, offline-safe (no amounts while offline), with optional push reminders.
+- **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
+- **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them.
+- **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
+- **Emails**: welcome, new sign-in, sign-in paused and policy updates. Reminders, weekly summary and recaps are optional, with one-click unsubscribe.
+- **Site and support**: About, FAQ, Help, What's new, Contact and the policy pages. Feedback gets a reference number.
+- **Maintenance mode**: `MAINTENANCE=1` serves a 503 page for every page and API.
+
+### Security and privacy
+
+- **Sign-in**: password, email code or link, and optional Google, through rate-limited server routes.
+- **Lockout**: 5 wrong tries in 15 minutes pause tries; 10 in a day pause password sign-in for 24 hours and email an unlock link. Email codes and Google still work, and the answer is the same whether or not the account exists.
+- **Sessions**: new sign-in emails, sign-in history without raw IPs, and signing out single devices or all others.
+- **Hardened app**: row level security on every table, links between rows kept within one account, and headers that block framing and type sniffing.
+- **Your data**: JSON export, CSV export and import, and permanent deletion. Cookie choices per device; analytics off by default.
 
 ---
 
@@ -279,7 +271,7 @@ Budget-Tracker/
 │   │   │   ├── (auth)/         # Login, signup, password reset routes
 │   │   │   ├── (site)/         # About, FAQ, Help, What's new, Contact, legal pages, Email settings
 │   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/health, /api/ingest/sms, /api/feedback, /api/email)
-│   │   │   ├── auth/           # OAuth and token exchange callbacks
+│   │   │   ├── auth/           # OAuth and token exchange callbacks, sign-out, unlock (POST)
 │   │   │   ├── dashboard/      # Safe to spend, tile groups, Until Payday, Ledger, Budgets
 │   │   │   ├── investments/    # Investments page
 │   │   │   ├── onboarding/     # 6-step interactive setup flow

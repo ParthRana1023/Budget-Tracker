@@ -40,7 +40,7 @@ export function passwordScore(pw) {
 export const PASSWORD_HINTS = ["At least 6 characters", "Too weak", "Okay", "Good", "Strong"];
 
 /**
- * @typedef {"forgot" | "verify" | "resend" | "help"} AuthAction
+ * @typedef {"forgot" | "verify" | "resend"} AuthAction
  * What the error banner's link does: go to Forgot password, go to Verify email, or send a new code.
  */
 
@@ -78,13 +78,12 @@ export function authErrorFor(error) {
     return { message: "That code has expired. Request a new one and use it within an hour.", action: "resend" };
   }
   // Sign-in lockout (v11, /api/auth/sign-in).
+  // Also a paused account: the answer never says whether an account exists.
   if (code === "too_many_attempts") {
-    return { message: "Too many tries. Wait 15 minutes, or reset your password to sign in now.", action: "forgot" };
-  }
-  if (code === "account_locked") {
     return {
-      message: "Sign-in to this account is paused after unusual activity. We’ve emailed you a link to unlock it.",
-      action: "help",
+      message:
+        "Too many tries with a password. Reset it, or sign in with an email code instead. If we paused this account, we’ve emailed you an unlock link.",
+      action: "forgot",
     };
   }
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {

@@ -88,7 +88,7 @@ export default function PrefsSection({
   const loc = NUMBER_LOCALES[format];
   const pickTheme = (t: Theme) => {
     setThemePref(t);
-    syncSavedTheme(t);
+    syncSavedTheme(t, true);
     void theme.run(() => savePreferences(db, { theme: t }));
   };
 

@@ -61,8 +61,13 @@ export default function SecurityPage() {
         <ul>
           <li>After 5 wrong passwords or codes in 15 minutes, you wait 15 minutes or reset your password.</li>
           <li>
-            After 10 wrong tries in a day, sign-in to that account is paused for 24 hours and we email you an unlock
-            link. It works once, for an hour, and asks you to set a new password.
+            After 10 wrong tries in a day, password sign-in to that account is paused for 24 hours and we email you an
+            unlock link. It works once, for an hour, and asks you to set a new password. An emailed code or link, or
+            Google, still signs you in, so someone guessing can’t lock you out.
+          </li>
+          <li>
+            We answer the same whether or not an account exists, so tries can’t reveal who uses SaveFirst. The unlock
+            link opens a page with an Unlock button, so an email scanner opening it can’t use it up.
           </li>
           <li>
             Setting a new password, from the unlock link, Forgot password or Settings › Password, lifts a pause at once.
@@ -72,6 +77,7 @@ export default function SecurityPage() {
             When a browser that hasn’t signed in to your account in the last 90 days does, we email you. If it wasn’t
             you, change your password in Settings › Password.
           </li>
+          <li>Other sites can’t show SaveFirst inside a frame, so they can’t trick you into tapping its buttons.</li>
         </ul>
       </DocSection>
       <DocSection id="s-email" n={6} title="Links in our emails">

@@ -150,7 +150,8 @@ export function iOwe(trip, entries) {
 function alloc(txs, shareOf, recs) {
   const sorted = [...txs].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   /** @type {Record<string, Record<string, number>>} */
-  const back = Object.fromEntries(sorted.map((x) => [x.id, {}]));
+  // No prototype: a person named "__proto__" or "constructor" is just a key.
+  const back = Object.fromEntries(sorted.map((x) => [x.id, Object.create(null)]));
   /** @type {Record<string, Entry>} */
   const last = {};
   /** @type {Record<string, Record<string, number>>} */
@@ -195,7 +196,7 @@ function alloc(txs, shareOf, recs) {
 export const backByTx = (trip, entries) =>
   alloc(
     entries.filter((x) => on(x, trip) && x.type === "expense" && x.shares && Object.keys(x.shares).length),
-    (x, p) => (x.shares?.[p] != null ? Number(x.shares[p]) : null),
+    (x, p) => (x.shares && Object.hasOwn(x.shares, p) && x.shares[p] != null ? Number(x.shares[p]) : null),
     entries.filter((r) => on(r, trip) && r.type === "repayment" && r.payee && !r.extra),
   );
 
@@ -514,7 +515,14 @@ export function forgiveShares(trip, entries, rows, person, { txId = null, from =
   const changes = [];
   let amount = 0;
   for (const x of entries) {
-    if (!on(x, trip) || x.type !== "expense" || x.shares?.[person] == null) continue;
+    if (
+      !on(x, trip) ||
+      x.type !== "expense" ||
+      !x.shares ||
+      !Object.hasOwn(x.shares, person) ||
+      x.shares[person] == null
+    )
+      continue;
     if ((txId && x.id !== txId) || x.date < from) continue;
     const got = back[x.id]?.[person] ?? 0,
       sh = Number(x.shares[person]);
