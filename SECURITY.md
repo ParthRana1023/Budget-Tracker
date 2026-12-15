@@ -54,7 +54,7 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 ## Web App and Database
 
 - Every page is sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a `strict-origin-when-cross-origin` referrer policy and a Permissions-Policy that turns off camera, microphone, location and payment. The CSP doesn't restrict scripts yet; that needs per-request nonces.
-- Every table has row level security tied to `auth.uid()`. Links between rows (an entry's category, card, trip, goal or investment) include `user_id`, so a row can only point at the same account's rows.
+- Every table has row level security tied to `auth.uid()`, including `debts`, `debt_payments` and `net_worth_months`. Links between rows (an entry's category, card, trip, goal, investment or loan, and a loan payment's loan and entry) include `user_id`, so a row can only point at the same account's rows.
 - A push subscription moves to another account only when the request carries the same keys, which only the browser that made it holds.
 - `/api/log` takes browser error reports without signing in. It keeps a short event name and allow-listed, scrubbed fields only.
 

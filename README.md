@@ -19,6 +19,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Income**: counted once it reaches your bank. Income arriving up to 5 days early can count toward the next cycle.
 - **Cycle review**: near payday, place the leftover in the next cycle, savings or goals. A payday job applies it.
 - **Money Split**: one control to split an amount across savings, safe to spend and goals, by amount, % or ratio.
+- **What if**: try a raise, saving more, a category cut, a big purchase or extra loan payments, and see safe to spend, goal dates, the debt-free date and net worth in 12 months move before applying anything.
 
 ### Money
 
@@ -29,6 +30,8 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Multiple currencies**: 30 base currencies (ECB rates). Entries keep the rate from the day the cycle started; a new base starts next cycle.
 - **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Interest and maturity reminders, value charts with projections, and close with a gain or loss.
 - **Goals**: sub-goals, optional end dates, money from savings, and spending a reached goal without touching safe to spend.
+- **Debts**: loans with their EMI, interest and payoff date. Log EMIs by hand or through the loan's bill (never twice), add prepayments, and save a payoff plan (avalanche or snowball) with an extra amount a month.
+- **Net worth**: bank, cash, investments and money owed to you, less card dues, loans and what you owe. Why it changed, a 12-month chart, and months you fill in by hand.
 
 ### Sharing
 
@@ -43,10 +46,11 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Bank message drafts**: an iOS Shortcut sends bank texts in as drafts (never entries) to review and log. Duplicates are dropped.
 - **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap, top payees and next-cycle suggestions.
 - **No-spend streaks**, **category alerts** when a category runs above your usual, and **recaps** for each cycle and year, shareable as an image with amounts hidden by default.
+- **Nudges** (push): spending ahead of pace, a bill that went up, loan milestones (half paid, 3 EMIs left, paid off) and monthly net worth.
 
 ### App
 
-- **One app shell**: Dashboard, Reports, Trips, Investments and People switch in place, with Back and Forward working.
+- **One app shell**: Dashboard, Reports, Trips, Investments, Debts and People switch in place, with Back and Forward working.
 - **Phone-first PWA**: bottom navigation and sheets, installable, offline-safe (no amounts while offline), with optional push reminders.
 - **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
 - **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them.
@@ -273,7 +277,9 @@ Budget-Tracker/
 │   │   │   ├── api/            # Server endpoints (/api/auth, /api/account, /api/rates, /api/push, /api/log, /api/health, /api/ingest/sms, /api/feedback, /api/email)
 │   │   │   ├── auth/           # OAuth and token exchange callbacks, sign-out, unlock (POST)
 │   │   │   ├── dashboard/      # Safe to spend, tile groups, Until Payday, Ledger, Budgets
+│   │   │   ├── debts/          # Debts page (loans, Log EMI, payoff planner)
 │   │   │   ├── investments/    # Investments page
+│   │   │   ├── net-worth/      # Net worth page (change, split, 12-month chart, fill a month)
 │   │   │   ├── onboarding/     # 6-step interactive setup flow
 │   │   │   ├── people/         # People page (balances, settle up, recurring splits)
 │   │   │   ├── recap/          # Recaps list and each cycle or year's story
@@ -281,7 +287,7 @@ Budget-Tracker/
 │   │   │   ├── settings/       # Settings and Account management views
 │   │   │   └── trips/          # Trips page
 │   │   ├── components/         # React UI components & dialog popups
-│   │   ├── lib/                # Pure business logic (cycle, periods, money, trips, people, investments, reports, log)
+│   │   ├── lib/                # Pure business logic (cycle, periods, money, trips, people, investments, debts, net worth, what if, reports, log)
 │   │   └── utils/              # Supabase clients (client, server, middleware, admin) and email sending
 │   ├── assets/og/              # TTF copies of the app's fonts for link-preview images
 │   ├── scripts/                # Unit test runner, shared-code sync, auth email template builder

@@ -58,15 +58,12 @@ export default function AboutPage() {
         />
       </DocSection>
       <DocSection id="a-who" n={3} title="Who’s behind it">
-        <p>
-          SaveFirst is an independent project built and run in India. It’s free to use and has no investors to answer
-          to, so the only thing it’s built for is the people using it.
-        </p>
+        <p>SaveFirst is an independent project built and run in India. It’s free to use.</p>
       </DocSection>
       <DocSection id="a-talk" n={4} title="Tell us what you think">
         <p>
-          Most features started as a message from someone using the app. Bugs, ideas and complaints all go through the{" "}
-          <Link href="/contact">Contact page</Link>, or Send feedback in the account menu once you’re signed in.
+          Bugs, ideas and complaints all go through the <Link href="/contact">Contact page</Link>, or Send feedback in
+          the account menu once you’re signed in.
         </p>
         <div className="flex flex-wrap gap-2.5 pt-2">
           <Link href="/signup" className={LIME_BUTTON}>

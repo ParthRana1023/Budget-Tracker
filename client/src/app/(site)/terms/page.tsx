@@ -80,8 +80,8 @@ export default function TermsPage() {
       </DocSection>
       <DocSection id="t-price" n={6} title="Price">
         <p>
-          SaveFirst is free. If we ever add paid features, we’ll tell you at least 30 days ahead, and nothing you use
-          today will start costing money without your agreement.
+          SaveFirst is free. If we ever add paid features, we’ll tell you ahead of time, and nothing you use today will
+          start costing money without your agreement.
         </p>
       </DocSection>
       <DocSection id="t-service" n={7} title="Changes and downtime">
@@ -101,9 +101,8 @@ export default function TermsPage() {
       <DocSection id="t-liability" n={9} title="Liability">
         <p>
           SaveFirst is provided as it is. As far as the law allows, we aren’t responsible for indirect losses, or for
-          decisions you make based on numbers in the app. Our total liability to you is limited to ₹1,000. Nothing in
-          these terms limits rights you have under the Consumer Protection Act, 2019 or other law that can’t be
-          excluded.
+          decisions you make based on numbers in the app. Nothing in these terms limits rights you have under the
+          Consumer Protection Act, 2019 or other law that can’t be excluded.
         </p>
       </DocSection>
       <DocSection id="t-law" n={10} title="Law and disputes">
@@ -114,9 +113,8 @@ export default function TermsPage() {
       </DocSection>
       <DocSection id="t-changes" n={11} title="Changes to these terms">
         <p>
-          We’ll email you and show a notice in the app at least 14 days before a significant change applies. If you keep
-          using SaveFirst after that, the new terms apply. Questions go through the{" "}
-          <Link href="/contact">Contact page</Link>.
+          We’ll email you and show a notice in the app before a significant change applies. If you keep using SaveFirst
+          after that, the new terms apply. Questions go through the <Link href="/contact">Contact page</Link>.
         </p>
       </DocSection>
     </DocPage>

@@ -20,9 +20,9 @@ select is((select push_category_alerts::text || ':' || category_alert_pct || ':'
 select throws_ok($$select public.update_preferences('{"category_alert_pct": 50}')$$, 'P0001',
   'Category alerts are at 25, 40 or 60 percent above usual', 'only 25, 40 or 60');
 select throws_ok($$select public.update_preferences('{"category_alert_min": -1}')$$, 'P0001',
-  'Enter a minimum amount of 0 or more', 'no negative minimum');
+  'Enter an amount of 0 or more', 'no negative minimum');
 select throws_ok($$select public.update_preferences('{"category_alert_min": "500"}')$$, 'P0001',
-  'Enter a minimum amount of 0 or more', 'the minimum is a number');
+  'Enter an amount of 0 or more', 'the minimum is a number');
 select throws_ok($$select public.update_preferences('{"push_category_alerts": "yes"}')$$, 'P0001',
   'Choose on or off', 'the switch is on or off');
 

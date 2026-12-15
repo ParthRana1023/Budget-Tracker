@@ -41,9 +41,9 @@ select throws_ok($$select public.fix_entries('[]')$$, 'P0001', 'Tick at least on
 select throws_ok($$select public.fix_entries('[{"id":"6b6b6b6b-0000-0000-0000-000000000001","amount":0}]')$$, 'P0001',
   'Enter an amount above 0 for each entry.', 'amounts above 0');
 select throws_ok($$select public.fix_entries('[{"id":"6b6b6b6b-0000-0000-0000-000000000003","amount":100}]')$$, 'P0001',
-  'Only income, expenses not on a card and card bill payments can be fixed here.', 'a card spend can''t be fixed here');
+  'Only entries that moved your bank can be fixed here.', 'a card spend can''t be fixed here');
 select throws_ok($$select public.fix_entries('[{"id":"6b6b6b6b-0000-0000-0000-000000000004","amount":100}]')$$, 'P0001',
-  'Only income, expenses not on a card and card bill payments can be fixed here.', 'nor a savings transfer');
+  'Only entries that moved your bank can be fixed here.', 'nor a savings transfer');
 
 select lives_ok($$select set_config('test.undo', public.fix_entries(
   '[{"id":"6b6b6b6b-0000-0000-0000-000000000001","amount":60000},{"id":"6b6b6b6b-0000-0000-0000-000000000002","amount":990000}]')::text, true)$$,

@@ -3,7 +3,7 @@ import type { HelpTopic } from "@/lib/helpSearch.mjs";
 // Help guides (design handoff v11), steps rewritten to match the app's real labels and flows:
 // recurring items are added on Record, bonuses are other income, bank messages live under
 // Settings › Notifications, deletion is immediate. Recap sharing, email choices and unlocking a
-// paused sign-in follow the app's v11 flows.
+// paused sign-in follow the app's v11 flows. Loans, net worth and What if follow v12.
 export const HELP_TOPICS: HelpTopic[] = [
   {
     id: "h-start",
@@ -124,6 +124,53 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Record a payback",
         ["Open People and pick the person.", "Tap Settle up, then Record payment.", "Enter what they paid."],
+      ],
+    ],
+  },
+  {
+    id: "h-loans",
+    title: "Loans, net worth and what if",
+    guides: [
+      [
+        "Add a loan",
+        [
+          "Open Debts and tap Add a loan.",
+          "Enter what you borrowed, the interest, the tenure and the month of the first EMI.",
+          "Choose to add its EMI to Bills, link a bill you already have, or neither.",
+          "Check EMIs paid so far, then tap Add loan.",
+        ],
+      ],
+      [
+        "Log an EMI",
+        [
+          "Open the loan in Debts and tap Log EMI.",
+          "If its EMI is a bill, logging it records the bill too, so nothing is counted twice.",
+          "Paid extra that month? Add it in Prepaid on top.",
+        ],
+      ],
+      [
+        "Plan to be debt-free sooner",
+        [
+          "Open Debts and tap Payoff planner.",
+          "Set an extra amount a month and pick Avalanche (highest interest first) or Snowball (smallest loan first).",
+          "Tap Save plan. Your debt-free date on the Dashboard follows it.",
+        ],
+      ],
+      [
+        "Fill a month in net worth",
+        [
+          "Tap the Net worth tile on the Dashboard.",
+          "Pick a month without a number in the chart, then tap Add balances for it.",
+          "Enter what was in your bank that month, and investments or cash if you know them.",
+        ],
+      ],
+      [
+        "Try a what if",
+        [
+          "Go to Settings › Budget plan and tap Try a what if.",
+          "Turn on a change, such as saving more or a salary change, and see safe to spend, goals, your debt-free date and net worth move.",
+          "Tap Apply to take save first or salary into your plan, then choose when it starts. Cuts and purchases stay a what-if.",
+        ],
       ],
     ],
   },

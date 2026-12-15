@@ -16,6 +16,11 @@ const ESSENTIAL: Row[] = [
   ["sf_consent", "Your storage choice on this device, so we don’t ask again.", "180 days"],
   ["sf-a11y", "Settings › Accessibility: motion, text size, contrast, links, focus ring.", "Until cleared"],
   [
+    "sf-seen:… (session storage)",
+    "Plays a page’s opening animation only the first time you open it in a tab.",
+    "Until the tab closes",
+  ],
+  [
     "sf-visit-counted (session storage)",
     "Counts a visit once per tab, for the install prompt.",
     "Until the tab closes",

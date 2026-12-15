@@ -54,6 +54,24 @@ const GROUPS: FaqGroup[] = [
     ],
   },
   {
+    id: "q-loans",
+    title: "Loans and net worth",
+    qs: [
+      [
+        "How do loans fit into my budget?",
+        "Add each loan in Debts. Its EMI can be one of your fixed bills, so it’s set aside on payday like rent. Debts shows what’s left, the interest and your debt-free date.",
+      ],
+      [
+        "How is net worth worked out?",
+        "Your bank balance, cash in hand, investments and what people owe you, less card dues, loans and what you owe people. Goal money is already in your bank, so it isn’t counted twice.",
+      ],
+      [
+        "Does What if change my plan?",
+        "Not until you apply it. Save first and salary changes go back to your Budget plan, where you choose when they start; an extra loan payment is added to your payoff plan. Cuts and purchases stay a what-if.",
+      ],
+    ],
+  },
+  {
     id: "q-bank",
     title: "Bank messages and recaps",
     qs: [

@@ -53,7 +53,7 @@ const STEPS: Array<[string, string, string, string, string, string, string, stri
   [
     "ii",
     "Savings come out first",
-    "Your monthly target goes straight to your goals.",
+    "Your save-first amount is set aside before anything else.",
     "68.42%",
     "31.58%",
     "var(--lime)",

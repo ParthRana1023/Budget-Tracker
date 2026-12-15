@@ -23,7 +23,7 @@ test.describe("Policy acceptance and notices", () => {
     await setUpAccount(page);
     await page.waitForTimeout(900);
     await expect(page.getByRole("dialog", { name: /updated our Privacy policy/ })).toHaveCount(0);
-    await expect(page.getByRole("dialog", { name: "Safer sign-in and steadier saves" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Loans, net worth and what if" })).toHaveCount(0);
   });
 
   test("an older account sees the policy update, then what's new, each once", async ({ page }) => {
@@ -42,9 +42,9 @@ test.describe("Policy acceptance and notices", () => {
     await expect(policy.getByRole("link", { name: "Read the policy" })).toHaveAttribute("href", "/privacy");
     await policy.getByRole("button", { name: "Got it" }).click();
 
-    const news = page.getByRole("dialog", { name: "Safer sign-in and steadier saves" });
+    const news = page.getByRole("dialog", { name: "Loans, net worth and what if" });
     await expect(news).toBeVisible();
-    await expect(news).toContainText("What’s new · 15 Dec");
+    await expect(news).toContainText("What’s new · 16 Dec");
     await expect(news.getByRole("link", { name: "See what’s new" })).toHaveAttribute("href", "/whats-new");
     await news.getByRole("button", { name: "Dismiss" }).first().click();
     await expect(news).toHaveCount(0);

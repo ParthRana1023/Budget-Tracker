@@ -55,8 +55,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>What you enter.</strong> Income, expenses, payees, categories, bills, savings goals, payment methods
-            and the nicknames you give your cards, trips, the names of people you split costs with, investment values
-            and your settings.
+            and the nicknames you give your cards, trips, the names of people you split costs with, investment values,
+            loans and their EMIs, net worth months you fill in, and your settings.
           </li>
           <li>
             <strong>Bank messages, if you set them up.</strong> The text of each bank message your phone forwards, and
@@ -180,7 +180,7 @@ export default function PrivacyPage() {
             Protection Board of India.
           </li>
         </ul>
-        <p>We reply to every request within 30 days.</p>
+        <p>We reply to every request.</p>
       </DocSection>
       <DocSection id="p-security" n={7} title="Security">
         <p>

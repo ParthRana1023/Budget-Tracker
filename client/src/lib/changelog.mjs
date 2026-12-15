@@ -11,6 +11,41 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-16",
+    date: "2026-12-16",
+    label: "16 Dec 2026",
+    headline: "Loans, net worth and what if",
+    highlights: [
+      "Track loans, log EMIs and plan to be debt-free sooner",
+      "See your net worth and how it changed",
+      "Try a what if before changing your plan",
+    ],
+    items: [
+      [
+        "New",
+        "Debts: add your loans, log each EMI (or let its bill log it), and see what’s left, the interest and when the last EMI is.",
+      ],
+      [
+        "New",
+        "Payoff planner: pay a little extra each month, by highest interest or smallest loan first, and save the plan.",
+      ],
+      [
+        "New",
+        "Net worth: what you have less what you owe, why it changed, and a 12-month chart. Fill in a month that wasn’t tracked.",
+      ],
+      ["New", "Net worth and Debts tiles on the Dashboard."],
+      [
+        "New",
+        "What if in Settings › Budget plan: try a raise, saving more, a big purchase or paying loans faster, and see what moves before you apply it.",
+      ],
+      [
+        "New",
+        "Four push alerts: spending ahead of pace, a bill that went up, loan milestones, and your net worth on the 1st (off until you turn it on).",
+      ],
+      ["Fixed", "Fix old entries in Account balance now works for repayments, settle-ups and cash withdrawals too."],
+    ],
+  },
+  {
     id: "r-2026-12-15",
     date: "2026-12-15",
     label: "15 Dec 2026",

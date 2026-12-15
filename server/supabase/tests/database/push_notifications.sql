@@ -1,7 +1,7 @@
 -- Push subscriptions and push preferences (migration 20261123000000_push_notifications).
 begin;
 
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('55555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -35,7 +35,10 @@ select throws_ok($$select public.update_preferences('{"push_bills": "yes"}')$$, 
 
 -- ================================================================ user B, same browser
 select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
-select public.save_push_subscription('https://push.example.com/shared', 'pk3', 'au3', 'Chrome on Android');
+-- Another account takes a device over only with the same keys, which only that browser holds.
+select throws_ok($$select public.save_push_subscription('https://push.example.com/shared', 'pk3', 'au3', 'Chrome on Android')$$,
+  'P0001', 'This device gets notifications for another account', 'other keys can''t take the device');
+select public.save_push_subscription('https://push.example.com/shared', 'pk2', 'au2', 'Chrome on Android');
 select is((select count(*)::int from public.push_subscriptions), 1, 'the device now belongs to the account that turned push on');
 
 select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);

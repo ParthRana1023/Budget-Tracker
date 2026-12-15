@@ -1,15 +1,15 @@
-// The current Terms and Privacy policy (v11): the date they apply from and what changed. Used by
+// The current Terms and Privacy policy (v12): the date they apply from and what changed. Used by
 // the legal pages, the Dashboard notice (appNotices.mjs) and the policy email the hourly job sends
 // (copied to server/supabase/functions/_shared/budget by sync-shared.mjs).
 
 /** Date the current Terms and Privacy policy apply from. Change it when either changes. */
-export const POLICY_VERSION = "2026-12-13";
+export const POLICY_VERSION = "2026-12-16";
 
 /** What changed, in a few short lines (the notice and the email list these). */
 export const POLICY_POINTS = [
-  "What we keep from bank messages, and for how long",
-  "Each company we share data with, by name",
-  "Your rights under India’s data protection law",
+  "We now keep your loans, their EMIs and the net worth months you fill in",
+  "The terms no longer set a limit on our liability",
+  "We tell you about changes to these terms ahead of time",
 ];
 
 /**

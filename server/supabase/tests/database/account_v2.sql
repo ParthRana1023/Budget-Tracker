@@ -19,6 +19,7 @@ select public.log_sign_in('Account@Example.com', 'password', true, 'Chrome on ma
 select public.log_sign_in('account@example.com', 'password', false, 'Unknown', 'Pune');
 select public.log_sign_in('nobody@example.com', 'password', false);
 reset role;
+-- Both rows share one now() in this transaction, so the history is compared in city order.
 -- Only this test's users: E2E runs leave their own sign-ins in the local database.
 select is((select count(*)::int from public.sign_in_events
             where user_id in ('77777777-7777-7777-7777-777777777777', '66666666-6666-6666-6666-666666666666')),
@@ -29,7 +30,7 @@ select throws_ok($$select public.log_sign_in('account@example.com', 'password', 
   'signed-in users cannot write sign-in history');
 select set_config('request.jwt.claims',
   '{"sub":"77777777-7777-7777-7777-777777777777","email":"account@example.com","session_id":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
-select is((select string_agg(city || ':' || success, ',' order by created_at) from public.sign_in_events),
+select is((select string_agg(city || ':' || success, ',' order by city) from public.sign_in_events),
   'Mumbai:true,Pune:false', 'the user sees their own history, failed attempts too');
 
 -- ================================================================ devices
