@@ -194,3 +194,29 @@ export function lastMonthChange(input) {
   const lastEnd = addDaysStr(`${input.today.slice(0, 7)}-01`, -1);
   return changeSince(netWorthHistory({ ...input, today: lastEnd }));
 }
+
+/** Each part's phrase for the reason line: [when it raised net worth, when it lowered it]. */
+const PHRASE = {
+  bank: ["more in the bank", "less in the bank"],
+  investments: ["investments growing", "investments falling"],
+  cash: ["more cash in hand", "less cash in hand"],
+  owedToYou: ["more owed to you", "less owed to you"],
+  cards: ["card dues paid down", "higher card dues"],
+  loans: ["EMIs paying loans down", "more borrowed"],
+  youOwe: ["paying people back", "owing people more"],
+};
+
+/**
+ * The reason under the change chip ("Mostly more in the bank and EMIs paying loans down."): the
+ * two biggest parts that moved the same way as the total. Null with no change or no such part.
+ * @param {Array<{ part: string, change: number }>} parts from partChanges @param {number} change
+ */
+export function reasonLine(parts, change) {
+  if (!change) return null;
+  const top = parts
+    .filter((p) => Math.sign(p.change) === Math.sign(change))
+    .slice(0, 2)
+    .map((p) => PHRASE[/** @type {keyof typeof PHRASE} */ (p.part)]?.[p.change > 0 ? 0 : 1])
+    .filter(Boolean);
+  return top.length ? `Mostly ${top.join(" and ")}.` : null;
+}

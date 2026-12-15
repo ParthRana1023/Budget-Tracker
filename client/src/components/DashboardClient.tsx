@@ -1128,7 +1128,17 @@ export default function DashboardClient(props: DashboardClientProps) {
             onSub={setDebtSub}
           />
         ) : view === "networth" ? (
-          <NetWorth worth={worth} history={worthHistory} change={worthChange} />
+          <NetWorth
+            userId={userId}
+            today={today}
+            input={worthInput}
+            worth={worth}
+            history={worthHistory}
+            change={worthChange}
+            loans={openDebts.length}
+            act={act}
+            onGo={go}
+          />
         ) : view === "more" ? (
           <More
             plan={morePlan}

@@ -4,6 +4,7 @@ import {
   bankOn,
   changeSince,
   lastMonthChange,
+  reasonLine,
   netWorth,
   netWorthHistory,
   netWorthOn,
@@ -135,4 +136,17 @@ test("lastMonthChange: last month-end against the last tracked one; null when un
   });
   assert.equal(lastMonthChange({ ...input, today: "2026-10-03" }), null); // August end unknown
   assert.equal(lastMonthChange({ ...input, settings: {} }), null); // no bank balance
+});
+
+test("reasonLine: the two biggest parts moving with the total", () => {
+  const parts = [
+    { part: "bank", change: 15000 },
+    { part: "cards", change: -4000 },
+    { part: "loans", change: 3600 },
+    { part: "cash", change: 200 },
+  ];
+  assert.equal(reasonLine(parts, 14800), "Mostly more in the bank and EMIs paying loans down.");
+  assert.equal(reasonLine(parts, -100), "Mostly higher card dues.");
+  assert.equal(reasonLine(parts, 0), null);
+  assert.equal(reasonLine([], 500), null);
 });
