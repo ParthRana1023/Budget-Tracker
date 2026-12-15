@@ -202,64 +202,80 @@ export const categoryPush = (a, day, currency = "INR") => ({
 });
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 /** 'Mar 2027' from a date or a 'YYYY-MM' month. */
 const monthYear = (/** @type {string} */ d) => `${MON[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+/** 'March' from a date or a 'YYYY-MM' month. */
+const monthName = (/** @type {string} */ d) => MONTH[Number(d.slice(5, 7)) - 1];
+
+// v12 nudges: lock-screen copy and taps from the design handoff (Push States 3l).
 
 /**
- * Lock-screen text for everyday spending running above its usual pace (v12). Opens Reports; one
- * tag, so a later step replaces the earlier one.
- * @param {{ spent: number, usual: number, pct: number, day: number }} p @param {string} [currency]
+ * Spending ahead of an even pace through the flexible budget. Opens Budgets.
+ * @param {{ over: number, daysLeft: number, safe: number }} p @param {string} [currency]
  */
 export const pacePush = (p, currency = "INR") => ({
-  title: `Spending is ${p.pct}% above your usual pace`,
-  body: `${money(p.spent, currency)} on everyday spending by day ${p.day}, against a usual ${money(p.usual, currency)}.`,
-  url: "/reports",
+  title: "You're spending ahead of pace",
+  body: `${money(p.over, currency)} more than planned by today, with ${p.daysLeft} days to payday. ${money(p.safe, currency)} is safe to spend.`,
+  url: "/dashboard?view=budgets",
   tag: "pace",
 });
 
 /**
- * Lock-screen text for a recurring bill logged above its amount (v12). Opens Bills to update it.
- * @param {{ itemId: string, name: string, was: number, now: number, pct: number }} x @param {string} [currency]
+ * A recurring bill charged more than last time. Opens that rule in Bills & recurring.
+ * @param {{ itemId: string, name: string, was: number, now: number, date: string }} x @param {string} [currency]
  */
 export const priceUpPush = (x, currency = "INR") => ({
-  title: `${x.name} went up to ${money(x.now, currency)}`,
-  body: `It was ${money(x.was, currency)}, ${x.pct}% less. Update the bill if this is the new price.`,
-  url: "/bills",
+  title: `${x.name} went up by ${money(x.now - x.was, currency)}`,
+  body: `It's ${money(x.now, currency)} a month now, from ${dayMonth(x.date)}. Check it in Bills & recurring.`,
+  url: `/dashboard?view=bills&rule=${x.itemId}`,
   tag: `price:${x.itemId}`,
 });
 
 /**
- * Lock-screen text for a loan milestone (v12): 'p25' / 'p50' / 'p75', 'last' or 'done'. Opens Loans.
- * @param {{ debtId: string, name: string, key: string, paidPct: number, left: number, endDate: string | null, nextDue: string | null }} m
- * @param {string} [currency]
+ * A loan milestone: half paid, 3 EMIs left or paid off. Opens the loan. `today` dates the month
+ * a paid-off EMI is back in safe to spend.
+ * @param {{ debtId: string, name: string, key: string, left: number, emi: number, endDate: string | null, debtFree: string | null }} m
+ * @param {string} today @param {string} [currency]
  */
-export function debtPush(m, currency = "INR") {
+export function debtPush(m, today, currency = "INR") {
+  const title =
+    m.key === "done"
+      ? `${m.name} is paid off`
+      : m.key === "three"
+        ? `${m.name} has 3 EMIs left`
+        : `${m.name} is half paid`;
   const body =
     m.key === "done"
-      ? "No more EMIs. That money is yours again."
-      : m.key === "last"
-        ? `Last EMI${m.nextDue ? ` on ${Number(m.nextDue.slice(8))} ${MON[Number(m.nextDue.slice(5, 7)) - 1]}` : ""}, then it's done.`
-        : `${money(m.left, currency)} left${m.endDate ? `, done by ${monthYear(m.endDate)}` : ""}.`;
-  return {
-    title:
-      m.key === "done"
-        ? `${m.name} is paid off`
-        : m.key === "last"
-          ? `One EMI left on ${m.name}`
-          : `${m.name} is ${m.key.slice(1)}% paid off`,
-    body,
-    url: "/debts",
-    tag: `debt:${m.debtId}`,
-  };
+      ? `That's ${money(m.emi, currency)} a month back in safe to spend from ${monthName(addDays(`${today.slice(0, 7)}-01`, 31))}.`
+      : m.key === "three"
+        ? m.endDate
+          ? `Last EMI ${dayMonth(m.endDate)} ${m.endDate.slice(0, 4)}.`
+          : `${money(m.left, currency)} to go.`
+        : `${money(m.left, currency)} to go.${m.debtFree ? ` Debt-free by ${monthYear(m.debtFree)} with your plan.` : ""}`;
+  return { title, body, url: `/debts?loan=${m.debtId}`, tag: `debt:${m.debtId}` };
 }
 
 /**
- * Lock-screen text for last month's net worth change (v12). Opens Net worth.
- * @param {{ month: string, now: number, change: number }} c @param {string} [currency]
+ * Last month's net worth against the last tracked month before it. Opens Net worth.
+ * @param {{ month: string, now: number, from: string, change: number }} c @param {string} [currency]
  */
 export const netWorthPush = (c, currency = "INR") => ({
-  title: `Net worth ${c.change >= 0 ? "up" : "down"} ${money(Math.abs(c.change), currency)} in ${MON[Number(c.month.slice(5, 7)) - 1]}`,
-  body: `It was ${money(c.now, currency)} at the end of ${monthYear(c.month)}.`,
+  title: `${monthName(c.month)} net worth: ${money(c.now, currency)}`,
+  body: `${c.change >= 0 ? "Up" : "Down"} ${money(Math.abs(c.change), currency)} from ${monthName(c.from)}. Tap for the breakdown.`,
   url: "/net-worth",
   tag: "net-worth",
 });
@@ -352,7 +368,7 @@ export function cycleOf(settings, today) {
  * cycle_rollovers.entries, or null).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
  *   earlierAtPayday?: any[] | null, trips?: any[] }} input trips: as in buildCycleModel
- * @returns {{ safe: number, cycleEnd: string, cycleStart: string }}
+ * @returns {{ safe: number, cycleEnd: string, cycleStart: string, flexSpent: number, paceDiff: number, daysRemaining: number }}
  */
 export function safeNow({
   settings,
@@ -383,7 +399,15 @@ export function safeNow({
     lastCycleChange: change,
     trips,
   });
-  return { safe: model.safe, cycleEnd: period.endStr, cycleStart: period.startStr };
+  return {
+    safe: model.safe,
+    cycleEnd: period.endStr,
+    cycleStart: period.startStr,
+    // For the spending pace nudge (nudges.mjs overallPace).
+    flexSpent: model.flexSpent,
+    paceDiff: model.paceDiff,
+    daysRemaining: period.daysRemaining,
+  };
 }
 
 /** "30 Nov" from 'YYYY-MM-DD'. @param {string} date */

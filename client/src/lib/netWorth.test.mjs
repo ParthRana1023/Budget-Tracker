@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bankOn, lastMonthChange, netWorth, netWorthHistory, netWorthOn } from "./netWorth.mjs";
+import {
+  bankOn,
+  changeSince,
+  lastMonthChange,
+  netWorth,
+  netWorthHistory,
+  netWorthOn,
+  partChanges,
+} from "./netWorth.mjs";
 
 const settings = { balance_amount: 50000, balance_as_of: "2026-10-01" };
 const CARD = { id: "c1", name: "Regalia", statement_day: 20, due_day: 5, opening_balance: 0 };
@@ -31,6 +39,7 @@ const input = {
   investments: [fd],
   cards: [CARD],
   debts: [loan],
+  payments: [{ debt_id: "l1", date: "2026-10-01", amount: 10000 }],
   goalMoney: 200000,
   today: "2026-11-15",
 };
@@ -56,7 +65,8 @@ test("no starting balance: no total, parts still shown", () => {
   const n = netWorth({ ...input, settings: {} });
   assert.equal(n.total, null);
   assert.equal(n.bank, null);
-  assert.equal(n.liabilities.loans, 80000); // EMIs on 1 Oct and 1 Nov
+  assert.equal(n.liabilities.loans, 90000); // the 1 Nov EMI isn't logged yet
+  assert.equal(n.withoutBank, n.assetsTotal - n.liabilitiesTotal);
 });
 
 test("cash in hand: forward from the count, backward to when tracking began, 0 before", () => {
@@ -85,7 +95,44 @@ test("history: month ends, running month as of today, null where the bank isn't 
   assert.equal(h[2].total, 13000);
 });
 
-test("lastMonthChange: last month-end against the one before; null when unknown", () => {
-  assert.deepEqual(lastMonthChange(input), { month: "2026-10", now: 13000, before: -50000, change: 63000 });
+test("history: a month filled in by hand fills a gap, loans from Debts", () => {
+  const h = netWorthHistory({ ...input, manualMonths: [{ month: "2026-08", bank: 60000, investments: 5000 }] }, 4);
+  assert.deepEqual(h[0], { month: "2026-08", date: "2026-08-31", total: 65000, manual: true });
+  assert.equal(h[1].manual, false);
+});
+
+test("changeSince: against the last tracked month, skipping gaps", () => {
+  const pt = (month, total) => ({ month, date: `${month}-28`, total, manual: false });
+  assert.deepEqual(changeSince([pt("2026-08", 100), pt("2026-09", null), pt("2026-10", 250)]), {
+    month: "2026-10",
+    now: 250,
+    from: "2026-08",
+    before: 100,
+    change: 150,
+    skipped: true,
+  });
+  assert.equal(changeSince([pt("2026-09", null), pt("2026-10", 250)]), null);
+  assert.equal(changeSince([pt("2026-09", 100), pt("2026-10", null)]), null);
+});
+
+test("partChanges: biggest first, a loan paid down counts as a gain", () => {
+  const a = netWorthOn(input, "2026-09-30");
+  const b = netWorthOn(input, "2026-10-31");
+  const parts = partChanges(a, b);
+  assert.deepEqual(parts[0], { part: "bank", change: 47000 });
+  assert.ok(parts.some((p) => p.part === "loans" && p.change === 10000));
+  assert.ok(parts.every((p) => p.change !== 0));
+});
+
+test("lastMonthChange: last month-end against the last tracked one; null when unknown", () => {
+  assert.deepEqual(lastMonthChange(input), {
+    month: "2026-10",
+    now: 13000,
+    from: "2026-09",
+    before: -50000,
+    change: 63000,
+    skipped: false,
+  });
   assert.equal(lastMonthChange({ ...input, today: "2026-10-03" }), null); // August end unknown
+  assert.equal(lastMonthChange({ ...input, settings: {} }), null); // no bank balance
 });

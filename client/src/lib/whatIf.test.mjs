@@ -15,79 +15,115 @@ const entries = [
   eat("2026-07-05", 9999), // older than 3 cycles
   eat("2026-11-03", 700), // this cycle: not usual yet
 ];
-const loan = { id: "l", name: "Car", principal: 300000, rate: 10, tenure_months: 36, start_date: "2026-01-10" };
+const loan = {
+  id: "l",
+  name: "Car",
+  principal: 300000,
+  rate: 10,
+  tenure_months: 36,
+  start_date: "2026-01-10",
+  paid_before: 10,
+};
 const goals = [
-  { id: "g1", name: "Bike", remaining: 12000, monthlyPace: 1000 },
-  { id: "g2", name: "Done", remaining: 0, monthlyPace: 500 },
+  { id: "g1", name: "Bike", remaining: 12000, target: "2027-06-01" },
+  { id: "g2", name: "Done", remaining: 0, target: "2027-01-01" },
+  { id: "g3", name: "Laptop", remaining: 8000, target: "2027-03-01" },
 ];
-const input = { settings, entries, today, period, safe: 30000, debts: [loan], goals, netWorthNow: 100000 };
+// Pay 1,00,000, save first 20%, fixed bills 30,000: 50,000 planned a cycle. 19,000 a month goes to
+// investments, so goals get 1,000.
+const input = {
+  settings,
+  entries,
+  today,
+  period,
+  safe: 30000,
+  fixed: 30000,
+  investMonthly: 19000,
+  debts: [loan],
+  payments: [],
+  goals,
+  netWorthNow: 100000,
+};
 
 test("usualSpend: average of the last 3 finished cycles, trips left out", () => {
   assert.equal(usualSpend("eat", entries, settings, today), 1000);
   assert.equal(usualSpend("none", entries, settings, today), 0);
 });
 
-test("no levers: after equals before everywhere", () => {
+test("no levers: after equals before; goals fill by target date, tagged against it", () => {
   const r = whatIf(input);
-  for (const k of ["safeThisCycle", "netWorth12"]) assert.equal(r[k].before, r[k].after, k);
-  assert.deepEqual(r.perCycle.saved.before, r.perCycle.saved.after);
-  assert.deepEqual(r.perCycle.spend.before, r.perCycle.spend.after);
+  assert.deepEqual(r.safe.now, { before: 30000, after: 30000 });
+  assert.deepEqual(r.safe.next, { before: 50000, after: 50000, month: "2026-12" });
+  assert.equal(r.safe.overRoom, false);
+  assert.equal(r.netWorth12.before, r.netWorth12.after);
   assert.equal(r.debtFree.before, r.debtFree.after);
   assert.equal(r.debtFree.monthsSooner, 0);
-  assert.equal(r.goals.length, 1); // finished goals left out
-  assert.equal(r.goals[0].before, r.goals[0].after);
+  // Finished goals left out; the Laptop (due first) fills first.
+  assert.deepEqual(
+    r.goals.map((g) => [g.name, g.before, g.after, g.monthsLate]),
+    [
+      ["Laptop", "2027-07", "2027-07", 4],
+      ["Bike", "2028-07", "2028-07", 13],
+    ],
+  );
+  assert.equal(r.goalsSooner, 0);
 });
 
-test("cutting a category saves its share of the usual and brings goals forward", () => {
-  const r = whatIf(input, { cut: [{ categoryId: "eat", pct: 30 }] });
-  assert.equal(r.freed, 300);
-  assert.deepEqual(r.perCycle.saved, { before: 20000, after: 20300 });
-  assert.equal(r.safeThisCycle.after, 30000);
+test("cut toward goals: less safe to spend, goals sooner; spent elsewhere changes nothing", () => {
+  const r = whatIf(input, { cut: { categoryId: "eat", pct: 30, toGoals: true } });
+  assert.equal(r.cut.freed, 300);
+  assert.equal(r.safe.next.after, 49700);
+  assert.equal(r.goals[0].after, "2027-06");
+  assert.equal(r.goalsSooner, r.goals[1].monthsSooner);
+  assert.ok(r.goalsSooner >= 1);
   assert.equal(r.netWorth12.after - r.netWorth12.before, 12 * 300);
-  assert.ok(r.goals[0].monthsSooner > 0);
+  const elsewhere = whatIf(input, { cut: { categoryId: "eat", pct: 30 } });
+  assert.equal(elsewhere.safe.next.after, 50000);
+  assert.equal(elsewhere.netWorth12.after, elsewhere.netWorth12.before);
 });
 
-test("save first: applies this cycle; goals get the extra", () => {
+test("save first: next cycle's safe to spend and goal dates; this cycle stays live", () => {
   const r = whatIf(input, { saveFirst: { pct: 30 } });
-  assert.equal(r.safeThisCycle.after, 20000);
-  assert.deepEqual(r.perCycle.saved, { before: 20000, after: 30000 });
-  assert.equal(r.goals[0].before, "2027-11"); // 12 months at 1,000
-  assert.equal(r.goals[0].after, "2027-01"); // 12,000 at 11,000 a month: 2 months
-  const amt = whatIf(input, { saveFirst: { amount: 15000 } });
-  assert.equal(amt.safeThisCycle.after, 35000);
+  assert.equal(r.safe.now.after, 30000);
+  assert.equal(r.safe.next.after, 40000);
+  assert.equal(r.goals[0].after, "2026-12"); // 11,000 a month to goals
+  assert.equal(r.goals[1].after, "2027-01");
+  assert.equal(r.goals[0].monthsLate, -3);
+  assert.equal(r.netWorth12.after - r.netWorth12.before, 12 * 10000);
+  assert.equal(whatIf(input, { saveFirst: { amount: 15000 } }).safe.next.after, 55000);
 });
 
-test("salary: from the next cycle; only the saved part adds to net worth", () => {
-  const r = whatIf(input, { salary: 120000 });
-  assert.equal(r.safeThisCycle.after, 30000);
-  assert.deepEqual(r.perCycle.saved, { before: 20000, after: 24000 });
-  assert.deepEqual(r.perCycle.spend, { before: 80000, after: 96000 });
-  assert.equal(r.netWorth12.after - r.netWorth12.before, 12 * 4000);
+test("salary: from the chosen month; the later cycle shows it", () => {
+  const r = whatIf(input, { salary: { amount: 120000, from: "2027-01" } });
+  assert.equal(r.safe.next.after, 50000); // December is before the raise
+  assert.deepEqual(r.safe.later, { month: "2027-01", after: 66000 });
+  assert.equal(r.netWorth12.after - r.netWorth12.before, 11 * 4000);
 });
 
-test("one-off purchase: off this cycle only when in it; off net worth within a year", () => {
-  const now = whatIf(input, { oneOff: { amount: 5000, date: "2026-11-20" } });
-  assert.equal(now.safeThisCycle.after, 25000);
+test("one-off purchase: off this cycle or next, and off net worth; too big is over room", () => {
+  const now = whatIf(input, { oneOff: { amount: 5000, when: "this" } });
+  assert.equal(now.safe.now.after, 25000);
+  assert.equal(now.safe.next.after, 50000);
   assert.equal(now.netWorth12.after - now.netWorth12.before, -5000);
-  const later = whatIf(input, { oneOff: { amount: 5000, date: "2027-03-01" } });
-  assert.equal(later.safeThisCycle.after, 30000);
-  assert.equal(later.netWorth12.after - later.netWorth12.before, -5000);
-  const far = whatIf(input, { oneOff: { amount: 5000, date: "2028-01-01" } });
-  assert.equal(far.netWorth12.after, far.netWorth12.before);
+  const next = whatIf(input, { oneOff: { amount: 5000, when: "next" } });
+  assert.equal(next.safe.now.after, 30000);
+  assert.equal(next.safe.next.after, 45000);
+  assert.equal(whatIf(input, { oneOff: { amount: 60000, when: "next" } }).safe.overRoom, true);
 });
 
-test("extra loan payment: debt-free sooner, less interest, out of spending money", () => {
-  const r = whatIf(input, { extraDebt: 5000 });
+test("extra loan payment: on top of the saved plan; debt-free sooner, less interest", () => {
+  const withPlan = { ...input, settings: { ...settings, payoff_extra: 2000 } };
+  const r = whatIf(withPlan, { extraDebt: 5000 });
   assert.ok(r.debtFree.monthsSooner > 0);
   assert.ok(r.debtFree.interestSaved > 0);
-  assert.equal(r.safeThisCycle.after, 25000);
-  assert.equal(r.perCycle.spend.after, 75000);
-  assert.equal(r.netWorth12.after - r.netWorth12.before, 12 * 5000);
+  assert.equal(r.safe.next.before, 48000); // the saved plan's extra comes off already
+  assert.equal(r.safe.next.after, 43000);
+  assert.ok(r.netWorth12.after > r.netWorth12.before);
 });
 
-test("net worth unknown stays unknown; no loans: debt-free today, nothing saved", () => {
+test("net worth unknown stays unknown; no loans: no debt-free card, extra ignored", () => {
   const r = whatIf({ ...input, netWorthNow: null, debts: [] }, { extraDebt: 1000 });
   assert.deepEqual(r.netWorth12, { before: null, after: null });
-  assert.deepEqual([r.debtFree.before, r.debtFree.after], [today, today]);
-  assert.equal(r.debtFree.interestSaved, 0);
+  assert.equal(r.debtFree, null);
+  assert.equal(r.safe.next.after, 50000);
 });

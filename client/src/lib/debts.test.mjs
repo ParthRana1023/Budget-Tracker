@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dueDate, emiFor, emiOf, missedEmis, outstanding, payoff, payoffPlan, schedule } from "./debts.mjs";
+import { dueCount, dueDate, emiFor, emiOf, outstanding, payoff, payoffPlan, schedule, startFor } from "./debts.mjs";
 
 const L = 100; // minor units per rupee
 // ₹10 lakh at 9% for 20 years: banks quote an EMI of ₹8,997.26.
 const home = { id: "h", name: "Home", principal: 10_00_000 * L, rate: 9, tenure_months: 240, start_date: "2026-01-10" };
-const pay = (date, amount, debt_id = "h") => ({ type: "expense", amount, date, debt_id });
+const pay = (date, prepaid = 0, debt_id = "h") => ({ debt_id, date, amount: 899726, prepaid });
 
 test("emiFor matches the bank figure and handles 0%", () => {
   assert.equal(emiFor(home.principal, 9, 240), 899726);
@@ -14,52 +14,55 @@ test("emiFor matches the bank figure and handles 0%", () => {
   assert.equal(emiOf({ ...home, emi: 900000 }), 900000);
 });
 
-test("schedule runs the full tenure and ends at 0", () => {
+test("schedule runs the full tenure and ends at 0; startFor and dueCount", () => {
   const rows = schedule(home);
   assert.equal(rows.length, 240);
   assert.equal(rows[0].date, "2026-02-10");
   assert.equal(rows[0].interest, 750000); // 0.75% (9% / 12) of ₹10L
   assert.equal(rows.at(-1).balance, 0);
   assert.ok(rows.at(-1).emi <= 899726);
+  assert.ok(rows.every((r) => !r.logged));
+  assert.equal(startFor("2026-02-10"), "2026-01-10");
+  assert.equal(dueCount(home, "2026-02-09"), 0);
+  assert.equal(dueCount(home, "2026-12-10"), 11);
 });
 
-test("outstanding: full before the first EMI, 0 before start and once closed", () => {
+test("outstanding counts only logged EMIs: 0 before start, full until one is logged", () => {
   assert.equal(outstanding(home, [], "2026-01-05"), 0);
   assert.equal(outstanding(home, [], "2026-02-01"), home.principal);
-  assert.equal(outstanding(home, [], "2026-02-10"), home.principal - (899726 - 750000));
+  // Due on 10 Feb but not logged: still the full amount.
+  assert.equal(outstanding(home, [], "2026-03-01"), home.principal);
+  assert.equal(outstanding(home, [pay("2026-02-11")], "2026-03-01"), home.principal - (899726 - 750000));
+  assert.equal(outstanding(home, [pay("2026-02-11")], "2026-02-10"), home.principal); // paid the day after
+  // EMIs paid before tracking count from their due dates.
+  const old = { ...home, paid_before: 2 };
+  assert.equal(outstanding(old, [], "2026-02-15"), schedule(old)[0].balance);
+  assert.equal(outstanding(old, [], "2026-06-01"), schedule(old)[1].balance);
   assert.equal(outstanding({ ...home, closed_on: "2030-01-01" }, [], "2030-06-01"), 0);
 });
 
 test("a prepayment shortens the loan and keeps the EMI", () => {
   const today = "2027-03-01";
-  const plain = payoff(home, [], today);
-  const pre = payoff(home, [pay("2027-01-12", 899726 + 2_00_000 * L)], today);
+  const base = { ...home, paid_before: 11 };
+  const plain = payoff(base, [pay("2027-01-12")], today);
+  const pre = payoff(base, [pay("2027-01-12", 2_00_000 * L)], today);
   assert.equal(pre.emi, plain.emi);
+  assert.equal(pre.logged, 12);
   // Less interest after the prepayment, so the same EMI clears more than ₹2L extra.
-  assert.ok(pre.left < plain.left - 2_00_000 * L);
+  assert.ok(pre.left <= plain.left - 2_00_000 * L);
   assert.ok(pre.monthsLeft < plain.monthsLeft - 30);
   assert.ok(pre.interestLeft < plain.interestLeft);
+  assert.equal(schedule(base, [pay("2027-01-12", 2_00_000 * L)])[11].paidOn, "2027-01-12");
 });
 
-test("payments map to the nearest EMI date", () => {
-  // Paid two days early for EMI 3 (10 Apr): no extra, nothing missed.
-  const e = [pay("2026-02-10", 899726), pay("2026-03-10", 899726), pay("2026-04-08", 899726)];
-  assert.deepEqual(missedEmis(home, e, "2026-04-20"), []);
-  assert.equal(
-    schedule(home, e)
-      .slice(0, 3)
-      .reduce((s, r) => s + r.extra, 0),
-    0,
-  );
-});
-
-test("missed EMIs are flagged only once payments are logged, after the grace days", () => {
-  assert.deepEqual(missedEmis(home, [], "2026-09-01"), []);
-  const e = [pay("2026-02-10", 899726), pay("2026-03-10", 899726)];
-  assert.deepEqual(missedEmis(home, e, "2026-04-14"), []); // 4 days after 10 Apr
-  assert.deepEqual(missedEmis(home, e, "2026-04-16"), ["2026-04-10"]);
-  // A short payment counts as missed too.
-  assert.deepEqual(missedEmis(home, [...e, pay("2026-04-10", 500000)], "2026-04-16"), ["2026-04-10"]);
+test("late: the next unlogged EMI's date has come", () => {
+  const e = [pay("2026-02-10"), pay("2026-03-10")];
+  const p = payoff(home, e, "2026-04-09");
+  assert.equal(p.nextDue, "2026-04-10");
+  assert.equal(p.late, false);
+  assert.equal(payoff(home, e, "2026-04-10").late, true);
+  // Logging catches up in order, even when paid late.
+  assert.equal(payoff(home, [...e, pay("2026-04-20")], "2026-04-20").late, false);
 });
 
 test("payoff: closed, not started, and an EMI that never clears the interest", () => {
@@ -67,31 +70,35 @@ test("payoff: closed, not started, and an EMI that never clears the interest", (
   assert.equal(closed.left, 0);
   assert.equal(closed.paidPct, 100);
   assert.equal(closed.nextDue, null);
+  assert.equal(closed.done, true);
 
   const later = payoff(home, [], "2025-12-01");
   assert.equal(later.left, home.principal);
   assert.equal(later.paidPct, 0);
   assert.equal(later.nextDue, "2026-02-10");
+  assert.equal(later.late, false);
 
   const stuck = payoff({ ...home, emi: 700000 }, [], "2026-06-01");
   assert.equal(stuck.monthsLeft, null);
   assert.equal(stuck.endDate, null);
   assert.equal(stuck.interestLeft, null);
-  assert.equal(stuck.nextDue, "2026-06-10");
+  assert.equal(stuck.nextDue, "2026-02-10");
 });
 
-test("payoff: paid off on schedule", () => {
-  const p = payoff(home, [], dueDate(home, 240));
+test("payoff: paid off once every EMI is logged", () => {
+  const p = payoff({ ...home, paid_before: 240 }, [], dueDate(home, 240));
   assert.equal(p.left, 0);
   assert.equal(p.monthsLeft, 0);
   assert.equal(p.nextDue, null);
+  assert.equal(p.done, true);
 });
 
-test("payoffPlan: one loan, no extra = baseline", () => {
-  const p = payoffPlan([home], [], "2026-07-01", 0);
+test("payoffPlan: one loan, no extra = baseline, from what's left after logged EMIs", () => {
+  const p = payoffPlan([{ ...home, paid_before: 5 }], [], "2026-07-01", 0);
   assert.equal(p.monthsSaved, 0);
   assert.equal(p.interestSaved, 0);
   assert.equal(p.months, 235);
+  assert.ok(p.repaid12 > 0 && p.repaid12 === p.baseline.repaid12);
 });
 
 test("payoffPlan: freed EMIs roll over; extra saves time and interest", () => {
@@ -109,7 +116,9 @@ test("payoffPlan: freed EMIs roll over; extra saves time and interest", () => {
   assert.ok(ava.monthsSaved > 0 && ava.interestSaved > 0);
   assert.ok(ava.interest <= snow.interest);
   assert.equal(snow.order[0].id, "p"); // smallest balance clears first
-  assert.ok(ava.debtFreeDate);
+  assert.ok(snow.order[0].was >= snow.order[0].endDate);
+  assert.ok(ava.debtFreeDate < ava.baseline.debtFreeDate);
+  assert.ok(ava.repaid12 > none.repaid12);
 });
 
 test("payoffPlan skips closed and future loans", () => {

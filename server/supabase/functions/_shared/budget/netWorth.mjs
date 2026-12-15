@@ -4,7 +4,8 @@
 // month-end values), card dues (cards.mjs), loans (debts.mjs) and People balances (people.mjs).
 // Goal money is already in the bank, so it is shown as part of it and never added (D6).
 // History is worked out from these, not stored (D3). A day with no known bank balance has no
-// total: before a starting balance is set, or before the first logged entry. Never a guess.
+// total: before a starting balance is set, or before the first logged entry. Never a guess. A
+// month the user filled in by hand (net_worth_months, plans/v12-ui-plan.md U3) is kept as typed.
 
 import { bankSign, trackedBalance } from "./accountBalance.mjs";
 import { bankEntries, cashInHand, cashSign, cashTracked, sinceCount } from "./cash.mjs";
@@ -16,12 +17,15 @@ import { addMonths, bankMoves } from "./investments.mjs";
 import { peopleBal, peopleItems } from "./people.mjs";
 
 /**
+ * @typedef {{ month: string, bank: number, investments?: number, cash?: number, cards?: number }} ManualMonth
  * @typedef {{ settings: any, entries: any[], investments?: any[], interest?: any[], values?: any[],
- *   cards?: any[], debts?: import("./debts.mjs").Debt[], goalMoney?: number, today: string }} Input
- * @typedef {{ date: string, total: number | null, bank: number | null, goals: number,
+ *   cards?: any[], debts?: import("./debts.mjs").Debt[], payments?: import("./debts.mjs").Payment[],
+ *   manualMonths?: ManualMonth[], goalMoney?: number, today: string }} Input
+ * @typedef {{ date: string, total: number | null, withoutBank: number, bank: number | null, goals: number,
  *   assets: { bank: number, cash: number, investments: number, owedToYou: number },
  *   liabilities: { cards: number, loans: number, youOwe: number },
  *   assetsTotal: number, liabilitiesTotal: number }} NetWorth
+ * @typedef {{ month: string, date: string, total: number | null, manual: boolean }} Point
  */
 
 /** Last day of the month of `date`. */
@@ -77,7 +81,7 @@ function cashOn(/** @type {any} */ settings, /** @type {any[]} */ entries, /** @
  * @param {Input} input @param {string} date @returns {NetWorth}
  */
 export function netWorthOn(input, date) {
-  const { settings, investments = [], interest = [], values = [], cards = [], debts = [] } = input;
+  const { settings, investments = [], interest = [], values = [], cards = [], debts = [], payments = [] } = input;
   const entries = input.entries.filter((t) => t.date <= date);
   const bank = bankOn(settings, input.entries, investments, date);
   const people = [...peopleBal(peopleItems(entries)).values()];
@@ -91,7 +95,7 @@ export function netWorthOn(input, date) {
   };
   const liabilities = {
     cards: cardsSummary(cards, entries, date).total,
-    loans: debts.reduce((s, d) => s + outstanding(d, entries, date), 0),
+    loans: debts.reduce((s, d) => s + outstanding(d, payments, date), 0),
     youOwe: people.reduce((s, p) => s + p.owe, 0),
   };
   const assetsTotal = Object.values(assets).reduce((s, x) => s + x, 0);
@@ -99,6 +103,8 @@ export function netWorthOn(input, date) {
   return {
     date,
     total: bank == null ? null : assetsTotal - liabilitiesTotal,
+    // What it comes to with the bank left out ("Without the bank it's ₹x").
+    withoutBank: assetsTotal - assets.bank - liabilitiesTotal,
     bank,
     goals: Math.max(0, Math.min(Number(input.goalMoney ?? 0), bank ?? 0)),
     assets,
@@ -113,29 +119,78 @@ export const netWorth = (input) => netWorthOn(input, input.today);
 
 /**
  * Month-end points for the last `months` months, oldest first; the running month is as of today.
- * A point's total is null where the bank balance isn't known.
- * @param {Input} input @param {number} [months]
- * @returns {Array<{ month: string, date: string, total: number | null }>}
+ * A month filled in by hand counts its bank, investments and cash less its card dues and the loans
+ * at that month's end. A point's total is null where neither gives a bank balance (a gap).
+ * @param {Input} input @param {number} [months] @returns {Point[]}
  */
 export function netWorthHistory(input, months = 12) {
+  const manual = new Map((input.manualMonths ?? []).map((m) => [m.month, m]));
   const out = [];
   for (let k = months - 1; k >= 0; k--) {
     const end = monthEnd(addMonths(`${input.today.slice(0, 7)}-01`, -k));
     const date = end > input.today ? input.today : end;
-    out.push({ month: date.slice(0, 7), date, total: netWorthOn(input, date).total });
+    const month = date.slice(0, 7);
+    const m = manual.get(month);
+    if (m) {
+      const loans = (input.debts ?? []).reduce((s, d) => s + outstanding(d, input.payments ?? [], date), 0);
+      const total = Number(m.bank) + Number(m.investments ?? 0) + Number(m.cash ?? 0) - Number(m.cards ?? 0) - loans;
+      out.push({ month, date, total, manual: true });
+    } else out.push({ month, date, total: netWorthOn(input, date).total, manual: false });
   }
   return out;
 }
 
 /**
- * Change over the last finished month (the monthly nudge): the month-end before last to last
- * month's end. Null when either is unknown.
+ * The last point against the last tracked month before it ("+₹21,340 since October"). `skipped`
+ * when that isn't the month just before (a gap in between). Null when either is unknown.
+ * @param {Point[]} history
+ */
+export function changeSince(history) {
+  const now = history.at(-1);
+  if (now?.total == null) return null;
+  const i = history.slice(0, -1).findLastIndex((p) => p.total != null);
+  if (i < 0) return null;
+  const was = history[i];
+  return {
+    month: now.month,
+    now: now.total,
+    from: was.month,
+    before: /** @type {number} */ (was.total),
+    change: now.total - /** @type {number} */ (was.total),
+    skipped: i < history.length - 2,
+  };
+}
+
+/**
+ * What moved net worth between two dates, biggest first (for the reason line): each part's
+ * change, signed by its effect on the total (a loan paid down is positive). Zero changes left out.
+ * @param {NetWorth} a earlier @param {NetWorth} b later
+ * @returns {Array<{ part: string, change: number }>}
+ */
+export function partChanges(a, b) {
+  const parts = [
+    ...Object.keys(b.assets).map((k) => ({
+      part: k,
+      change:
+        b.assets[/** @type {keyof NetWorth["assets"]} */ (k)] - a.assets[/** @type {keyof NetWorth["assets"]} */ (k)],
+    })),
+    ...Object.keys(b.liabilities).map((k) => ({
+      part: k,
+      change:
+        a.liabilities[/** @type {keyof NetWorth["liabilities"]} */ (k)] -
+        b.liabilities[/** @type {keyof NetWorth["liabilities"]} */ (k)],
+    })),
+  ];
+  return parts.filter((p) => p.change !== 0).sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
+}
+
+/**
+ * Last finished month against the last tracked month before it (the monthly push on the 1st).
+ * Null while there's no bank balance, or when either month is unknown.
  * @param {Input} input
  */
 export function lastMonthChange(input) {
+  if (input.settings?.balance_amount == null) return null;
   const lastEnd = addDaysStr(`${input.today.slice(0, 7)}-01`, -1);
-  const prevEnd = addDaysStr(`${lastEnd.slice(0, 7)}-01`, -1);
-  const now = netWorthOn(input, lastEnd).total;
-  const before = netWorthOn(input, prevEnd).total;
-  return now == null || before == null ? null : { month: lastEnd.slice(0, 7), now, before, change: now - before };
+  return changeSince(netWorthHistory({ ...input, today: lastEnd }));
 }

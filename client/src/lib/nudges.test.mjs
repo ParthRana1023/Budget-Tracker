@@ -2,83 +2,72 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { debtMilestones, netWorthDue, overallPace, priceUps } from "./nudges.mjs";
 
-// Payday on the 1st: cycles are calendar months. Today is 12 Dec 2026, day 12.
-const SETTINGS = { month_start_day: 1, plan_changes: [] };
-const CATS = [
-  { id: "food", name: "Food", type: "flexible" },
-  { id: "fun", name: "Fun", type: "flexible" },
-  { id: "rent", name: "Rent", type: "fixed" },
-];
-const ex = (date, amount, category_id = "food", over = {}) => ({ type: "expense", date, amount, category_id, ...over });
-// Usual everyday spend by day 12: 400 (Sep 300, Oct 400, Nov 500); rent is fixed and left out.
-const HISTORY = [
-  ex("2026-09-01", 30000),
-  ex("2026-10-01", 40000),
-  ex("2026-11-01", 50000),
-  ex("2026-11-02", 900000, "rent"),
-];
-const pace = (now, over = {}) =>
-  overallPace({
-    transactions: [...HISTORY, ...now],
-    categories: CATS,
-    settings: SETTINGS,
-    today: "2026-12-12",
-    minAmount: 10000,
-    ...over,
+test("overallPace: 15% and ₹1,000 ahead of an even pace, not in the last 3 days", () => {
+  // Even pace by today 20,000.00; spent 24,000.00: 4,000.00 (20%) over.
+  const model = (spent, expected = 2000000) => ({ flexSpent: spent, paceDiff: expected - spent, safe: 900000 });
+  assert.deepEqual(overallPace(model(2400000), { daysRemaining: 12 }), {
+    over: 400000,
+    pct: 20,
+    daysLeft: 12,
+    safe: 900000,
   });
-
-test("overallPace: all everyday categories together, in steps of 25% and 50%", () => {
-  assert.deepEqual(pace([ex("2026-12-03", 50000), ex("2026-12-04", 10000, "fun")]), {
-    cycleStart: "2026-12-01",
-    day: 12,
-    spent: 60000,
-    usual: 40000,
-    pct: 50,
-    step: 50,
-  });
-  assert.equal(pace([ex("2026-12-03", 52000)])?.step, 25);
-  assert.equal(pace([ex("2026-12-03", 48000)]), null); // 20%
-  assert.equal(pace([ex("2026-12-03", 48000, "food"), ex("2026-12-04", 900000, "rent")]), null); // rent doesn't count
-  assert.equal(pace([ex("2026-12-03", 60000)], { minAmount: 50000 }), null); // under the minimum over
-  assert.equal(pace([ex("2026-12-02", 90000)], { today: "2026-12-04" }), null); // before day 5
+  assert.equal(overallPace(model(2250000), { daysRemaining: 12 }), null); // 12.5%
+  assert.equal(overallPace(model(690000, 600000), { daysRemaining: 12 }), null); // 15% but only ₹900 over
+  assert.equal(overallPace(model(2400000), { daysRemaining: 3 }), null); // payday is close
+  assert.equal(overallPace(model(150000, 0), { daysRemaining: 20 }), null); // no flexible budget
+  assert.equal(overallPace({ ...model(2400000), safe: -5 }, { daysRemaining: 12 }).safe, 0);
 });
 
-test("priceUps: a bill logged this week 5% and 10.00 over its amount", () => {
+test("priceUps: this week's bill 5% and ₹50 above the time before", () => {
   const items = [
-    { id: "net", name: "Fibernet", type: "expense", amount: 70000 },
-    { id: "pay", name: "Salary", type: "income", amount: 70000 },
+    { id: "net", name: "Fibernet", type: "expense" },
+    { id: "pay", name: "Salary", type: "income" },
   ];
-  const bill = (amount, date = "2026-12-10", over = {}) => ({
+  const bill = (amount, date, over = {}) => ({
     type: "expense",
     amount,
     date,
-    external_id: "recurring:net:2026-12",
+    external_id: `recurring:net:${date.slice(0, 7)}`,
     ...over,
   });
   const run = (transactions) => priceUps({ transactions, recurringItems: items, today: "2026-12-12" });
-  assert.deepEqual(run([bill(80000)]), [{ itemId: "net", name: "Fibernet", was: 70000, now: 80000, pct: 14 }]);
-  assert.deepEqual(run([bill(70500)]), []); // under 5%
-  assert.deepEqual(run([bill(80000, "2026-12-01")]), []); // logged over a week ago
-  assert.deepEqual(run([bill(80000, "2026-12-10", { debt_id: "l1" })]), []); // a loan prepayment
-  assert.deepEqual(run([{ type: "expense", amount: 99999, date: "2026-12-10" }]), []); // not a bill
+  const nov = bill(70000, "2026-11-10");
+  assert.deepEqual(run([nov, bill(80000, "2026-12-10")]), [
+    { itemId: "net", name: "Fibernet", was: 70000, now: 80000, date: "2026-12-10" },
+  ]);
+  assert.deepEqual(run([nov, bill(73000, "2026-12-10")]), []); // 4%
+  assert.deepEqual(run([bill(1000, "2026-11-10"), bill(1060, "2026-12-10")]), []); // 6% but ₹0.60
+  assert.deepEqual(run([nov, bill(80000, "2026-12-01")]), []); // logged over a week ago
+  assert.deepEqual(run([bill(80000, "2026-12-10")]), []); // nothing to compare with
+  assert.deepEqual(run([nov, bill(80000, "2026-12-10", { debt_id: "l1" })]), []); // a loan EMI
+  assert.deepEqual(run([nov, { type: "expense", amount: 99999, date: "2026-12-10" }]), []); // not a bill
 });
 
-test("debtMilestones: crossed lately, one EMI left, paid off", () => {
-  // 0%, 4 EMIs of 25,000 on the 1st, Sep to Dec.
-  const loan = { id: "l", name: "Phone", principal: 100000, rate: 0, tenure_months: 4, start_date: "2026-08-01" };
-  const keys = (today) => debtMilestones([loan], [], today).map((m) => m.key);
-  assert.deepEqual(keys("2026-08-20"), []);
-  assert.deepEqual(keys("2026-09-10"), ["p25"]);
-  assert.deepEqual(keys("2026-10-15"), ["p50"]);
-  assert.deepEqual(keys("2026-11-15"), ["last"]);
-  assert.deepEqual(keys("2026-12-10"), ["done"]);
-  assert.deepEqual(keys("2027-02-01"), []); // paid off over a month ago
-  assert.equal(debtMilestones([loan], [], "2026-10-15")[0].paidPct, 50);
-});
-
-test("debtMilestones: an old loan added part-paid doesn't nudge for what it passed long ago", () => {
-  const old = { id: "o", name: "Car", principal: 100000, rate: 0, tenure_months: 10, start_date: "2026-01-01" };
-  assert.deepEqual(debtMilestones([old], [], "2026-07-20"), []); // 60% paid, 50% crossed in June
+test("debtMilestones: half paid, 3 EMIs left, paid off, from EMIs logged this week", () => {
+  // 0%, 10 EMIs of 10,000 on the 1st from Feb 2026; 3 paid before tracking.
+  const loan = {
+    id: "l",
+    name: "Phone",
+    principal: 100000,
+    rate: 0,
+    tenure_months: 10,
+    start_date: "2026-01-01",
+    paid_before: 3,
+  };
+  const pay = (date) => ({ debt_id: "l", date, amount: 10000 });
+  const old = ["2026-05-02", "2026-06-02"].map(pay); // 5 logged: half paid already
+  const keys = (payments, today = "2026-12-12") => debtMilestones([loan], payments, today).map((m) => m.key);
+  assert.deepEqual(keys([]), []); // added with its past EMIs
+  assert.deepEqual(keys([pay("2026-05-02"), pay("2026-12-10")]), ["half"]);
+  assert.deepEqual(keys([...old, pay("2026-07-02"), pay("2026-12-10")]), ["three"]); // 7 logged
+  assert.deepEqual(keys([...old, pay("2026-07-02"), pay("2026-08-02")]), []); // nothing new this week
+  const all = ["2026-07-02", "2026-08-02", "2026-09-02", "2026-10-02"].map(pay);
+  assert.deepEqual(keys([...old, ...all, pay("2026-12-10")]), ["done"]);
+  // Backdated but logged today: created_at counts.
+  assert.deepEqual(keys([pay("2026-05-02"), { ...pay("2026-06-02"), created_at: "2026-12-11T05:00:00Z" }]), ["half"]);
+  const m = debtMilestones([loan], [pay("2026-05-02"), pay("2026-12-10")], "2026-12-12", { extra: 0 })[0];
+  assert.deepEqual([m.left, m.emi, m.endDate], [50000, 10000, "2026-11-01"]);
+  assert.ok(m.debtFree);
 });
 
 test("netWorthDue: the 1st to 3rd", () => {

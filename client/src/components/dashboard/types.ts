@@ -185,6 +185,9 @@ export interface Settings {
   push_price_up?: boolean;
   push_debt?: boolean;
   push_net_worth?: boolean;
+  /** Saved payoff plan (v12 Debts planner): extra a month on loans (minor units) and the order. */
+  payoff_extra?: number;
+  payoff_method?: "avalanche" | "snowball";
 }
 
 /** A credit card (credit_cards; lib/cards.mjs). Removing one archives it. */

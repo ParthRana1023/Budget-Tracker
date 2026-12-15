@@ -1,22 +1,25 @@
-// Loans and EMIs (plans/v12-handoff-plan.md D1, D2, D5). Amounts are integer minor units, dates
-// 'YYYY-MM-DD', rate is yearly %. The first EMI falls one month after start_date, as with Indian
-// bank loans. Scheduled EMIs count as paid (they are a fixed bill the budget already reserves);
-// expense entries with debt_id only add prepayments (anything above the EMI in a month, which
-// shortens the loan, EMI unchanged) and, once any are logged, flag months with less than the EMI.
+// Loans and EMIs (plans/v12-handoff-plan.md D1, D2, D5; plans/v12-ui-plan.md U1). Amounts are
+// integer minor units, dates 'YYYY-MM-DD', rate is yearly %. The first EMI falls one month after
+// start_date, as with Indian bank loans (the Add loan form asks for the first EMI and works
+// start_date back from it). An EMI counts as paid only once logged: `paid_before` EMIs from before
+// tracking, then one debt_payments row each, oldest first (the k-th row pays EMI paid_before + k,
+// and its `prepaid` comes off the balance that month, shortening the loan, EMI unchanged). An
+// unlogged EMI keeps the balance up, so net worth never counts a payment that wasn't made.
 // Interest is monthly on the balance, so a bank's daily-interest figure can differ a little.
 // No imports but investments.mjs (date helpers), so the push job can use a copy.
 
-import { addMonths, daysBetween, monthsBetween } from "./investments.mjs";
+import { addMonths } from "./investments.mjs";
 
 /**
- * @typedef {{ id: string, name: string, kind?: string, principal: number, rate: number,
+ * @typedef {{ id: string, name: string, kind?: string, lender?: string | null, principal: number, rate: number,
  *   tenure_months: number, start_date: string, emi?: number | null, recurring_item_id?: string | null,
- *   closed_on?: string | null }} Debt
- * @typedef {{ id?: string, type: string, amount: number, date: string, debt_id?: string | null }} Entry
+ *   closed_on?: string | null, paid_before?: number | null }} Debt
+ * @typedef {{ debt_id: string, date: string, amount: number, prepaid?: number | null, created_at?: string }} Payment
  * @typedef {{ n: number, date: string, emi: number, interest: number, principal: number, extra: number,
- *   balance: number }} Row
+ *   balance: number, logged: boolean, paidOn: string | null }} Row
  */
 
+/** What the database accepts. The handoff's form offers home, car, education, personal, gold, other. */
 export const KINDS = /** @type {const} */ ([
   "home",
   "car",
@@ -27,8 +30,6 @@ export const KINDS = /** @type {const} */ ([
   "consumer",
   "other",
 ]);
-/** Days after a due date before a short month counts as missed. */
-export const GRACE_DAYS = 5;
 const MAX_MONTHS = 1200;
 
 const monthlyRate = (/** @type {Debt} */ d) => Number(d.rate) / 1200;
@@ -49,36 +50,31 @@ export const emiOf = (/** @type {Debt} */ d) => (d.emi ? Number(d.emi) : emiFor(
 /** Date of EMI number k (1 = first). */
 export const dueDate = (/** @type {Debt} */ d, /** @type {number} */ k) => addMonths(d.start_date, k);
 
-/** The EMI number a payment on `date` belongs to: the nearest due date. */
-function emiNumber(/** @type {Debt} */ d, /** @type {string} */ date) {
-  const m = date < d.start_date ? 0 : monthsBetween(d.start_date, date);
-  if (m < 1) return 1;
-  const before = Math.abs(daysBetween(dueDate(d, m), date));
-  const after = Math.abs(daysBetween(date, dueDate(d, m + 1)));
-  return before <= after ? m : m + 1;
-}
+/** start_date for a loan whose first EMI is on `firstEmi`. */
+export const startFor = (/** @type {string} */ firstEmi) => addMonths(firstEmi, -1);
 
-/** Logged payments for this loan, summed per EMI number. */
-function paidByEmi(/** @type {Debt} */ d, /** @type {Entry[]} */ entries) {
-  /** @type {Map<number, number>} */
-  const out = new Map();
-  for (const t of entries) {
-    if (t.debt_id !== d.id || t.type !== "expense") continue;
-    const k = emiNumber(d, t.date);
-    out.set(k, (out.get(k) ?? 0) + Number(t.amount));
-  }
-  return out;
-}
+/** This loan's logged payments, oldest first. */
+const paymentsOf = (/** @type {Debt} */ d, /** @type {Payment[]} */ payments) =>
+  payments
+    .filter((p) => p.debt_id === d.id)
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
+    );
+
+const paidBefore = (/** @type {Debt} */ d) => Math.max(0, Number(d.paid_before ?? 0));
 
 /**
- * The repayment schedule to the end, with logged prepayments applied on their EMI's date. Stops
- * early (last balance > 0) when the EMI doesn't cover the month's interest.
- * @param {Debt} d @param {Entry[]} [entries] @returns {Row[]}
+ * The repayment schedule to the end. Rows up to paid_before + payments are logged (paidOn is the
+ * payment's date, null for one paid before tracking) and carry that payment's prepayment; the
+ * rest are projected at the same EMI. Stops early (last balance > 0) when the EMI doesn't cover
+ * the month's interest.
+ * @param {Debt} d @param {Payment[]} [payments] @returns {Row[]}
  */
-export function schedule(d, entries = []) {
+export function schedule(d, payments = []) {
   const r = monthlyRate(d),
     emi = emiOf(d),
-    paid = paidByEmi(d, entries);
+    before = paidBefore(d),
+    mine = paymentsOf(d, payments);
   let bal = Number(d.principal);
   /** @type {Row[]} */
   const rows = [];
@@ -87,90 +83,111 @@ export function schedule(d, entries = []) {
     if (emi <= interest) break;
     const principal = Math.min(emi - interest, bal);
     bal -= principal;
-    const extra = Math.min(Math.max(0, (paid.get(k) ?? 0) - emi), bal);
+    const pay = k > before ? mine[k - before - 1] : undefined;
+    const extra = Math.min(Math.max(0, Number(pay?.prepaid ?? 0)), bal);
     bal -= extra;
-    rows.push({ n: k, date: dueDate(d, k), emi: principal + interest, interest, principal, extra, balance: bal });
+    rows.push({
+      n: k,
+      date: dueDate(d, k),
+      emi: principal + interest,
+      interest,
+      principal,
+      extra,
+      balance: bal,
+      logged: k <= before + mine.length,
+      paidOn: pay?.date ?? null,
+    });
   }
   return rows;
 }
 
 const isClosed = (/** @type {Debt} */ d, /** @type {string} */ on) => !!d.closed_on && d.closed_on <= on;
 
-/** Still owed on `on`: 0 before the loan starts and once it's closed. */
-export function outstanding(/** @type {Debt} */ d, /** @type {Entry[]} */ entries, /** @type {string} */ on) {
+/** EMIs logged by the end of `on`: those paid before tracking that were due by then, plus payments dated by then. */
+function loggedBy(/** @type {Debt} */ d, /** @type {Payment[]} */ payments, /** @type {string} */ on) {
+  let before = 0;
+  while (before < paidBefore(d) && dueDate(d, before + 1) <= on) before++;
+  return before + paymentsOf(d, payments).filter((p) => p.date <= on).length;
+}
+
+/**
+ * Still owed at the end of `on`, after the EMIs logged by then. 0 before the loan starts and once
+ * it's closed.
+ * @param {Debt} d @param {Payment[]} payments @param {string} on
+ */
+export function outstanding(d, payments, on) {
   if (on < d.start_date || isClosed(d, on)) return 0;
-  const past = schedule(d, entries).filter((r) => r.date <= on);
-  return past.length ? past[past.length - 1].balance : Number(d.principal);
+  const rows = schedule(d, payments);
+  const n = Math.min(loggedBy(d, payments, on), rows.length);
+  return n ? rows[n - 1].balance : Number(d.principal);
+}
+
+/** How many EMIs fall due by `on` (the Add loan form's "EMIs paid so far" default). */
+export function dueCount(/** @type {Debt} */ d, /** @type {string} */ on) {
+  if (on < d.start_date) return 0;
+  let k = 0;
+  while (k < Number(d.tenure_months) && dueDate(d, k + 1) <= on) k++;
+  return k;
 }
 
 /**
- * Due dates since the first logged payment where less than the EMI was logged, past the grace
- * days. Empty when nothing is logged against the loan (EMIs are then taken as paid).
- * @param {Debt} d @param {Entry[]} entries @param {string} today
+ * Where a loan stands today. `late` is true when the next unlogged EMI's date has come.
+ * monthsLeft, endDate and interestLeft are null when the EMI never clears the interest.
+ * @param {Debt} d @param {Payment[]} payments @param {string} today
  */
-export function missedEmis(d, entries, today) {
-  if (isClosed(d, today)) return [];
-  const paid = paidByEmi(d, entries);
-  if (!paid.size) return [];
-  const first = Math.min(...paid.keys());
-  return schedule(d, entries)
-    .filter((r) => r.n >= first && daysBetween(r.date, today) > GRACE_DAYS && (paid.get(r.n) ?? 0) < r.emi)
-    .map((r) => r.date);
-}
-
-/**
- * Where a loan stands today. monthsLeft, endDate and interestLeft are null when the EMI never
- * clears the interest.
- * @param {Debt} d @param {Entry[]} entries @param {string} today
- */
-export function payoff(d, entries, today) {
-  const rows = schedule(d, entries);
+export function payoff(d, payments, today) {
+  const rows = schedule(d, payments);
   const emi = emiOf(d);
-  const interestPaid = rows.filter((r) => r.date <= today).reduce((s, r) => s + r.interest, 0);
+  const logged = Math.min(paidBefore(d) + paymentsOf(d, payments).length, rows.length);
+  const interestPaid = rows.slice(0, logged).reduce((s, r) => s + r.interest, 0);
   if (isClosed(d, today))
     return {
       emi,
       left: 0,
       paidPct: 100,
+      logged,
+      total: rows.length,
       monthsLeft: 0,
       endDate: d.closed_on ?? null,
       nextDue: null,
+      late: false,
+      done: true,
       interestPaid,
       interestLeft: 0,
-      missed: [],
     };
-  // A loan starting later shows its full amount here; net worth (outstanding) counts it from the start.
-  const left = today < d.start_date ? Number(d.principal) : outstanding(d, entries, today);
+  const left = logged ? rows[logged - 1].balance : Number(d.principal);
   const endless = !rows.length || rows[rows.length - 1].balance > 0;
-  const future = rows.filter((r) => r.date > today);
+  // Past the schedule's end (an EMI that never clears the interest) the dates still run on.
+  const nextDue = left > 0 ? (rows[logged]?.date ?? dueDate(d, logged + 1)) : null;
   return {
     emi,
     left,
     paidPct: Math.min(100, Math.max(0, Math.round((1 - left / Number(d.principal)) * 100))),
-    monthsLeft: endless ? null : future.length,
+    logged,
+    total: rows.length,
+    monthsLeft: endless ? null : rows.length - logged,
     endDate: endless ? null : rows[rows.length - 1].date,
-    nextDue:
-      left <= 0
-        ? null
-        : (future[0]?.date ?? dueDate(d, today < d.start_date ? 1 : monthsBetween(d.start_date, today) + 1)),
+    nextDue,
+    late: !!nextDue && nextDue <= today,
+    done: left <= 0,
     interestPaid,
-    interestLeft: endless ? null : future.reduce((s, r) => s + r.interest, 0),
-    missed: missedEmis(d, entries, today),
+    interestLeft: endless ? null : rows.slice(logged).reduce((s, r) => s + r.interest, 0),
   };
 }
 
 /**
- * Payoff planner (D2: loans only, card dues stay out). From today, every loan pays its EMI each
- * month; `extra` a month, plus the EMI of each loan once it's cleared, goes to one loan at a time:
- * snowball = smallest balance first, avalanche = highest rate first. The baseline is EMIs only.
- * Months count from today, so dates are approximate to the month.
- * @param {Debt[]} debts @param {Entry[]} entries @param {string} today @param {number} extra
+ * Payoff planner (D2: loans only, card dues stay out). From next month, every loan pays its EMI
+ * on what's left after its logged EMIs; `extra` a month, plus the EMI of each loan once it's
+ * cleared (the rollover), goes to one loan at a time: snowball = smallest balance first,
+ * avalanche = highest rate first. The baseline is EMIs only, with no rollover. Month m is m months
+ * after today, so dates are to the month. repaid12 = principal paid in the next 12 months.
+ * @param {Debt[]} debts @param {Payment[]} payments @param {string} today @param {number} extra
  * @param {"snowball" | "avalanche"} method
  */
-export function payoffPlan(debts, entries, today, extra = 0, method = "avalanche") {
+export function payoffPlan(debts, payments, today, extra = 0, method = "avalanche") {
   const live = debts
     .filter((d) => !isClosed(d, today) && today >= d.start_date)
-    .map((d) => ({ d, bal: outstanding(d, entries, today), emi: emiOf(d), r: monthlyRate(d) }))
+    .map((d) => ({ d, bal: payoff(d, payments, today).left, emi: emiOf(d), r: monthlyRate(d) }))
     .filter((x) => x.bal > 0);
   const order = (/** @type {typeof live} */ xs) =>
     [...xs].sort(method === "snowball" ? (a, b) => a.bal - b.bal || b.r - a.r : (a, b) => b.r - a.r || a.bal - b.bal);
@@ -178,10 +195,12 @@ export function payoffPlan(debts, entries, today, extra = 0, method = "avalanche
   const run = (/** @type {number} */ extraPool, /** @type {boolean} */ rollover) => {
     const xs = live.map((x) => ({ ...x, end: /** @type {number | null} */ (null) }));
     let interest = 0,
+      repaid12 = 0,
       m = 0;
     while (xs.some((x) => x.bal > 0) && m < MAX_MONTHS) {
       m++;
       let pool = extraPool;
+      const start = xs.reduce((s, x) => s + x.bal, 0);
       for (const x of xs) {
         if (x.bal <= 0) {
           if (rollover) pool += x.emi;
@@ -204,11 +223,13 @@ export function payoffPlan(debts, entries, today, extra = 0, method = "avalanche
         pool -= p;
         if (x.bal === 0) x.end = m;
       }
+      if (m <= 12) repaid12 += start - xs.reduce((s, x) => s + x.bal, 0);
     }
     const done = xs.every((x) => x.bal === 0);
     return {
       months: done ? m : null,
       interest,
+      repaid12,
       loans: xs.map((x) => ({
         id: x.d.id,
         name: x.d.name,
@@ -220,14 +241,24 @@ export function payoffPlan(debts, entries, today, extra = 0, method = "avalanche
 
   const plan = run(Math.max(0, Number(extra)), true);
   const base = run(0, false);
+  const wasEnd = new Map(base.loans.map((l) => [l.id, l.endDate]));
   return {
     method,
     extra: Math.max(0, Number(extra)),
-    order: [...plan.loans].sort((a, b) => (a.months ?? Infinity) - (b.months ?? Infinity)),
+    // Payoff order; the first still open gets the extra now. `was` is its end with EMIs only.
+    order: [...plan.loans]
+      .sort((a, b) => (a.months ?? Infinity) - (b.months ?? Infinity))
+      .map((l) => ({ ...l, was: wasEnd.get(l.id) ?? null })),
     months: plan.months,
     debtFreeDate: plan.months == null ? null : addMonths(today, plan.months),
     interest: plan.interest,
-    baseline: { months: base.months, interest: base.interest },
+    repaid12: plan.repaid12,
+    baseline: {
+      months: base.months,
+      debtFreeDate: base.months == null ? null : addMonths(today, base.months),
+      interest: base.interest,
+      repaid12: base.repaid12,
+    },
     monthsSaved: plan.months != null && base.months != null ? base.months - plan.months : null,
     interestSaved: base.interest - plan.interest,
   };

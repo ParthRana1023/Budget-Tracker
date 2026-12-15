@@ -1,32 +1,39 @@
-// "What if" (plans/v12-handoff-plan.md D7): try a change and see before → after. Nothing is
-// stored. Amounts are integer minor units, dates 'YYYY-MM-DD'; a pay cycle counts as a month.
+// "What if" (plans/v12-handoff-plan.md D7, plans/v12-ui-plan.md discrepancies 8–13): try a change
+// and see before → after, as the design handoff's money-plan model works it out. Nothing is
+// stored. Amounts are integer minor units, dates 'YYYY-MM-DD', months 'YYYY-MM'; a pay cycle
+// counts as a month (cycle m starts m months after this one).
 // Levers:
-//   cut       spend `pct`% less in a category than its usual (last 3 cycles), the money saved
-//   oneOff    a purchase on `date`: off this cycle's safe to spend if in it, off net worth either way
-//   saveFirst a new save-first % or amount, from this cycle
-//   extraDebt paid on loans each cycle, out of spending money (debts.mjs payoffPlan)
-//   salary    a new take-home pay, from the next cycle
-// Money not spent raises net worth; money spent doesn't (so a raise only adds what it saves).
+//   cut       spend `pct`% less in a category than its usual (last 3 cycles); toGoals sends the
+//             money to goals (less safe to spend), else it's spent elsewhere (no change)
+//   oneOff    a purchase this cycle or next: off that cycle's safe to spend and off net worth
+//   saveFirst a new save-first % or amount
+//   extraDebt paid on loans each cycle on top of the saved payoff plan's extra
+//   salary    a new take-home pay from the cycle starting in month `from`
+// Safe to spend this cycle is the live figure; later cycles are planned: pay − save first − fixed
+// bills (linked loan EMI bills included) − the plan's extra − levers. Goals fill one at a time in
+// order of their target dates from save first less monthly investments.
 
 import { addDaysStr } from "./cycle.mjs";
-import { outstanding, payoffPlan } from "./debts.mjs";
-import { simulateGoalCompletion } from "./goalAnalytics.mjs";
-import { addMonths, monthsBetween } from "./investments.mjs";
+import { payoffPlan } from "./debts.mjs";
+import { addMonths } from "./investments.mjs";
 import { cycleFor, parseLocalDate, paySchedule } from "./periods.mjs";
 import { planFor, saveFirstAmount } from "./plan.mjs";
 import { categoryParts } from "./split.mjs";
 
 /**
- * @typedef {{ cut?: Array<{ categoryId: string, pct: number }>, oneOff?: { amount: number, date: string } | null,
+ * @typedef {{ cut?: { categoryId: string, pct: number, toGoals?: boolean } | null,
+ *   oneOff?: { amount: number, when: "this" | "next" } | null,
  *   saveFirst?: { pct?: number | null, amount?: number | null } | null, extraDebt?: number,
- *   salary?: number | null, method?: "snowball" | "avalanche" }} Levers
+ *   salary?: { amount: number, from: string } | null }} Levers
  * @typedef {{ settings: any, entries: any[], today: string, period: { startStr: string, endStr: string },
- *   safe: number, debts?: import("./debts.mjs").Debt[],
- *   goals?: Array<{ id: string, name: string, remaining: number, monthlyPace: number }>,
+ *   safe: number, fixed: number, investMonthly?: number, debts?: import("./debts.mjs").Debt[],
+ *   payments?: import("./debts.mjs").Payment[],
+ *   goals?: Array<{ id: string, name: string, remaining: number, target?: string | null }>,
  *   netWorthNow?: number | null }} Input
  */
 
 const HISTORY = 3;
+const GOAL_MONTHS = 240;
 
 /**
  * Average spend in a category over the last `n` finished cycles (what counts, as in safe to
@@ -47,94 +54,140 @@ export function usualSpend(categoryId, entries, settings, today, n = HISTORY) {
   return Math.round(total / n);
 }
 
+/** Months from `a` to `b` ('YYYY-MM'). */
+const monthDiff = (/** @type {string} */ a, /** @type {string} */ b) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
 const pair = (/** @type {any} */ before, /** @type {any} */ after) => ({ before, after });
 
 /**
- * Before and after for safe to spend (this cycle, and per cycle from the next), goal dates, the
- * debt-free date and net worth in 12 months.
+ * Before and after for safe to spend (this cycle, next cycle, and a later cycle for the note),
+ * goal dates, the debt-free date and net worth in 12 months.
  * @param {Input} input @param {Levers} [levers]
  */
 export function whatIf(input, levers = {}) {
-  const { settings, entries, today, period, safe, debts = [], goals = [] } = input;
-  const plan = planFor(settings, period.startStr);
-  const saveBefore = saveFirstAmount(plan);
-  const salaryBefore = Number(plan.take_home_pay ?? 0);
-  const salaryAfter = levers.salary != null ? Math.max(0, Number(levers.salary)) : salaryBefore;
+  const { settings, entries, today, period, safe, debts = [], payments = [], goals = [] } = input;
+  const fixed = Number(input.fixed ?? 0);
+  const invest = Number(input.investMonthly ?? 0);
+  const planExtra = Math.max(0, Number(settings?.payoff_extra ?? 0));
+  const method = settings?.payoff_method === "snowball" ? "snowball" : "avalanche";
+
+  const startOf = (/** @type {number} */ m) => addMonths(period.startStr, m);
+  const salary = levers.salary && Number(levers.salary.amount) > 0 ? levers.salary : null;
   const sf = levers.saveFirst;
-  const planAfter = {
-    ...plan,
-    take_home_pay: salaryAfter,
-    ...(sf?.amount != null ? { savings_amount: Math.max(0, Number(sf.amount)) } : {}),
-    ...(sf?.amount == null && sf?.pct != null
-      ? { savings_amount: null, savings_pct: Math.max(0, Number(sf.pct)) }
-      : {}),
+  /** Pay and save first for cycle m, before or after the levers. */
+  const planOf = (/** @type {number} */ m, /** @type {boolean} */ after) => {
+    const plan = planFor(settings, startOf(m));
+    const pay =
+      after && salary && startOf(m).slice(0, 7) >= salary.from
+        ? Number(salary.amount)
+        : Number(plan.take_home_pay ?? 0);
+    const p = { ...plan, take_home_pay: pay };
+    if (after && sf?.amount != null) p.savings_amount = Math.max(0, Number(sf.amount));
+    else if (after && sf?.pct != null)
+      Object.assign(p, { savings_amount: null, savings_pct: Math.max(0, Number(sf.pct)) });
+    return { pay, save: saveFirstAmount(p) };
   };
-  // This cycle's save first: the new rule on this cycle's pay (a raise counts from the next).
-  const saveNowAfter = saveFirstAmount({ ...planAfter, take_home_pay: salaryBefore });
-  const saveAfter = saveFirstAmount(planAfter);
 
-  const cuts = (levers.cut ?? []).map((c) => {
-    const usual = usualSpend(c.categoryId, entries, settings, today);
-    const pct = Math.min(100, Math.max(0, Number(c.pct)));
-    return { categoryId: c.categoryId, usual, pct, freed: Math.round((usual * pct) / 100) };
-  });
-  const freed = cuts.reduce((s, c) => s + c.freed, 0);
-  const extra = Math.max(0, Number(levers.extraDebt ?? 0));
-  const oneOff = levers.oneOff && Number(levers.oneOff.amount) > 0 ? levers.oneOff : null;
-  const oneOffNow =
-    oneOff && oneOff.date >= period.startStr && oneOff.date <= period.endStr ? Number(oneOff.amount) : 0;
-  const yearOn = addMonths(today, 12);
-  const oneOffYear = oneOff && oneOff.date >= today && oneOff.date <= yearOn ? Number(oneOff.amount) : 0;
+  const cut = levers.cut
+    ? (() => {
+        const c = /** @type {NonNullable<Levers["cut"]>} */ (levers.cut);
+        const usual = usualSpend(c.categoryId, entries, settings, today);
+        const pct = Math.min(100, Math.max(0, Number(c.pct)));
+        return { categoryId: c.categoryId, usual, pct, freed: Math.round((usual * pct) / 100), toGoals: !!c.toGoals };
+      })()
+    : null;
+  const toGoals = cut?.toGoals ? cut.freed : 0;
+  const extra = debts.length ? Math.max(0, Number(levers.extraDebt ?? 0)) : 0;
+  const buy = levers.oneOff && Number(levers.oneOff.amount) > 0 ? levers.oneOff : null;
+  const buyNow = buy?.when === "this" ? Number(buy.amount) : 0;
+  const buyNext = buy?.when === "next" ? Number(buy.amount) : 0;
 
-  // Goals: the change in what's saved each cycle is shared by unfinished goals in proportion to
-  // their pace (evenly when none has one).
-  const savedDelta = saveAfter + freed - saveBefore;
-  const open = goals.filter((g) => g.remaining > 0);
-  const paceSum = open.reduce((s, g) => s + Math.max(0, g.monthlyPace), 0);
-  const ref = parseLocalDate(today);
-  const goalDates = open.map((g) => {
-    const pace = Math.max(0, g.monthlyPace);
-    const share = paceSum > 0 ? (savedDelta * pace) / paceSum : savedDelta / open.length;
-    const b = simulateGoalCompletion(g.remaining, pace, ref);
-    const a = simulateGoalCompletion(g.remaining, Math.max(0, Math.round(pace + share)), ref);
+  /** Planned safe to spend in cycle m (m ≥ 1). */
+  const safeOf = (/** @type {number} */ m, /** @type {boolean} */ after) => {
+    const { pay, save } = planOf(m, after);
+    return pay - save - fixed - planExtra - (after ? extra + toGoals : 0);
+  };
+  // The note's later cycle: the salary month when that's after next, else the one after next.
+  const laterM = salary ? Math.max(2, monthDiff(period.startStr.slice(0, 7), salary.from)) : 2;
+  const next = pair(safeOf(1, false), safeOf(1, true) - buyNext);
+  const now = pair(safe, safe - buyNow);
+
+  // Goals: each month's pot goes to the goal due first until it's done, then the next.
+  const ordered = goals
+    .filter((g) => g.remaining > 0)
+    .sort((a, b) => (a.target ?? "9999").localeCompare(b.target ?? "9999"));
+  const fill = (/** @type {boolean} */ after) => {
+    const left = ordered.map((g) => g.remaining);
+    /** @type {Array<string | null>} */
+    const done = ordered.map(() => null);
+    for (let m = 1; m <= GOAL_MONTHS && done.some((d) => !d); m++) {
+      let pot = Math.max(0, planOf(m, after).save - invest + (after ? toGoals : 0));
+      for (let i = 0; i < left.length && pot > 0; i++) {
+        if (done[i]) continue;
+        const p = Math.min(pot, left[i]);
+        left[i] -= p;
+        pot -= p;
+        if (left[i] <= 0) done[i] = startOf(m).slice(0, 7);
+      }
+    }
+    return done;
+  };
+  const g0 = fill(false),
+    g1 = fill(true);
+  const goalRows = ordered.map((g, i) => {
+    const target = g.target ? g.target.slice(0, 7) : null;
+    const late = g1[i] && target ? monthDiff(target, /** @type {string} */ (g1[i])) : null;
     return {
       id: g.id,
       name: g.name,
-      before: b?.completionMonthKey ?? null,
-      after: a?.completionMonthKey ?? null,
-      monthsSooner: b && a ? b.monthsToGo - a.monthsToGo : null,
+      remaining: g.remaining,
+      target,
+      before: g0[i],
+      after: g1[i],
+      monthsSooner: g0[i] && g1[i] ? monthDiff(/** @type {string} */ (g1[i]), /** @type {string} */ (g0[i])) : null,
+      // Against the goal's own date: negative = early. Null without a date; after null = not within 20 years.
+      monthsLate: late,
     };
   });
+  const moves = goalRows.map((g) => g.monthsSooner ?? 0);
+  const goalsSooner = moves.some((x) => x > 0) ? Math.max(...moves) : Math.min(0, ...moves);
 
-  const method = levers.method ?? "avalanche";
-  const debtBase = payoffPlan(debts, entries, today, 0, method);
-  const debtPlan = payoffPlan(debts, entries, today, extra, method);
+  const open = debts.length > 0;
+  const d0 = open ? payoffPlan(debts, payments, today, planExtra, method) : null;
+  const d1 = open ? payoffPlan(debts, payments, today, planExtra + extra, method) : null;
 
-  // Net worth in 12 months: grows by what's saved first and the loan principal the EMIs repay.
-  const repaid = debts.reduce((s, d) => s + outstanding(d, entries, today) - outstanding(d, entries, yearOn), 0);
+  // Net worth in 12 months: grows by what's saved first (and a cut sent to goals) and the loan
+  // principal paid; a one-off purchase comes off.
   const nw = input.netWorthNow ?? null;
-  const nwBefore = nw == null ? null : nw + 12 * saveBefore + repaid;
-  // Extra loan payments cut the loans; the saving in interest is left out (small within a year).
-  const nwAfter = nwBefore == null ? null : nwBefore + 12 * (savedDelta + extra) - oneOffYear;
+  let add0 = 0,
+    add1 = 0;
+  for (let m = 1; m <= 12; m++) {
+    add0 += planOf(m, false).save;
+    add1 += planOf(m, true).save + toGoals;
+  }
+  const nwBefore = nw == null ? null : nw + add0 + (d0?.repaid12 ?? 0);
+  const nwAfter = nw == null ? null : nw + add1 + (d1?.repaid12 ?? 0) - (buy ? Number(buy.amount) : 0);
 
   return {
-    cuts,
-    freed,
-    safeThisCycle: pair(safe, safe - oneOffNow - extra - (saveNowAfter - saveBefore)),
-    perCycle: {
-      saved: pair(saveBefore, saveAfter + freed),
-      // What's left of pay for bills and spending.
-      spend: pair(salaryBefore - saveBefore, salaryAfter - saveAfter - freed - extra),
+    cut,
+    safe: {
+      now,
+      next: { ...next, month: startOf(1).slice(0, 7) },
+      later: { month: startOf(laterM).slice(0, 7), after: safeOf(laterM, true) },
+      // "That's more than <month> has room for."
+      overRoom: next.after < 0 || now.after < 0,
     },
-    goals: goalDates,
-    debtFree: {
-      ...pair(debtBase.debtFreeDate, debtPlan.debtFreeDate),
-      monthsSooner:
-        debtBase.debtFreeDate && debtPlan.debtFreeDate
-          ? monthsBetween(debtPlan.debtFreeDate, debtBase.debtFreeDate)
-          : null,
-      interestSaved: debtBase.interest - debtPlan.interest,
-    },
+    goals: goalRows,
+    goalsSooner,
+    debtFree:
+      d0 && d1
+        ? {
+            ...pair(d0.debtFreeDate, d1.debtFreeDate),
+            monthsSooner: d0.months != null && d1.months != null ? d0.months - d1.months : null,
+            interestSaved: d0.interest - d1.interest,
+          }
+        : null,
     netWorth12: pair(nwBefore, nwAfter),
   };
 }

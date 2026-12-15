@@ -452,24 +452,36 @@ test("claimThenSend sends only for rows it claimed, and gives back only those", 
   assert.deepEqual(db.rows, [bill("late:a:0")]);
 });
 
-test("nudge push text (v12)", () => {
-  assert.deepEqual(pacePush({ spent: 600000, usual: 400000, pct: 50, day: 12 }), {
-    title: "Spending is 50% above your usual pace",
-    body: "₹6,000 on everyday spending by day 12, against a usual ₹4,000.",
-    url: "/reports",
+test("nudge push text (v12, Push States 3l)", () => {
+  assert.deepEqual(pacePush({ over: 340000, daysLeft: 9, safe: 1430000 }), {
+    title: "You're spending ahead of pace",
+    body: "₹3,400 more than planned by today, with 9 days to payday. ₹14,300 is safe to spend.",
+    url: "/dashboard?view=budgets",
     tag: "pace",
   });
-  const up = priceUpPush({ itemId: "net", name: "Fibernet", was: 70000, now: 80000, pct: 14 });
-  assert.equal(up.title, "Fibernet went up to ₹800");
-  assert.equal(up.url, "/bills");
-  const base = { debtId: "l", name: "Car", paidPct: 50, left: 5000000, endDate: "2028-03-10", nextDue: "2026-12-10" };
-  assert.equal(debtPush({ ...base, key: "p50" }).title, "Car is 50% paid off");
-  assert.equal(debtPush({ ...base, key: "p50" }).body, "₹50,000 left, done by Mar 2028.");
-  assert.equal(debtPush({ ...base, key: "last" }).body, "Last EMI on 10 Dec, then it's done.");
-  assert.equal(debtPush({ ...base, key: "done" }).title, "Car is paid off");
-  assert.deepEqual(netWorthPush({ month: "2026-11", now: 12300000, change: -450000 }), {
-    title: "Net worth down ₹4,500 in Nov",
-    body: "It was ₹1,23,000 at the end of Nov 2026.",
+  const up = priceUpPush({ itemId: "net", name: "Fibernet", was: 70000, now: 80000, date: "2026-12-10" });
+  assert.equal(up.title, "Fibernet went up by ₹100");
+  assert.equal(up.body, "It's ₹800 a month now, from 10 Dec. Check it in Bills & recurring.");
+  assert.equal(up.url, "/dashboard?view=bills&rule=net");
+  const base = { debtId: "l", name: "Car", left: 5000000, emi: 500000, endDate: "2027-03-10", debtFree: "2028-08-01" };
+  const today = "2026-12-12";
+  assert.deepEqual(debtPush({ ...base, key: "half" }, today), {
+    title: "Car is half paid",
+    body: "₹50,000 to go. Debt-free by Aug 2028 with your plan.",
+    url: "/debts?loan=l",
+    tag: "debt:l",
+  });
+  assert.equal(debtPush({ ...base, key: "half", debtFree: null }, today).body, "₹50,000 to go.");
+  assert.equal(debtPush({ ...base, key: "three" }, today).title, "Car has 3 EMIs left");
+  assert.equal(debtPush({ ...base, key: "three" }, today).body, "Last EMI 10 Mar 2027.");
+  assert.equal(debtPush({ ...base, key: "done" }, today).title, "Car is paid off");
+  assert.equal(
+    debtPush({ ...base, key: "done" }, today).body,
+    "That's ₹5,000 a month back in safe to spend from January.",
+  );
+  assert.deepEqual(netWorthPush({ month: "2026-11", now: 12300000, from: "2026-09", change: -450000 }), {
+    title: "November net worth: ₹1,23,000",
+    body: "Down ₹4,500 from September. Tap for the breakdown.",
     url: "/net-worth",
     tag: "net-worth",
   });

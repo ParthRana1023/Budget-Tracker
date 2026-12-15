@@ -1,106 +1,111 @@
-// Smart nudges (plans/v12-handoff-plan.md D4): what the hourly job pushes on top of bill,
-// card, category and recap reminders. Each returns what's due now; the job claims each one once in
-// notification_log, so a nudge never repeats. Amounts are integer minor units, dates 'YYYY-MM-DD'.
-// Synced to server/supabase/functions/_shared/budget (scripts/sync-shared.mjs).
+// Smart nudges (plans/v12-handoff-plan.md D4, design handoff v12 Push States 3l): what the hourly
+// job pushes on top of bill, card, category and recap reminders. Each returns what's due now; the
+// job claims each one in notification_log, so a nudge never repeats. Amounts are integer minor
+// units, dates 'YYYY-MM-DD'. Synced to server/supabase/functions/_shared/budget (scripts/sync-shared.mjs).
 
-import { paceHistory } from "./categoryPace.mjs";
 import { addDaysStr } from "./cycle.mjs";
-import { outstanding, payoff } from "./debts.mjs";
+import { payoff, payoffPlan } from "./debts.mjs";
 
-/** Overall pace steps: a nudge at 25% above usual, another at 50%. */
-export const PACE_STEPS = /** @type {const} */ ([25, 50]);
-/** A recurring bill logged this much above its amount is a price rise: 5% and 10.00. */
+/** Spending pace: flexible spend this far ahead of an even pace through the flexible budget… */
+export const PACE_AHEAD_PCT = 15;
+/** …and at least this much over (₹1,000). */
+export const PACE_MIN = 100000;
+/** Not in a cycle's last days: payday is too close to change much. */
+const PACE_QUIET_DAYS = 3;
+/** A recurring bill logged this much above the last time is a price rise: 5% and ₹50. */
 export const PRICE_UP_PCT = 5;
-export const PRICE_UP_MIN = 1000;
-/** How far back a logged bill still counts as new for the price nudge. */
-const PRICE_DAYS = 7;
-/** Loan milestones, % paid. */
-export const DEBT_STEPS = /** @type {const} */ ([25, 50, 75]);
-/** A milestone only nudges if it was reached within this many days (not for a loan added late). */
-const DEBT_WINDOW = 31;
+export const PRICE_UP_MIN = 5000;
+/** How far back a logged bill or EMI still counts as new. */
+const RECENT_DAYS = 7;
 
 /**
- * Everyday (flexible) spending this cycle against its usual by the same day, as category alerts
- * work it out (categoryPace.mjs paceHistory). Fixed categories are left out; uncategorised
- * spending isn't in paceHistory either. Null below 25% above usual or under `minAmount` over it.
- * @param {{ transactions: any[], categories: Array<{ id: string, type: string }>, settings: any, today: string, minAmount?: number }} input
- * @returns {{ cycleStart: string, day: number, spent: number, usual: number, pct: number, step: number } | null}
+ * Flexible spending this cycle against an even pace through the flexible budget, from the cycle
+ * model (cycleModel.mjs: paceDiff = even pace by today − flexible spent). Null when not ahead
+ * enough, or in the cycle's last 3 days.
+ * @param {{ flexSpent: number, paceDiff: number, safe: number }} model
+ * @param {{ daysRemaining: number }} period
+ * @returns {{ over: number, pct: number, daysLeft: number, safe: number } | null}
  */
-export function overallPace({ transactions, categories, settings, today, minAmount = 50000 }) {
-  const h = paceHistory(transactions, settings, today);
-  if (!h) return null;
-  const fixed = new Set(categories.filter((c) => c.type === "fixed").map((c) => c.id));
-  const flex = (/** @type {Map<string, number>} */ m) => [...m].reduce((s, [id, v]) => s + (fixed.has(id) ? 0 : v), 0);
-  const spent = flex(h.now);
-  const usual = Math.round(h.earlier.reduce((s, m) => s + flex(m), 0) / h.earlier.length);
-  if (usual <= 0 || spent - usual < minAmount) return null;
-  const pct = Math.round((spent / usual - 1) * 100);
-  const step = [...PACE_STEPS].reverse().find((p) => pct >= p);
-  return step ? { cycleStart: h.cycleStart, day: h.day, spent, usual, pct, step } : null;
+export function overallPace(model, period) {
+  if (period.daysRemaining <= PACE_QUIET_DAYS) return null;
+  const over = -model.paceDiff;
+  const expected = model.flexSpent + model.paceDiff;
+  if (expected <= 0 || over < PACE_MIN || over * 100 < expected * PACE_AHEAD_PCT) return null;
+  return {
+    over,
+    pct: Math.round((over / expected) * 100),
+    daysLeft: period.daysRemaining,
+    safe: Math.max(0, model.safe),
+  };
 }
 
 /**
- * Recurring bills logged in the last week above the bill's amount. A recorded bill carries
- * external_id 'recurring:<item id>:<YYYY-MM>' (recurringStatus.mjs). Loan payments are left out:
- * more than the EMI is a prepayment, not a price rise.
- * @param {{ transactions: any[], recurringItems: Array<{ id: string, name: string, type: string, amount: number }>, today: string }} input
- * @returns {Array<{ itemId: string, name: string, was: number, now: number, pct: number }>}
+ * Recurring bills logged in the last week above the time before. A recorded bill carries
+ * external_id 'recurring:<item id>:<YYYY-MM>' (recurringStatus.mjs). Loan EMIs are left out: more
+ * than the EMI is a prepayment, not a price rise.
+ * @param {{ transactions: any[], recurringItems: Array<{ id: string, name: string, type: string }>, today: string }} input
+ * @returns {Array<{ itemId: string, name: string, was: number, now: number, date: string }>}
  */
 export function priceUps({ transactions, recurringItems, today }) {
   const items = new Map(recurringItems.filter((r) => r.type === "expense").map((r) => [r.id, r]));
-  const from = addDaysStr(today, -PRICE_DAYS);
-  /** @type {Map<string, { itemId: string, name: string, was: number, now: number, pct: number }>} */
-  const out = new Map();
+  /** @type {Map<string, any[]>} */
+  const byItem = new Map();
   for (const t of transactions) {
-    if (t.type !== "expense" || t.debt_id || t.date < from || t.date > today) continue;
+    if (t.type !== "expense" || t.debt_id || t.date > today) continue;
     const m = /^recurring:([^:]+):/.exec(t.external_id ?? "");
-    const r = m && items.get(m[1]);
-    if (!r) continue;
-    const was = Number(r.amount),
-      now = Number(t.amount);
-    if (was > 0 && now * 100 >= was * (100 + PRICE_UP_PCT) && now - was >= PRICE_UP_MIN)
-      out.set(r.id, { itemId: r.id, name: r.name, was, now, pct: Math.round((now / was - 1) * 100) });
+    if (!m || !items.has(m[1])) continue;
+    byItem.set(m[1], [...(byItem.get(m[1]) ?? []), t]);
   }
-  return [...out.values()];
-}
-
-/** The highest milestone a loan had reached on `date`, 0 for none. */
-function stepOn(/** @type {import("./debts.mjs").Debt} */ d, /** @type {any[]} */ entries, /** @type {string} */ date) {
-  if (date < d.start_date) return 0;
-  const pct = (1 - outstanding(d, entries, date) / Number(d.principal)) * 100;
-  return [...DEBT_STEPS].reverse().find((s) => pct >= s) ?? 0;
-}
-
-/**
- * Loan milestones reached lately: paid off (in the last month), one EMI left, or 25/50/75% paid
- * (crossed in the last month, so adding an old loan doesn't nudge). Key: 'done', 'last' or 'p50'.
- * @param {import("./debts.mjs").Debt[]} debts @param {any[]} entries @param {string} today
- * @returns {Array<{ debtId: string, name: string, key: string, paidPct: number, left: number, endDate: string | null, nextDue: string | null }>}
- */
-export function debtMilestones(debts, entries, today) {
-  const since = addDaysStr(today, -DEBT_WINDOW);
+  const from = addDaysStr(today, -RECENT_DAYS);
   const out = [];
-  for (const d of debts) {
-    if (today < d.start_date) continue;
-    const p = payoff(d, entries, today);
-    const base = {
-      debtId: d.id,
-      name: d.name,
-      paidPct: p.paidPct,
-      left: p.left,
-      endDate: p.endDate,
-      nextDue: p.nextDue,
-    };
-    if (p.left === 0) {
-      if (p.endDate && p.endDate >= since) out.push({ ...base, key: "done" });
-    } else if (p.monthsLeft === 1) out.push({ ...base, key: "last" });
-    else {
-      const now = stepOn(d, entries, today);
-      if (now > stepOn(d, entries, since)) out.push({ ...base, key: `p${now}` });
-    }
+  for (const [id, list] of byItem) {
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    const last = list.at(-1),
+      prev = list.at(-2);
+    if (!prev || last.date < from) continue;
+    const was = Number(prev.amount),
+      now = Number(last.amount);
+    if (was > 0 && now * 100 >= was * (100 + PRICE_UP_PCT) && now - was >= PRICE_UP_MIN)
+      out.push({ itemId: id, name: /** @type {any} */ (items.get(id)).name, was, now, date: last.date });
   }
   return out;
 }
 
-/** The net worth nudge goes out on the 1st to 3rd of the month (a missed run catches up). */
+/**
+ * Loan milestones crossed by an EMI logged in the last week: half paid, 3 EMIs left, paid off (the
+ * highest one only). A loan added with its past EMIs doesn't nudge. debtFree is the date with the
+ * saved payoff plan.
+ * @param {import("./debts.mjs").Debt[]} debts @param {import("./debts.mjs").Payment[]} payments
+ * @param {string} today @param {{ extra?: number, method?: "snowball" | "avalanche" }} [plan]
+ * @returns {Array<{ debtId: string, name: string, key: "half" | "three" | "done", left: number, emi: number,
+ *   endDate: string | null, debtFree: string | null }>}
+ */
+export function debtMilestones(debts, payments, today, plan = {}) {
+  const from = addDaysStr(today, -RECENT_DAYS);
+  const older = payments.filter((p) => (p.created_at?.slice(0, 10) ?? p.date) < from);
+  const debtFree = payoffPlan(debts, payments, today, plan.extra ?? 0, plan.method ?? "avalanche").debtFreeDate;
+  const out = [];
+  for (const d of debts) {
+    if (today < d.start_date || d.closed_on) continue;
+    const now = payoff(d, payments, today),
+      then = payoff(d, older, today);
+    if (now.logged === then.logged) continue;
+    const half = (/** @type {typeof now} */ p) => p.left * 2 <= Number(d.principal);
+    const three = (/** @type {typeof now} */ p) => p.monthsLeft != null && p.monthsLeft <= 3;
+    /** @type {"half" | "three" | "done" | null} */
+    const key =
+      now.done && !then.done
+        ? "done"
+        : !now.done && three(now) && !three(then)
+          ? "three"
+          : half(now) && !half(then)
+            ? "half"
+            : null;
+    if (key)
+      out.push({ debtId: d.id, name: d.name, key, left: now.left, emi: now.emi, endDate: now.endDate, debtFree });
+  }
+  return out;
+}
+
+/** The net worth nudge goes out on the 1st (to 3rd, so a missed run catches up). */
 export const netWorthDue = (/** @type {string} */ today) => today.slice(8) <= "03";

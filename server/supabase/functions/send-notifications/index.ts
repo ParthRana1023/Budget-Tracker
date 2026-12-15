@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [
@@ -386,14 +386,14 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Category alerts (v10) and the daily nudges (v12: overall pace, price rises, loan milestones):
-      // checked once a day from ALERT_HOUR. Each category alerts once a cycle, each pace step once a
-      // cycle, each price once, each loan milestone once. A check that fails is given back and runs
-      // again next hour; what was already sent stays claimed.
-      if ((on.category.push || on.pace.push || on.priceUp.push || on.debt.push) && local.hour >= ALERT_HOUR) {
+      // Category alerts (v10) and the evening nudges (v12: spending pace, price rises): checked once
+      // a day from ALERT_HOUR. Each category alerts once a cycle, the pace at most once a week and
+      // never on a day a category alert went out, each price rise once. A check that fails is given
+      // back and runs again next hour; what was already sent stays claimed.
+      if ((on.category.push || on.pace.push || on.priceUp.push) && local.hour >= ALERT_HOUR) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
-          const [cats, items, txs] = await Promise.all([
+          const [cats, items, txs, trips, tripTx, paydays] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
             fetchAll(() =>
@@ -404,12 +404,33 @@ Deno.serve(async (req) => {
                 .gte("date", addDays(local.date, -240))
                 .order("id"),
             ),
+            // The pace needs safe to spend, worked out as for the weekly summary.
+            db
+              .from("trips")
+              .select("id, start_date, fund, trip_limit, ended_at")
+              .eq("user_id", s.user_id)
+              .eq("fund", "safe"),
+            fetchAll(() =>
+              db
+                .from("transactions")
+                .select("*")
+                .eq("user_id", s.user_id)
+                .eq("type", "expense")
+                .not("trip_id", "is", null)
+                .order("id"),
+            ),
+            db
+              .from("cycle_rollovers")
+              .select("cycle_end, entries")
+              .eq("user_id", s.user_id)
+              .order("cycle_end", { ascending: false })
+              .limit(2),
           ]);
-          const failedRead = [cats, items, txs].find((r) => r.error);
+          const failedRead = [cats, items, txs, trips, tripTx, paydays].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           const rateRows = [...(cats.data ?? []), ...(items.data ?? [])];
           const inBase = inTodaysBase(txs.data, s.currency, rateRows);
-          const minAmount = Number(s.category_alert_min ?? 50000);
+          let alerted = false;
           if (on.category.push) {
             const { cycleStart, day, alerts } = categoryAlerts({
               transactions: inBase,
@@ -417,60 +438,66 @@ Deno.serve(async (req) => {
               settings: s,
               today: local.date,
               thresholdPct: s.category_alert_pct ?? 40,
-              minAmount,
+              minAmount: Number(s.category_alert_min ?? 50000),
             });
             for (const a of alerts)
               await once("bill", [`category:${cycleStart}:${a.categoryId}`], async (went) => {
                 sent += await push(subs, categoryPush(a, day, s.currency), went);
+                alerted = true;
               });
           }
-          if (on.pace.push) {
-            const p = overallPace({
-              transactions: inBase,
-              categories: cats.data ?? [],
+          if (on.pace.push && !alerted) {
+            const start = cycleOf(s, local.date).startStr;
+            const snapshot = (paydays.data ?? []).find((r) => r.cycle_end === addDays(start, -1))?.entries;
+            const cycle = safeNow({
               settings: s,
+              categories: cats.data ?? [],
+              transactions: inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, rateRows),
+              recurringItems: items.data ?? [],
               today: local.date,
-              minAmount,
+              trips: trips.data ?? [],
+              earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rateRows) : null,
             });
+            const p = overallPace(cycle, cycle);
+            // Once a week: the claim is for the week's Monday.
+            const monday = addDays(local.date, -((local.weekday + 6) % 7));
             if (p)
-              await once("bill", [`pace:${p.cycleStart}:${p.step}`], async (went) => {
+              await once("bill", [`pace:${monday}`], async (went) => {
                 sent += await push(subs, pacePush(p, s.currency), went);
               });
           }
           if (on.priceUp.push) {
             for (const x of priceUps({ transactions: inBase, recurringItems: items.data ?? [], today: local.date }))
-              await once("bill", [`price:${x.itemId}:${x.now}`], async (went) => {
+              await once("bill", [`price:${x.itemId}:${x.date}`], async (went) => {
                 sent += await push(subs, priceUpPush(x, s.currency), went);
-              });
-          }
-          if (on.debt.push) {
-            // Loan payments can be older than the 240 days above: read them all.
-            const [debts, paid] = await Promise.all([
-              db.from("debts").select("*").eq("user_id", s.user_id).is("closed_on", null),
-              fetchAll(() =>
-                db
-                  .from("transactions")
-                  .select("type, amount, date, debt_id, base_currency")
-                  .eq("user_id", s.user_id)
-                  .not("debt_id", "is", null)
-                  .order("id"),
-              ),
-            ]);
-            if (debts.error) throw debts.error;
-            if (paid.error) throw paid.error;
-            for (const m of debtMilestones(debts.data ?? [], inTodaysBase(paid.data, s.currency, rateRows), local.date))
-              await once("bill", [`debt:${m.debtId}:${m.key}`], async (went) => {
-                sent += await push(subs, debtPush(m, s.currency), went);
               });
           }
         });
       }
 
-      // Net worth (v12): last month's change, on the 1st to 3rd. Nothing goes out (and the claim
-      // stays) when either month-end isn't known, e.g. no starting bank balance.
+      // Loan milestones (v12): the morning after the EMI that crosses one is logged. Each loan's
+      // milestone goes out once.
+      if (on.debt.push && local.hour >= WEEKLY_HOUR) {
+        await once("bill", [`debt-check:${local.date}`], async () => {
+          const [debts, payments] = await Promise.all([
+            db.from("debts").select("*").eq("user_id", s.user_id).is("closed_on", null),
+            fetchAll(() => db.from("debt_payments").select("*").eq("user_id", s.user_id).order("id")),
+          ]);
+          if (debts.error) throw debts.error;
+          if (payments.error) throw payments.error;
+          const plan = { extra: Number(s.payoff_extra ?? 0), method: s.payoff_method };
+          for (const m of debtMilestones(debts.data ?? [], payments.data ?? [], local.date, plan))
+            await once("bill", [`debt:${m.debtId}:${m.key}`], async (went) => {
+              sent += await push(subs, debtPush(m, local.date, s.currency), went);
+            });
+        });
+      }
+
+      // Net worth (v12): last month against the last tracked month, on the 1st (to 3rd). Nothing goes
+      // out (and the claim stays) while there's no bank balance or either month is unknown.
       if (on.netWorth.push && netWorthDue(local.date) && local.hour >= WEEKLY_HOUR) {
         await once("bill", [`networth:${local.date.slice(0, 7)}`], async (went) => {
-          const [cats, items, txs, investments, interest, values, cards, debts] = await Promise.all([
+          const [cats, items, txs, investments, interest, values, cards, debts, payments, manual] = await Promise.all([
             db.from("categories").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
             db.from("recurring_items").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
             // Every entry: the bank balance is worked out from the starting balance either way.
@@ -480,8 +507,12 @@ Deno.serve(async (req) => {
             fetchAll(() => db.from("investment_values").select("*").eq("user_id", s.user_id).order("id")),
             db.from("credit_cards").select("*").eq("user_id", s.user_id),
             db.from("debts").select("*").eq("user_id", s.user_id),
+            fetchAll(() => db.from("debt_payments").select("*").eq("user_id", s.user_id).order("id")),
+            db.from("net_worth_months").select("*").eq("user_id", s.user_id),
           ]);
-          const failedRead = [cats, items, txs, investments, interest, values, cards, debts].find((r) => r.error);
+          const failedRead = [cats, items, txs, investments, interest, values, cards, debts, payments, manual].find(
+            (r) => r.error,
+          );
           if (failedRead) throw failedRead.error;
           const c = lastMonthChange({
             settings: s,
@@ -491,6 +522,8 @@ Deno.serve(async (req) => {
             values: values.data,
             cards: cards.data ?? [],
             debts: debts.data ?? [],
+            payments: payments.data ?? [],
+            manualMonths: manual.data ?? [],
             today: local.date,
           });
           if (!c) return;
