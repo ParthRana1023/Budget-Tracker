@@ -72,6 +72,11 @@ export default function Budgets({
                 <span className="text-muted">{limit ? ` / ${inr(limit)}` : " · no limit"}</span>
               </span>
             </div>
+            {c.cycle_only && (
+              <span className="tabular -mt-0.5 text-xs text-muted" data-testid="cycle-only">
+                {inr(limit)} for this cycle only · usually {c.base_limit ? inr(c.base_limit) : "no limit"}
+              </span>
+            )}
             {c.original_currency && (
               <span className="tabular -mt-0.5 text-xs text-muted">
                 {formatExact(Number(c.original_amount), c.original_currency)} a month · {inr(limit)} this cycle

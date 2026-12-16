@@ -15,6 +15,9 @@ export interface Category {
   original_currency?: string | null;
   fx_rate?: number | null;
   fx_date?: string | null;
+  /** Set by withCycleLimits (lib/cycleLimits.mjs): this cycle has its own limit; base_limit is the usual one. */
+  cycle_only?: boolean;
+  base_limit?: number;
 }
 
 export interface Tx {
@@ -269,6 +272,9 @@ export type DebtPayment = {
 };
 
 /** A month of net worth filled in by hand (net_worth_months), 'YYYY-MM'. */
+/** A category's limit for one pay cycle (v13, category_cycle_limits): "₹X for Dec only". */
+export type CycleLimit = { category_id: string; cycle_start: string; monthly_limit: number };
+
 export type NetWorthMonth = {
   id: string;
   month: string;

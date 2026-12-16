@@ -67,6 +67,7 @@ import {
   type InvestmentInterest,
   type InvestmentValue,
   type NetWorthMonth,
+  type CycleLimit,
   type Person,
   type Trip,
   type RecurringItem,
@@ -181,6 +182,7 @@ interface DashboardClientProps {
   initialDebts: Debt[];
   initialDebtPayments: DebtPayment[];
   initialNetWorthMonths: NetWorthMonth[];
+  initialCycleLimits: CycleLimit[];
   /** The page's view: a shell view, or a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
@@ -233,6 +235,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   // Net worth's "Add my balance": the Account balance tile opens its starting-balance sheet.
   const [askBalance, setAskBalance] = useState(false);
   const [netWorthMonths, setNetWorthMonths] = useState(props.initialNetWorthMonths);
+  const [cycleLimits, setCycleLimits] = useState(props.initialCycleLimits);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
   const [planGoal, setPlanGoal] = useState<string | null>(null);
   const [notesOff, setNotesOff] = useState<string[]>([]);
@@ -275,7 +278,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     // A tapped bill reminder: ?record=<recurring item> or ?pay=<fixed bill category>.
     const q = new URLSearchParams(window.location.search);
     const item = recurringItems.find((r) => r.id === q.get("record") && r.type === "expense");
-    const bill = categories.find((c) => c.id === q.get("pay") && c.type === "fixed");
+    const bill = model.fixed.find((c) => c.id === q.get("pay"));
     if (props.initialAdd || item || bill) {
       setExpense(
         item
@@ -305,6 +308,11 @@ export default function DashboardClient(props: DashboardClientProps) {
       window.history.replaceState(null, "", "/dashboard");
     }
     if (q.get("view") === "reports") window.history.replaceState(null, "", "/reports");
+    // A tapped forecast push: /dashboard?scroll=run brings Until payday into view.
+    if (q.get("scroll") === "run") {
+      setJump("run");
+      window.history.replaceState(null, "", "/dashboard");
+    }
     // A tapped "Price went up" push: /dashboard?view=bills&rule=<recurring item> opens that bill.
     const rule = recurringItems.find((r) => r.id === q.get("rule"));
     if (rule) {
@@ -490,8 +498,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         today,
         lastCycleChange: changeToLast,
         trips,
+        cycleLimits,
       }),
-    [settings, categories, txs, recurringItems, period, today, changeToLast, trips],
+    [settings, categories, txs, recurringItems, period, today, changeToLast, trips, cycleLimits],
   );
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
   const due = recurringItems
@@ -734,31 +743,33 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm] = await Promise.all([
-      supabase.from("categories").select("*").eq("user_id", userId).order("name"),
-      fetchAllTransactions(supabase),
-      supabase.from("savings_goals").select("*").eq("user_id", userId),
-      supabase.from("goal_contributions").select("id, goal_id, amount, date, transaction_id").eq("user_id", userId),
-      supabase.from("recurring_items").select("*").eq("user_id", userId),
-      supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
-      // The account balance, cash cards' figures and the saved payoff plan (the rest of settings changes only in Settings).
-      supabase
-        .from("user_settings")
-        .select(
-          "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low, payoff_extra, payoff_method",
-        )
-        .eq("user_id", userId)
-        .maybeSingle(),
-      supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
-      supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
-      supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
-      supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", userId),
-      supabase.from("people").select("id, name, note, kept_apart").eq("user_id", userId).order("name"),
-      supabase.from("debts").select("*").eq("user_id", userId).order("start_date"),
-      supabase.from("debt_payments").select("*").eq("user_id", userId).order("date"),
-      supabase.from("net_worth_months").select("*").eq("user_id", userId).order("month"),
-    ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm].find(
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm, cyl] =
+      await Promise.all([
+        supabase.from("categories").select("*").eq("user_id", userId).order("name"),
+        fetchAllTransactions(supabase),
+        supabase.from("savings_goals").select("*").eq("user_id", userId),
+        supabase.from("goal_contributions").select("id, goal_id, amount, date, transaction_id").eq("user_id", userId),
+        supabase.from("recurring_items").select("*").eq("user_id", userId),
+        supabase.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
+        // The account balance, cash cards' figures and the saved payoff plan (the rest of settings changes only in Settings).
+        supabase
+          .from("user_settings")
+          .select(
+            "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low, payoff_extra, payoff_method",
+          )
+          .eq("user_id", userId)
+          .maybeSingle(),
+        supabase.from("investments").select("*").eq("user_id", userId).order("start_date"),
+        supabase.from("investment_interest").select("id, investment_id, amount, date, kept").eq("user_id", userId),
+        supabase.from("trips").select("*").eq("user_id", userId).order("start_date"),
+        supabase.from("investment_values").select("id, investment_id, date, value").eq("user_id", userId),
+        supabase.from("people").select("id, name, note, kept_apart").eq("user_id", userId).order("name"),
+        supabase.from("debts").select("*").eq("user_id", userId).order("start_date"),
+        supabase.from("debt_payments").select("*").eq("user_id", userId).order("date"),
+        supabase.from("net_worth_months").select("*").eq("user_id", userId).order("month"),
+        supabase.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", userId),
+      ]);
+    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm, cyl].find(
       (r) => r.error,
     );
     if (failedQuery) {
@@ -783,6 +794,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     setDebts(debt.data as Debt[]);
     setDebtPayments(dpay.data as DebtPayment[]);
     setNetWorthMonths(nwm.data as NetWorthMonth[]);
+    setCycleLimits(cyl.data as CycleLimit[]);
     return true;
   };
 
@@ -999,6 +1011,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         transactions: list,
         lastCycleChange: changeFor(list),
         trips,
+        cycleLimits,
       }).safe;
     },
     saved: async (message, undo) => {
@@ -1089,6 +1102,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             cards={cards}
             investments={investments}
             interest={interest}
+            cycleLimits={cycleLimits}
             onInvestments={() => go("investments")}
             convertedNote={
               switched && switchRate && txs.some((t) => t.recorded_currency)

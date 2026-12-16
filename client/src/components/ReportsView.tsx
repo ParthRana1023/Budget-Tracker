@@ -27,9 +27,18 @@ import { noSpendStreaks, streakIn, weekStartOf } from "@/lib/streaks.mjs";
 import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
 import { useToast } from "./ui/Toast";
-import { CARD_H2, type Category, type CreditCard, type RecurringItem, type Settings, type Tx } from "./dashboard/types";
+import {
+  CARD_H2,
+  type Category,
+  type CreditCard,
+  type CycleLimit,
+  type RecurringItem,
+  type Settings,
+  type Tx,
+} from "./dashboard/types";
 import CardsReport from "./CardsReport";
 import { categoryParts } from "@/lib/split.mjs";
+import { withCycleLimits } from "@/lib/cycleLimits.mjs";
 import { hiddenKeys } from "@/lib/forecast.mjs";
 import CountUp from "@/components/ui/CountUp";
 
@@ -128,11 +137,14 @@ export default function ReportsView({
   cards = [],
   investments = [],
   interest = [],
+  cycleLimits = [],
   onInvestments,
 }: {
   /** Investments and their interest, for the Overview's Investments section (handoff v5 §6). */
   investments?: Investment[];
   interest?: InvestmentInterest[];
+  /** One-cycle limits (v13): each cycle uses its own overrides when set. */
+  cycleLimits?: CycleLimit[];
   onInvestments?: () => void;
   transactions: Tx[];
   categories: Category[];
@@ -157,11 +169,13 @@ export default function ReportsView({
   const [drill, setDrill] = useState<{ title: string; sub: string; rows: DrillRow[] } | null>(null);
   const [decided, setDecided] = useState<Record<string, "kept" | { from: number; to: number }>>({});
   // Suggestions turned down (v13): hidden for 3 cycles on every device (forecast.mjs hiddenKeys).
-  const [dismissals, setDismissals] = useState<Array<{ kind: string; ref: string; dismissed_on: string }>>([]);
+  const [dismissals, setDismissals] = useState<
+    Array<{ kind: string; ref: string; dismissed_on: string; score: number | null }>
+  >([]);
   useEffect(() => {
     void createClient()
       .from("forecast_dismissals")
-      .select("kind, ref, dismissed_on")
+      .select("kind, ref, dismissed_on, score")
       .then(({ data }) => setDismissals(data ?? []));
   }, []);
   const schedule = useMemo(() => paySchedule(settings), [settings]);
@@ -170,6 +184,9 @@ export default function ReportsView({
   const flex = active.filter((c) => c.type === "flexible"),
     fixed = active.filter((c) => c.type === "fixed");
   const byId = new Map(categories.map((c) => [c.id, c]));
+  const catsFor = (cycleStart: string) => withCycleLimits(active, cycleLimits, cycleStart);
+  const limIn = (c: Category, cycleStart: string) =>
+    Number(withCycleLimits([c], cycleLimits, cycleStart)[0].monthly_limit);
   const hist = useMemo(
     () => cycleHistory({ transactions, categories, schedule, today, count: 12, grouping, includeTrips }),
     [transactions, categories, schedule, today, grouping, includeTrips],
@@ -197,8 +214,9 @@ export default function ReportsView({
   const shown = hist.slice(-range);
   const DAY = cur.period.daysElapsed,
     N = cur.period.totalDays;
-  const budget = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
-  const fixedTotal = fixed.reduce((s, c) => s + Number(c.monthly_limit), 0);
+  const curCats = catsFor(cur.period.startStr);
+  const budget = curCats.filter((c) => c.type === "flexible").reduce((s, c) => s + Number(c.monthly_limit), 0);
+  const fixedTotal = curCats.filter((c) => c.type === "fixed").reduce((s, c) => s + Number(c.monthly_limit), 0);
   // The plan in force for the current period (salary and save-first % can change per cycle).
   const curPlan = planFor(settings, cur.period.startStr);
   // A fixed amount saved first counts as its share of the salary.
@@ -263,11 +281,15 @@ export default function ReportsView({
     const avgRate = rated.length ? rated.reduce((s, c) => s + c.rate!, 0) / rated.length : 0;
     const months = Math.min(range, done.length);
     const worst = flex
-      .filter((c) => Number(c.monthly_limit) > 0)
       .map((c) => ({
         c,
-        n: done.slice(-range).filter((cy) => (cy.byCat.get(c.id) ?? 0) > Number(c.monthly_limit)).length,
+        lim: limIn(c, cur.period.startStr),
+        n: done.slice(-range).filter((cy) => {
+          const lim = limIn(c, cy.period.startStr);
+          return lim > 0 && (cy.byCat.get(c.id) ?? 0) > lim;
+        }).length,
       }))
+      .filter((x) => x.n > 0 || x.lim > 0)
       .sort((a, b) => b.n - a.n)[0];
     const weekendOf = (cy: Cycle) =>
       cy.daily.reduce(
@@ -288,7 +310,7 @@ export default function ReportsView({
           },
       worst && worst.n > 0
         ? {
-            text: `${worst.c.name} went over its ${inr(Number(worst.c.monthly_limit))} limit in ${worst.n} of the last ${months} months.`,
+            text: `${worst.c.name} went over its ${worst.lim ? `${inr(worst.lim)} ` : ""}limit in ${worst.n} of the last ${months} months.`,
             color: "var(--warn)",
             go: () => setTab("categories"),
           }
@@ -619,7 +641,11 @@ export default function ReportsView({
     const maxD = Math.max(1, ...cal.daily);
     // Calendar shade: lime up to the day's share of the flexible budget, --warn above it (the most
     // spent day otherwise). Kept soft so the --ink text stays readable in both themes.
-    const dayShare = budget / cal.period.totalDays;
+    const calBudget = withCycleLimits(flex, cycleLimits, cal.period.startStr).reduce(
+      (s, c) => s + Number(c.monthly_limit),
+      0,
+    );
+    const dayShare = calBudget / cal.period.totalDays;
     const calShade = (v: number) => {
       const high = dayShare > 0 ? v > dayShare : v / maxD > 0.6;
       return high
@@ -980,7 +1006,10 @@ export default function ReportsView({
     const last3 = done.slice(-3),
       last6 = done.slice(-6);
     const cols = shown.filter((c) => !c.partial && c.entries.length);
-    const limited = flex.filter((c) => Number(c.monthly_limit) > 0);
+    const lastFlex = withCycleLimits(flex, cycleLimits, last.period.startStr);
+    const limited = flex.filter(
+      (c) => Number(c.monthly_limit) > 0 || cols.some((cy) => limIn(c, cy.period.startStr) > 0),
+    );
     const tone = (r: number) => (r > 1 ? "var(--danger)" : r >= 0.8 ? "var(--warn)" : "var(--lime)");
     return (
       <>
@@ -989,7 +1018,7 @@ export default function ReportsView({
             title={`${last.labelLong} against your averages`}
             sub="Last full month. Select a category for its history."
           />
-          {flex.map((c) => {
+          {lastFlex.map((c) => {
             const v = last.byCat.get(c.id) ?? 0,
               avg = last3.reduce((s, cy) => s + (cy.byCat.get(c.id) ?? 0), 0) / last3.length;
             const lim = Number(c.monthly_limit),
@@ -1009,11 +1038,14 @@ export default function ReportsView({
                   open(
                     c.name,
                     "Last 6 months",
-                    last6.map((cy) => ({
-                      a: `${cy.labelLong} ${cy.year}`,
-                      b: lim ? `limit ${inr(lim)}` : "no limit",
-                      amt: cy.byCat.get(c.id) ?? 0,
-                    })),
+                    last6.map((cy) => {
+                      const cLim = limIn(c, cy.period.startStr);
+                      return {
+                        a: `${cy.labelLong} ${cy.year}`,
+                        b: cLim ? `limit ${inr(cLim)}` : "no limit",
+                        amt: cy.byCat.get(c.id) ?? 0,
+                      };
+                    }),
                   )
                 }
                 className={ROW_BTN}
@@ -1108,50 +1140,49 @@ export default function ReportsView({
                 {cy.label}
               </span>
             ))}
-            {flex.flatMap((c) => {
-              const lim = Number(c.monthly_limit);
-              return [
-                <span key={c.id} className="truncate text-[13px] font-medium">
-                  {c.name}
-                </span>,
-                ...cols.map((cy) => {
-                  const v = cy.byCat.get(c.id) ?? 0,
-                    r = lim ? v / lim : 0;
-                  return (
-                    <button
-                      key={c.id + cy.key}
-                      type="button"
-                      onClick={() =>
-                        open(
-                          `${c.name} · ${cy.labelLong}`,
-                          lim ? `${Math.round(r * 100)}% of ${inr(lim)}` : "No limit",
-                          rowsOf(flexEntries(cy, (t) => t.category_id === c.id)),
-                        )
-                      }
-                      aria-label={`${c.name}, ${cy.labelLong}: ${inr(v)}`}
-                      className="tabular h-9 cursor-pointer rounded-md border-0 text-[11px] font-semibold text-ink"
-                      style={{
-                        background: !v
-                          ? "var(--track)"
-                          : lim
-                            ? `color-mix(in srgb, ${tone(r)} ${Math.round(25 + Math.min(1.2, r) * 50)}%, transparent)`
-                            : "var(--tile-2)",
-                      }}
-                    >
-                      {v ? (lim ? `${Math.round(r * 100)}%` : inr(v)) : ""}
-                    </button>
-                  );
-                }),
-              ];
-            })}
+            {flex.flatMap((c) => [
+              <span key={c.id} className="truncate text-[13px] font-medium">
+                {c.name}
+              </span>,
+              ...cols.map((cy) => {
+                const lim = limIn(c, cy.period.startStr),
+                  v = cy.byCat.get(c.id) ?? 0,
+                  r = lim ? v / lim : 0;
+                return (
+                  <button
+                    key={c.id + cy.key}
+                    type="button"
+                    onClick={() =>
+                      open(
+                        `${c.name} · ${cy.labelLong}`,
+                        lim ? `${Math.round(r * 100)}% of ${inr(lim)}` : "No limit",
+                        rowsOf(flexEntries(cy, (t) => t.category_id === c.id)),
+                      )
+                    }
+                    aria-label={`${c.name}, ${cy.labelLong}: ${inr(v)}`}
+                    className="tabular h-9 cursor-pointer rounded-md border-0 text-[11px] font-semibold text-ink"
+                    style={{
+                      background: !v
+                        ? "var(--track)"
+                        : lim
+                          ? `color-mix(in srgb, ${tone(r)} ${Math.round(25 + Math.min(1.2, r) * 50)}%, transparent)`
+                          : "var(--tile-2)",
+                    }}
+                  >
+                    {v ? (lim ? `${Math.round(r * 100)}%` : inr(v)) : ""}
+                  </button>
+                );
+              }),
+            ])}
           </div>
         </section>
 
         <section className={CARD}>
           <Head title="Budget hit rate" sub={`How often each limit held over the last ${cols.length} months.`} />
           {limited.map((c) => {
-            const lim = Number(c.monthly_limit),
-              held = cols.filter((cy) => (cy.byCat.get(c.id) ?? 0) <= lim);
+            const curLim = limIn(c, cur.period.startStr),
+              checked = cols.filter((cy) => limIn(c, cy.period.startStr) > 0),
+              held = checked.filter((cy) => (cy.byCat.get(c.id) ?? 0) <= limIn(c, cy.period.startStr));
             return (
               <button
                 key={c.id}
@@ -1159,34 +1190,47 @@ export default function ReportsView({
                 onClick={() =>
                   open(
                     c.name,
-                    `Limit ${inr(lim)}`,
-                    cols.map((cy) => ({
-                      a: `${cy.labelLong} ${cy.year}`,
-                      b: (cy.byCat.get(c.id) ?? 0) <= lim ? "held" : "over",
-                      amt: cy.byCat.get(c.id) ?? 0,
-                    })),
+                    curLim ? `Limit ${inr(curLim)}` : "One-cycle limit",
+                    cols.map((cy) => {
+                      const cLim = limIn(c, cy.period.startStr);
+                      return {
+                        a: `${cy.labelLong} ${cy.year}`,
+                        b: cLim ? ((cy.byCat.get(c.id) ?? 0) <= cLim ? "held" : "over") : "no limit",
+                        amt: cy.byCat.get(c.id) ?? 0,
+                      };
+                    }),
                   )
                 }
                 className={ROW_BTN}
               >
                 <span className="tabular w-14 font-serif text-[28px] leading-none">
-                  <CountUp text={`${cols.length ? Math.round((held.length / cols.length) * 100) : 0}%`} />
+                  <CountUp text={`${checked.length ? Math.round((held.length / checked.length) * 100) : 0}%`} />
                 </span>
                 <span className="flex min-w-[140px] flex-1 flex-col">
                   <span className="font-semibold">{c.name}</span>
                   <span className="text-xs text-muted">
-                    held {held.length} of {cols.length} months · limit {inr(lim)}
+                    held {held.length} of {checked.length} months ·{" "}
+                    {curLim ? `limit ${inr(curLim)}` : "one-cycle limit"}
                   </span>
                 </span>
                 <span className="flex gap-1">
-                  {cols.map((cy) => (
-                    <span
-                      key={cy.key}
-                      title={cy.labelLong}
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ background: (cy.byCat.get(c.id) ?? 0) <= lim ? "var(--lime)" : "var(--danger)" }}
-                    />
-                  ))}
+                  {cols.map((cy) => {
+                    const cLim = limIn(c, cy.period.startStr);
+                    return (
+                      <span
+                        key={cy.key}
+                        title={cy.labelLong}
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{
+                          background: !cLim
+                            ? "var(--track)"
+                            : (cy.byCat.get(c.id) ?? 0) <= cLim
+                              ? "var(--lime)"
+                              : "var(--danger)",
+                        }}
+                      />
+                    );
+                  })}
                 </span>
               </button>
             );
@@ -1203,15 +1247,18 @@ export default function ReportsView({
   const plan = () => {
     const next = cycleFor(new Date(`${addDaysStr(cur.period.endStr, 1)}T12:00:00`), reportSchedule(schedule, grouping));
     const nextName = new Date(`${next.startStr}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
+    const nextCats = catsFor(next.startStr);
+    const nextFlex = nextCats.filter((c) => c.type === "flexible"),
+      nextFixed = nextCats.filter((c) => c.type === "fixed");
     const f = forecastNext({
       settings: planFor(settings, next.startStr),
-      fixed,
+      fixed: nextFixed,
       recurringItems,
-      flex,
+      flex: nextFlex,
       fullCycles: done,
       lastIncome: done[done.length - 1]?.income ?? 0,
     });
-    const sugg = suggestLimits(flex, done, hiddenKeys(dismissals, settings, today));
+    const sugg = suggestLimits(nextFlex, done, hiddenKeys(dismissals, settings, today));
     const fits = f.gap >= 0;
     // SIP and RD instalments (and lump sums starting then) come out of savings, not safe to spend.
     const invDue = dueBetween(investments, next.startStr, next.endStr);
@@ -1259,7 +1306,7 @@ export default function ReportsView({
           open(
             `Fixed bills · ${nextName}`,
             "From your categories",
-            fixed.map((c) => ({
+            nextFixed.map((c) => ({
               a: c.name,
               b: c.due_day ? `due day ${c.due_day}` : "no due day",
               amt: Number(c.monthly_limit),
@@ -1454,7 +1501,7 @@ export default function ReportsView({
                           const { error } = await createClient()
                             .from("forecast_dismissals")
                             .upsert(
-                              { kind: s.kind, ref: s.categoryId, dismissed_on: today },
+                              { kind: s.kind, ref: s.categoryId, dismissed_on: today, score: s.score },
                               { onConflict: "user_id,kind,ref" },
                             );
                           if (error) toast("Couldn’t save that. It may show again next time.", { error: true });

@@ -167,8 +167,8 @@ export function weekdayAverages(cycles, today) {
 
 /**
  * Suggested limits and cuts (design handoff, Plan ahead; v13 ranking): forecast.mjs rankSuggestions
- * over up to 6 full cycles, best first. `hidden` = dismissed keys (forecast.mjs hiddenKeys).
- * @param {any[]} flexCategories @param {any[]} fullCycles @param {Set<string>} [hidden]
+ * over up to 10 full cycles, best first. `hidden` = dismissals in force (forecast.mjs hiddenKeys).
+ * @param {any[]} flexCategories @param {any[]} fullCycles @param {Map<string, number>} [hidden]
  */
 export const suggestLimits = (flexCategories, fullCycles, hidden) =>
   rankSuggestions(flexCategories, fullCycles, hidden);

@@ -20,7 +20,7 @@ import { useToast } from "../ui/Toast";
 import CategoriesDialog from "../dashboard/popups/CategoriesDialog";
 import RecurringListDialog from "../dashboard/popups/RecurringListDialog";
 import type { PopupContext } from "../dashboard/popups/context";
-import type { Category, CreditCard, RecurringItem, Settings, Trip, Tx } from "../dashboard/types";
+import type { Category, CreditCard, CycleLimit, RecurringItem, Settings, Trip, Tx } from "../dashboard/types";
 import PlanSection from "./PlanSection";
 import PrefsSection from "./PrefsSection";
 import ProfileSection, { type AccountUser } from "./ProfileSection";
@@ -46,6 +46,8 @@ export type SettingsPageData = {
   trips: Pick<Trip, "id" | "start_date" | "fund" | "trip_limit" | "ended_at">[];
   /** Open loans, for Notifications › Loan milestones. */
   loans: number;
+  /** One-cycle limits (v13), for this cycle's safe to spend. */
+  cycleLimits: CycleLimit[];
 };
 
 type View = "settings" | "account";
@@ -161,6 +163,7 @@ export default function SettingsClient({
   const [categories, setCategories] = useState(data.categories);
   const [recurringItems, setRecurringItems] = useState(data.recurringItems);
   const [cards, setCards] = useState(data.cards);
+  const [cycleLimits, setCycleLimits] = useState(data.cycleLimits);
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"cats" | "rec" | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -182,12 +185,13 @@ export default function SettingsClient({
         period,
         today,
         trips: data.trips,
+        cycleLimits,
       }),
-    [settings, categories, data.transactions, recurringItems, period, today, data.trips],
+    [settings, categories, data.transactions, recurringItems, period, today, data.trips, cycleLimits],
   );
   const money = (p: number) => formatMoney(p, settings.number_format);
   const live = categories.filter((c) => c.is_active !== false);
-  const fixedBills = live.filter((c) => c.type === "fixed").reduce((s, c) => s + Number(c.monthly_limit), 0);
+  const fixedBills = model.fixed.reduce((s, c) => s + Number(c.monthly_limit), 0);
 
   const focusField = (field: string) =>
     setTimeout(() => {
@@ -216,13 +220,14 @@ export default function SettingsClient({
 
   const refresh = async () => {
     const db = createClient();
-    const [s, c, r, k] = await Promise.all([
+    const [s, c, r, k, cyl] = await Promise.all([
       db.from("user_settings").select(SETTINGS_SELECT).eq("user_id", userId).single(),
       db.from("categories").select("*").eq("user_id", userId).order("name"),
       db.from("recurring_items").select("*").eq("user_id", userId).order("created_at"),
       db.from("credit_cards").select("*").eq("user_id", userId).order("created_at"),
+      db.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", userId),
     ]);
-    const failedQuery = [s, c, r, k].find((res) => res.error);
+    const failedQuery = [s, c, r, k, cyl].find((res) => res.error);
     if (failedQuery) {
       reportClientError("settings_refresh_failed", { userId, ...errorFields(failedQuery.error) });
       return toast("Saved, but couldn’t refresh. Reload the page.", { error: true });
@@ -231,6 +236,7 @@ export default function SettingsClient({
     setCategories(c.data as Category[]);
     setRecurringItems(r.data as RecurringItem[]);
     setCards(k.data as CreditCard[]);
+    setCycleLimits(cyl.data as CycleLimit[]);
   };
   const withUndo = (undo: () => PromiseLike<{ error: unknown }>) => ({
     undo: async () => {
@@ -398,6 +404,7 @@ export default function SettingsClient({
                 categories={categories}
                 recurringItems={recurringItems}
                 cards={cards}
+                cycleLimits={cycleLimits}
                 saved={popupCtx.saved}
                 whatIf={whatIf}
                 onApplied={async (message) => {

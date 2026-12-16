@@ -242,26 +242,36 @@ export const pacePush = (p, currency = "INR") => ({
 });
 
 /**
- * Likely to run short before payday (v13). Opens the Dashboard, where Until payday shows why.
- * @param {{ date: string, payday: string, safe: number }} x @param {string} [currency]
+ * Might run short before payday (v13 handoff, Push States 3m). Opens Until payday.
+ * @param {{ cycleStart: string, date: string, shortBy: number, gapPerDay: number }} x @param {string} [currency]
  */
 export const shortPush = (x, currency = "INR") => ({
-  title: "You may run short before payday",
-  body: `At your usual pace, money likely runs out around ${dayMonth(x.date)}, before payday on ${dayMonth(x.payday)}. ${money(x.safe, currency)} is safe to spend.`,
-  url: "/dashboard",
-  tag: "short",
+  title: "You might run short before payday",
+  body: `About ${money(x.shortBy, currency)} short around ${dayMonth(x.date)} at this pace. ${money(x.gapPerDay, currency)} a day less gets you there.`,
+  url: "/dashboard?scroll=run",
+  tag: `short-${x.cycleStart}`,
 });
 
 /**
- * A payment that looks monthly but isn't a recurring item yet (v13). Opens Bills & recurring.
+ * A payment that looks monthly but isn't a recurring item yet (v13 handoff, Push States 3m). Opens
+ * its card on Home; the two buttons open it with that action ready to confirm (sw.js).
  * @param {{ key: string, name: string, amount: number, dayOfMonth: number, dates: string[] }} c @param {string} [currency]
  */
 export const recurringFoundPush = (c, currency = "INR") => ({
   title: `${c.name} looks like a monthly payment`,
-  body: `${money(c.amount, currency)} around day ${c.dayOfMonth} each month, ${c.dates.length} times so far. Make it recurring to see it coming.`,
-  url: "/dashboard?view=bills",
-  tag: `recurring:${c.key}`,
+  body: `${money(c.amount, currency)} around the ${ordinal(c.dayOfMonth)}, ${COUNT[c.dates.length] ?? c.dates.length} months running. Make it recurring?`,
+  url: `/dashboard?scroll=ins&mp=${encodeURIComponent(c.key)}`,
+  tag: `found-${c.key}`,
+  actions: [
+    { action: "make", title: "Make recurring" },
+    { action: "not", title: "Not recurring" },
+  ],
 });
+
+const COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** "9th", "1st", "22nd". @param {number} n */
+const ordinal = (n) =>
+  `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /**
  * A recurring bill charged more than last time. Opens that rule in Bills & recurring.
@@ -396,7 +406,7 @@ export function cycleOf(settings, today) {
  * with what changed in the cycle before since its payday (`earlierAtPayday`: that cycle's
  * cycle_rollovers.entries, or null).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
- *   earlierAtPayday?: any[] | null, trips?: any[] }} input trips: as in buildCycleModel
+ *   earlierAtPayday?: any[] | null, trips?: any[], cycleLimits?: any[] }} input trips: as in buildCycleModel
  * @returns {{ safe: number, cycleEnd: string, cycleStart: string, flexSpent: number, paceDiff: number, daysRemaining: number }}
  */
 export function safeNow(input) {
@@ -412,37 +422,50 @@ export function safeNow(input) {
   };
 }
 
-/** The day the likely-short push can start: as category alerts, from day 5 of the cycle. */
-export const SHORT_FROM_DAY = 5;
+/** Likely short (v13 handoff): daily check at 7:00 pm, at least 3 days before payday. */
+export const SHORT_HOUR = 19;
+export const SHORT_MIN_DAYS_LEFT = 3;
 
 /**
- * Whether the user will likely run short before payday: the Dashboard's Until payday projection
- * with what forecast.mjs learned, where even the better edge of the range band goes below zero
- * (needs 3 finished cycles for a band). From day 5 of the cycle; null otherwise.
+ * Whether the user might run short before payday: the Dashboard's Until payday projection with
+ * what forecast.mjs learned, where the most likely line goes below ₹0 before payday. Not in the
+ * user's first cycle (nothing learned yet), and not when payday is under 3 days away. Null otherwise.
+ * shortBy: how far below ₹0 payday lands; gapPerDay: how much less a day gets there.
  * @param {Parameters<typeof safeNow>[0]} input
- * @returns {{ cycleStart: string, date: string, payday: string, safe: number } | null}
+ * @returns {{ cycleStart: string, date: string, payday: string, shortBy: number, gapPerDay: number } | null}
  */
 export function likelyShort(input) {
   const { model, period } = modelNow(input);
-  if (period.daysElapsed < SHORT_FROM_DAY) return null;
+  if (period.daysRemaining < SHORT_MIN_DAYS_LEFT) return null;
   const { settings, categories, transactions, recurringItems, today } = input;
   const learned = learnForecast({ entries: transactions, settings, categories, today });
+  if (!learned.cycles.length) return null;
   const p = projectUntilPayday({ model, period, today, transactions, recurringItems, learned });
-  if (p.likelyShortDay == null) return null;
+  if (p.shortDay == null) return null;
   return {
     cycleStart: period.startStr,
-    date: addDaysStr(period.startStr, p.likelyShortDay - 1),
+    date: addDaysStr(period.startStr, p.shortDay - 1),
     payday: addDaysStr(period.endStr, 1),
-    safe: Math.max(0, model.safe),
+    shortBy: Math.max(0, Math.round(-p.finalValue)),
+    gapPerDay: p.gapPerDay,
   };
 }
 
 /**
  * This cycle's model, worked out as on the Dashboard (see safeNow).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
- *   earlierAtPayday?: any[] | null, trips?: any[] }} input
+ *   earlierAtPayday?: any[] | null, trips?: any[], cycleLimits?: any[] }} input cycleLimits: one-cycle limits (v13)
  */
-function modelNow({ settings, categories, transactions, recurringItems, today, earlierAtPayday = null, trips = [] }) {
+function modelNow({
+  settings,
+  categories,
+  transactions,
+  recurringItems,
+  today,
+  earlierAtPayday = null,
+  trips = [],
+  cycleLimits = [],
+}) {
   const period = cycleOf(settings, today);
   const change = lastCycleChange({
     settings,
@@ -462,6 +485,7 @@ function modelNow({ settings, categories, transactions, recurringItems, today, e
     today,
     lastCycleChange: change,
     trips,
+    cycleLimits,
   });
   return { model, period };
 }

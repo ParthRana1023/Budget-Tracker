@@ -10,7 +10,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Landmark, PiggyBank, Scissors, ShoppingBag, TrendingUp } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { inr, showTyped } from "@/lib/money.mjs";
-import { monthLabel } from "@/lib/cycle.mjs";
+import { addDaysStr, monthLabel } from "@/lib/cycle.mjs";
+import { withCycleLimits } from "@/lib/cycleLimits.mjs";
 import { cycleFor, parseLocalDate } from "@/lib/periods.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
 import { addMonths, isMonthly } from "@/lib/investments.mjs";
@@ -25,6 +26,7 @@ import { cleanAmount, FIELD, OFFLINE, paise, SAVE_FAILED, Switch, toField } from
 import type {
   Category,
   CreditCard,
+  CycleLimit,
   Debt,
   DebtPayment,
   Goal,
@@ -76,6 +78,7 @@ export default function WhatIf({
   categories,
   recurringItems,
   cards,
+  cycleLimits = [],
   onPlan,
   saved,
 }: {
@@ -90,6 +93,8 @@ export default function WhatIf({
   categories: Category[];
   recurringItems: RecurringItem[];
   cards: CreditCard[];
+  /** One-cycle limits (v13): applied to next cycle's planned bills if set. */
+  cycleLimits?: CycleLimit[];
   /** Save first and salary go to the plan fields. */
   onPlan: (preset: PlanPreset) => void;
   /** Refresh, then toast with Undo. */
@@ -210,9 +215,10 @@ export default function WhatIf({
     }
   }, [open]);
 
-  // Fixed bills: each fixed category's plan, or its active bills when they come to more (a
-  // loan's own EMI bill included).
-  const fixed = categories
+  // Fixed bills: each fixed category's plan (for next cycle, with any one-cycle limit), or its active
+  // bills when they come to more (a loan's own EMI bill included).
+  const nextStart = addDaysStr(period.endStr, 1);
+  const fixed = withCycleLimits(categories, cycleLimits, nextStart)
     .filter((c) => c.is_active !== false && c.type === "fixed")
     .reduce(
       (s, c) =>

@@ -500,25 +500,40 @@ test("forecast pushes: likely short and monthly payment found (v13)", () => {
     channels({ push_recurring_found: true }, { emailReady: false, pushReady: true, devices: 1 }).recurringFound.push,
     true,
   );
-  assert.deepEqual(shortPush({ date: "2026-12-24", payday: "2027-01-01", safe: 420000 }), {
-    title: "You may run short before payday",
-    body: "At your usual pace, money likely runs out around 24 Dec, before payday on 1 Jan. ₹4,200 is safe to spend.",
-    url: "/dashboard",
-    tag: "short",
+  assert.deepEqual(shortPush({ cycleStart: "2026-11-01", date: "2026-11-30", shortBy: 70000, gapPerDay: 25000 }), {
+    title: "You might run short before payday",
+    body: "About ₹700 short around 30 Nov at this pace. ₹250 a day less gets you there.",
+    url: "/dashboard?scroll=run",
+    tag: "short-2026-11-01",
   });
   const r = recurringFoundPush({
-    key: "netflix",
-    name: "Netflix",
-    amount: 64900,
-    dayOfMonth: 5,
+    key: "cult fit",
+    name: "Cult.fit",
+    amount: 149900,
+    dayOfMonth: 9,
     dates: ["a", "b", "c"],
   });
-  assert.equal(r.title, "Netflix looks like a monthly payment");
-  assert.equal(r.body, "₹649 around day 5 each month, 3 times so far. Make it recurring to see it coming.");
-  assert.equal(r.tag, "recurring:netflix");
+  assert.equal(r.title, "Cult.fit looks like a monthly payment");
+  assert.equal(r.body, "₹1,499 around the 9th, three months running. Make it recurring?");
+  assert.equal(r.url, "/dashboard?scroll=ins&mp=cult%20fit");
+  assert.equal(r.tag, "found-cult fit");
+  assert.deepEqual(
+    r.actions.map((a) => a.action),
+    ["make", "not"],
+  );
+  assert.ok(
+    recurringFoundPush({
+      ...r,
+      key: "x",
+      name: "X",
+      amount: 1,
+      dayOfMonth: 22,
+      dates: ["a", "b", "c", "d"],
+    }).body.includes("22nd, four months"),
+  );
 });
 
-test("likelyShort: spending past what's left, with a learned band; quiet early or without history", () => {
+test("likelyShort: the most likely line below ₹0, not in the first cycle or the last 2 days", () => {
   const settings = { month_start_day: 1, take_home_pay: 3000000, savings_pct: 0, currency: "INR" };
   const categories = [{ id: "food", name: "Food", type: "flexible", monthly_limit: 2500000, is_active: true }];
   const entries = [];
@@ -541,7 +556,46 @@ test("likelyShort: spending past what's left, with a learned band; quiet early o
   assert.equal(short.cycleStart, "2026-12-01");
   assert.equal(short.payday, "2027-01-01");
   assert.ok(short.date > "2026-12-10" && short.date < "2027-01-01");
-  assert.equal(likelyShort({ ...input, today: "2026-12-04" }), null, "not before day 5");
+  assert.ok(short.shortBy > 0 && short.gapPerDay > 0);
+  assert.equal(likelyShort({ ...input, today: "2026-12-30" }), null, "payday under 3 days away");
   const fresh = entries.filter((t) => t.date >= "2026-12-01");
-  assert.equal(likelyShort({ ...input, transactions: fresh }), null, "no band without 3 finished cycles");
+  assert.equal(likelyShort({ ...input, transactions: fresh }), null, "first cycle: nothing learned yet");
+});
+
+test("safeNow applies one-cycle limits for this cycle only", () => {
+  const settings = { month_start_day: 1, take_home_pay: 5000000, savings_pct: 20, currency: "INR" };
+  const categories = [
+    { id: "rent", name: "Rent", type: "fixed", monthly_limit: 1000000, is_active: true },
+    { id: "food", name: "Food", type: "flexible", monthly_limit: 1000000, is_active: true },
+  ];
+  const input = {
+    settings,
+    categories,
+    transactions: [
+      { id: "i1", type: "income", amount: 5000000, date: "2026-12-01" },
+      { id: "e1", type: "expense", amount: 500000, category_id: "food", date: "2026-12-05" },
+    ],
+    recurringItems: [],
+    today: "2026-12-10",
+  };
+  const base = safeNow(input);
+  const nextOnly = safeNow({
+    ...input,
+    cycleLimits: [
+      { category_id: "rent", cycle_start: "2027-01-01", monthly_limit: 1500000 },
+      { category_id: "food", cycle_start: "2027-01-01", monthly_limit: 100000 },
+    ],
+  });
+  assert.equal(nextOnly.safe, base.safe);
+  assert.equal(nextOnly.paceDiff, base.paceDiff);
+
+  const thisOnly = safeNow({
+    ...input,
+    cycleLimits: [
+      { category_id: "rent", cycle_start: "2026-12-01", monthly_limit: 1500000 },
+      { category_id: "food", cycle_start: "2026-12-01", monthly_limit: 2000000 },
+    ],
+  });
+  assert.equal(thisOnly.safe, base.safe - 500000, "fixed one-cycle limit reduces safe to spend");
+  assert.ok(thisOnly.paceDiff > base.paceDiff, "flexible one-cycle limit raises pace headroom");
 });

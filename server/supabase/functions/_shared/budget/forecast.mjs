@@ -80,10 +80,11 @@ export function bigBuyLine(entries, byId, today) {
  *   start: string, end: string, days: number, patchy: boolean,
  *   flex: number, big: number, daily: number[],
  *   byCat: Map<string, number>, catDaily: Map<string, number>[],
+ *   bigTop: { name: string, amount: number, date: string } | null,
  * }} Cycle
  *   flex: everyday flexible spending without big buys; big: big buys; daily: flex by cycle day
  *   (index 0 = day 1); byCat: everything that counts, by category (fixed and recurring included);
- *   catDaily: byCat by cycle day.
+ *   catDaily: byCat by cycle day; bigTop: the cycle's largest big buy (its note, else its category).
  */
 
 /**
@@ -94,7 +95,7 @@ export function bigBuyLine(entries, byId, today) {
  * @returns {{ cycles: Cycle[], bigLine: number }}
  */
 export function fullCycles({ entries, settings, categories, today, n = FULL_CYCLES }) {
-  const byId = new Map(categories.map((c) => [c.id, c]));
+  const byId = /** @type {Map<string, any>} */ (new Map(categories.map((c) => [c.id, c])));
   const bigLine = bigBuyLine(entries, byId, today);
   const first = entries.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
   /** @type {Map<string, any[]>} */
@@ -123,6 +124,7 @@ export function fullCycles({ entries, settings, categories, today, n = FULL_CYCL
       daily: Array(days).fill(0),
       byCat: new Map(),
       catDaily: Array.from({ length: days }, () => new Map()),
+      bigTop: null,
     };
     let gap = 0;
     for (let i = 0; i < days; i++) {
@@ -137,8 +139,15 @@ export function fullCycles({ entries, settings, categories, today, n = FULL_CYCL
           cy.catDaily[i].set(part.category_id, (cy.catDaily[i].get(part.category_id) ?? 0) + part.amount);
         }
         for (const part of flexParts(t, byId)) {
-          if (part.amount > bigLine) cy.big += part.amount;
-          else {
+          if (part.amount > bigLine) {
+            cy.big += part.amount;
+            if (!cy.bigTop || part.amount > cy.bigTop.amount)
+              cy.bigTop = {
+                name: (t.note ?? "").trim() || byId.get(part.category_id ?? "")?.name || "",
+                amount: part.amount,
+                date: t.date,
+              };
+          } else {
             cy.flex += part.amount;
             cy.daily[i] += part.amount;
           }
@@ -217,6 +226,9 @@ export const BLEND_KS = [0, 3, 7, 14, Infinity];
 /** The weight used before there is enough history to calibrate. */
 export const DEFAULT_K = 7;
 const CHECK_DAYS = [7, 14, 21];
+/** The likely range: 8 in 10 replayed checks land between these percentiles. */
+export const BAND_LOW = 0.1;
+export const BAND_HIGH = 0.9;
 
 /**
  * Daily burn from this cycle's pace and the usual: early in a cycle it leans on the usual, later on
@@ -232,9 +244,10 @@ export function blendBurn(paceNow, usualDay, day, k) {
 /**
  * Self-calibration: replays each finished cycle at days 7, 14 and 21, predicts how it ended with each
  * blend weight (the usual taken from the other cycles), and keeps the weight with the lowest mean
- * absolute error. `accuracyPct` is that error as a percentage of the cycle's flex spending. `band`
- * holds the 25th and 75th percentiles of actual ÷ predicted spending for the rest of the cycle, the
- * range the future line can be scaled by. Needs 3 finished cycles; before that, the default weight
+ * absolute error. `accuracyPct` is that median error as a percentage of the cycle's flex spending
+ * ("Forecasts within ±N% for you"). `band` holds the 10th and 90th percentiles of actual ÷ predicted
+ * spending for the rest of the cycle: the range 8 in 10 replayed checks landed in, which the future
+ * line is scaled by. Needs 3 finished cycles; before that, the default weight
  * and no accuracy or band.
  * @param {Cycle[]} cycles
  * @returns {{ k: number, accuracyPct: number | null, band: { low: number, high: number } | null }}
@@ -256,16 +269,16 @@ export function calibrate(cycles) {
       });
     }
   });
-  const mean = (/** @type {number[]} */ v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : Infinity);
+  const median = (/** @type {number[]} */ v) => (v.length ? quantile(v, 0.5) : Infinity);
   let best = BLEND_KS.indexOf(DEFAULT_K);
   BLEND_KS.forEach((_, ki) => {
-    if (mean(errs[ki]) < mean(errs[best])) best = ki;
+    if (median(errs[ki]) < median(errs[best])) best = ki;
   });
   const r = ratios[best];
   return {
     k: BLEND_KS[best],
-    accuracyPct: errs[best].length ? Math.round(mean(errs[best]) * 100) : null,
-    band: r.length >= MIN_CYCLES ? { low: quantile(r, 0.25), high: quantile(r, 0.75) } : null,
+    accuracyPct: errs[best].length ? Math.round(median(errs[best]) * 100) : null,
+    band: r.length >= MIN_CYCLES ? { low: quantile(r, BAND_LOW), high: quantile(r, BAND_HIGH) } : null,
   };
 }
 
@@ -299,18 +312,23 @@ export function learnForecast(input) {
     usualFlex: usualFlex(cycles),
     bigBuysPerCycle: bigBuysPerCycle(cycles),
     profile: cycleProfile(cycles),
+    /** The largest big buy in these cycles, for the note's example ("like the Decathlon run in August"). */
+    bigExample: cycles.reduce(
+      (m, c) => (c.bigTop && (!m || c.bigTop.amount > m.amount) ? c.bigTop : m),
+      /** @type {Cycle["bigTop"]} */ (null),
+    ),
+    /** Which cycle of the user's history this is ("Learning your pattern · cycle N"). */
+    cycleNumber: cycles.length + 1,
     ...calibrate(cycles),
   };
 }
 
 /** Round up to the next 250 whole units (₹250), in minor units. */
 const roundLimit = (/** @type {number} */ minor) => Math.ceil(minor / toMinor(250)) * toMinor(250);
-/** Cycles a suggestion looks back over. */
-const SUGGEST_CYCLES = 6;
+/** Cycles a suggestion looks back over (the 10-bar strip). */
+export const SUGGEST_CYCLES = 10;
 /** Share of past cycles a suggested limit should hold in: the user's own 70th percentile. */
 export const LIMIT_PCTILE = 0.7;
-/** A cut is suggested to the higher of the user's best cycle and 85% of usual. */
-const CUT_TO = 0.85;
 /** Smallest monthly change worth suggesting. */
 const MIN_CHANGE = toMinor(250);
 
@@ -320,23 +338,27 @@ const MIN_CHANGE = toMinor(250);
  *   tag: "Raise" | "Lower" | "Set a limit" | "Cut",
  *   from: number, to: number, average: number, high: number, best: number,
  *   overCount: number, cycles: number, holds: number, rising: boolean, score: number,
+ *   values: number[], rise: [number, number] | null,
  * }} Suggestion
- *   average: the usual (forecast.mjs usual); holds: cycles at or under `to`; score: rupee change a
- *   month × the share of cycles that held, the order they're shown in.
+ *   average: the usual (forecast.mjs usual); overCount: cycles over the current limit; holds: cycles
+ *   at or under `to`; values: spending per cycle, oldest first (the bar strip); rise: first and last
+ *   of the 3 rising cycles (Cut); score: rupee change a month × the share of cycles that held, the
+ *   order they're shown in.
  */
 
 /**
- * Limit and cut suggestions from up to 6 finished cycles, best first.
+ * Limit and cut suggestions from up to 10 finished cycles, best first.
  * - Raise / Lower / Set a limit: to the user's own 70th percentile ("under this 7 cycles in 10").
- * - Cut: a category rising 3 cycles in a row, to the higher of its best cycle and 85% of usual, so
- *   it's never below what the user has actually managed.
- * Keys in `hidden` ('limit:<id>' / 'cut:<id>', from hiddenKeys) are left out.
+ * - Cut: rising 3 cycles in a row (and over the limit, when there is one), to the usual of the
+ *   cycles before the rise ("Before that it sat near ₹X"), never below the user's best cycle.
+ * A suggestion whose key ('limit:<id>' / 'cut:<id>') is in `hidden` (hiddenKeys) shows only when its
+ * score is now above the one it was dismissed at.
  * @param {Array<{ id: string, name: string, monthly_limit: number | string }>} flexCategories
  * @param {Array<{ byCat: Map<string, number> }>} cycles finished cycles, oldest first
- * @param {Set<string>} [hidden]
+ * @param {Map<string, number>} [hidden]
  * @returns {Suggestion[]}
  */
-export function rankSuggestions(flexCategories, cycles, hidden = new Set()) {
+export function rankSuggestions(flexCategories, cycles, hidden = new Map()) {
   const last = cycles.slice(-SUGGEST_CYCLES);
   if (!last.length) return [];
   /** @type {Suggestion[]} */
@@ -346,7 +368,8 @@ export function rankSuggestions(flexCategories, cycles, hidden = new Set()) {
     const lim = Number(c.monthly_limit) || 0;
     const average = /** @type {number} */ (usual(v));
     const best = Math.min(...v);
-    const rising = v.length >= 3 && v[v.length - 3] < v[v.length - 2] && v[v.length - 2] < v[v.length - 1];
+    const n = v.length;
+    const rising = n >= 3 && v[n - 3] < v[n - 2] && v[n - 2] < v[n - 1];
     const base = {
       categoryId: c.id,
       name: c.name,
@@ -355,54 +378,68 @@ export function rankSuggestions(flexCategories, cycles, hidden = new Set()) {
       high: Math.max(...v),
       best,
       overCount: v.filter((x) => lim && x > lim).length,
-      cycles: v.length,
+      cycles: n,
       rising,
+      values: v,
+      rise: /** @type {[number, number] | null} */ (rising ? [v[n - 3], v[n - 1]] : null),
     };
     /** @param {"limit" | "cut"} kind @param {Suggestion["tag"]} tag @param {number} to */
     const add = (kind, tag, to) => {
-      if (hidden.has(`${kind}:${c.id}`)) return;
       const holds = v.filter((x) => x <= to).length;
       const change = Math.abs(to - (lim || average));
-      if (change < MIN_CHANGE && tag !== "Set a limit") return;
-      out.push({ ...base, kind, tag, to, holds, score: change * (holds / v.length) });
+      if (change < MIN_CHANGE && tag !== "Set a limit") return false;
+      const score = Math.round(change * (holds / n));
+      const was = hidden.get(`${kind}:${c.id}`);
+      if (was !== undefined && score <= was) return true;
+      out.push({ ...base, kind, tag, to, holds, score });
+      return true;
     };
-    const target = roundLimit(quantile(v, LIMIT_PCTILE));
-    if (rising && average > 0) {
-      const to = roundLimit(Math.max(best, average * CUT_TO));
-      if (to < (lim || average)) add("cut", "Cut", to);
+    if (rising && (!lim || v[n - 1] > lim)) {
+      const before = n > 3 ? usual(v.slice(0, n - 3)) : null;
+      const to = roundLimit(Math.max(best, before ?? best));
+      // A cut brings spending (and the limit, if any) down; one that would lift the limit is a Raise.
+      if (to < v[n - 1] && (!lim || to < lim) && add("cut", "Cut", to)) continue;
     }
-    if (out.some((s) => s.categoryId === c.id)) continue;
+    const target = roundLimit(quantile(v, LIMIT_PCTILE));
     if (lim && target > lim * 1.05) add("limit", "Raise", target);
-    else if (lim && target < lim * 0.9 && target < lim) add("limit", "Lower", target);
+    else if (lim && target < lim * 0.9) add("limit", "Lower", target);
     else if (!lim && target > 0) add("limit", "Set a limit", target);
   }
   return out.sort((a, b) => b.score - a.score);
 }
 
-/** How long a dismissal hides its card: limits and cuts 3 cycles, seasons ~a year, recurring for good. */
+/** How long a dismissal hides its card: seasons ~a year, recurring for good. */
 const SEASON_HIDE_DAYS = 300;
+/** Older dismissals saved without a score hide for this many cycles. */
+const UNSCORED_CYCLES = 3;
 
 /**
- * Keys ('<kind>:<ref>') of dismissals still in force on `today`. Limit and cut dismissals last 3
- * cycles (from the start of the cycle 3 before today's), season ones 300 days, recurring ones for good.
- * @param {Array<{ kind: string, ref: string, dismissed_on: string }>} dismissals
+ * Dismissals still in force on `today`, as '<kind>:<ref>' → the score a suggestion has to beat to
+ * show again (Infinity = hidden whatever its score).
+ * - limit / cut: hidden for the rest of the cycle it was dismissed in; after that, back only when its
+ *   score went up. One saved without a score hides for 3 cycles.
+ * - season: about a year (300 days). recurring: for good.
+ * @param {Array<{ kind: string, ref: string, dismissed_on: string, score?: number | null }>} dismissals
  * @param {any} settings @param {string} today
+ * @returns {Map<string, number>}
  */
 export function hiddenKeys(dismissals, settings, today) {
+  const cycleStart = periodOf(settings, today).startStr;
   let p = periodOf(settings, today);
-  for (let i = 0; i < 3; i++) p = periodOf(settings, addDaysStr(p.startStr, -1));
+  for (let i = 0; i < UNSCORED_CYCLES; i++) p = periodOf(settings, addDaysStr(p.startStr, -1));
   const seasonFrom = addDaysStr(today, -SEASON_HIDE_DAYS);
-  return new Set(
-    dismissals
-      .filter((d) =>
-        d.kind === "recurring"
-          ? true
-          : d.kind === "season"
-            ? d.dismissed_on >= seasonFrom
-            : d.dismissed_on >= p.startStr,
-      )
-      .map((d) => `${d.kind}:${d.ref}`),
-  );
+  /** @type {Map<string, number>} */
+  const out = new Map();
+  for (const d of dismissals) {
+    const key = `${d.kind}:${d.ref}`;
+    if (d.kind === "recurring") out.set(key, Infinity);
+    else if (d.kind === "season") {
+      if (d.dismissed_on >= seasonFrom) out.set(key, Infinity);
+    } else if (d.dismissed_on >= cycleStart) out.set(key, Infinity);
+    else if (d.score != null) out.set(key, Number(d.score));
+    else if (d.dismissed_on >= p.startStr) out.set(key, Infinity);
+  }
+  return out;
 }
 
 const MONTH_WORDS =
@@ -429,6 +466,12 @@ const RECUR_SLACK = 0.1;
 /** The last one must be this recent for the payment to still be going. */
 const RECUR_RECENT_DAYS = 40;
 const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= b * RECUR_SLACK;
+/** Day of month within ±3, across a month end (30th and 2nd are 3 apart). */
+const RECUR_DAYS = 3;
+const dayNear = (/** @type {string} */ a, /** @type {string} */ b) => {
+  const diff = Math.abs(Number(a.slice(8)) - Number(b.slice(8)));
+  return Math.min(diff, 31 - diff) <= RECUR_DAYS;
+};
 
 /**
  * @typedef {{ key: string, name: string, amount: number, dayOfMonth: number, categoryId: string | null,
@@ -436,22 +479,23 @@ const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - 
  */
 
 /**
- * Payments that look monthly but aren't recurring items: the same note (or, with no note, the same
- * category), an amount within 10%, 3 or more times, 25–35 days apart, the last within 40 days.
+ * Payments that look monthly but aren't recurring items: the same payee (else the same note, else
+ * the same category), an amount within 10%, on a day of the month within ±3, 3 or more months running
+ * (25–35 days apart), the last within 40 days.
  * Already-recurring payments are left out: recorded recurring entries, and anything matching an
  * active item by name, or by category and amount. `hidden` keys are 'recurring:<key>'.
  * @param {any[]} entries
  * @param {Array<{ name: string, type: string, active: boolean, category_id?: string | null, amount: number | string }>} recurringItems
- * @param {string} today @param {Set<string>} [hidden]
+ * @param {string} today @param {Map<string, number> | Set<string>} [hidden]
  * @returns {RecurringCandidate[]}
  */
-export function detectRecurring(entries, recurringItems, today, hidden = new Set()) {
+export function detectRecurring(entries, recurringItems, today, hidden = new Map()) {
   const from = addDaysStr(today, -400);
   /** @type {Map<string, any[]>} */
   const groups = new Map();
   for (const t of entries) {
     if (!counts(t) || isRecurringEntry(t) || t.date < from || t.date > today) continue;
-    const key = noteKey(t.note) || (t.category_id ? `category:${t.category_id}` : "");
+    const key = noteKey(t.payee) || noteKey(t.note) || (t.category_id ? `category:${t.category_id}` : "");
     if (!key) continue;
     const list = groups.get(key);
     if (list) list.push(t);
@@ -471,7 +515,7 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Set
       const gap = daysBetween(list[i].date, chain[chain.length - 1].date);
       if (gap < RECUR_GAP[0]) continue;
       if (gap > RECUR_GAP[1]) break;
-      if (near(Number(list[i].amount), Number(last.amount))) chain.push(list[i]);
+      if (near(Number(list[i].amount), Number(last.amount)) && dayNear(list[i].date, last.date)) chain.push(list[i]);
       else break;
     }
     if (chain.length < RECUR_MIN) continue;
@@ -488,7 +532,7 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Set
     if (known) continue;
     out.push({
       key,
-      name: (last.note ?? "").trim() || key,
+      name: (last.payee ?? "").trim() || (last.note ?? "").trim() || key,
       amount,
       dayOfMonth: Number(last.date.slice(8)),
       categoryId,
@@ -500,23 +544,25 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Set
 
 /** Seasonality: months of history needed, and how far above usual last year's month must have been. */
 const SEASON_HISTORY_DAYS = 365;
-const SEASON_PCT = 25;
+export const SEASON_RATIO = 1.5;
 const SEASON_MIN = toMinor(2000);
+/** Bars in the card's strip: the cycles before last year's one, then that one. */
+const SEASON_BARS = 6;
 
 /**
- * Heads-ups for the coming cycle from the same time last year: per category (fixed ones left out),
- * last year's spending in the cycle a year before the next one against that category's usual
- * then; flagged when 25% and ₹2,000 or more above. Needs 12 months logged. `hidden` keys are
- * 'season:<category id>:<YYYY-MM of the next cycle>'.
- * @param {{ entries: any[], settings: any, categories: Array<{ id: string, name: string, type: string, is_active?: boolean }>,
- *   today: string, hidden?: Set<string> }} input
- * @returns {Array<{ categoryId: string, name: string, month: string, lastYear: number, usual: number, extra: number, ref: string }>}
+ * @typedef {{ categoryId: string, name: string, month: string, lastYear: number, usual: number,
+ *   extra: number, ref: string, bars: number[] }} SeasonNote
+ *   month: 'YYYY-MM' of the coming cycle; bars: the 5 cycles before last year's one and that one.
  */
-export function seasonNotes({ entries, settings, categories, today, hidden = new Set() }) {
-  const first = entries.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
-  if (first > addDaysStr(today, -SEASON_HISTORY_DAYS)) return [];
-  const next = periodOf(settings, addDaysStr(periodOf(settings, today).endStr, 1));
-  const [y, m, d] = next.startStr.split("-");
+
+/**
+ * Per category, last year's spending in the cycle a year before the one starting on `start`,
+ * against that category's usual then; flagged at 1.5× usual and ₹2,000 or more above.
+ * @param {any[]} entries @param {any} settings @param {any[]} categories @param {string} start @param {string} first
+ * @returns {SeasonNote[]}
+ */
+function seasonFor(entries, settings, categories, start, first) {
+  const [y, m, d] = start.split("-");
   const then = periodOf(settings, `${Number(y) - 1}-${m}-${d > "28" ? "28" : d}`);
   if (then.startStr < first) return [];
   const { cycles } = fullCycles({ entries, settings, categories, today: then.startStr });
@@ -528,17 +574,40 @@ export function seasonNotes({ entries, settings, categories, today, hidden = new
     for (const p of categoryParts(t))
       if (p.category_id && p.amount) spent.set(p.category_id, (spent.get(p.category_id) ?? 0) + p.amount);
   }
-  const month = next.startStr.slice(0, 7);
+  const month = start.slice(0, 7);
+  /** @type {SeasonNote[]} */
   const out = [];
   for (const c of categories) {
     if (c.type === "fixed" || c.is_active === false) continue;
-    const ref = `${c.id}:${month}`;
-    if (hidden.has(`season:${ref}`)) continue;
     const lastYear = spent.get(c.id) ?? 0;
     const was = usualInCategory(cycles, c.id) ?? 0;
     const extra = lastYear - was;
-    if (extra >= SEASON_MIN && lastYear * 100 >= was * (100 + SEASON_PCT))
-      out.push({ categoryId: c.id, name: c.name, month, lastYear, usual: was, extra, ref });
+    if (extra >= SEASON_MIN && lastYear >= was * SEASON_RATIO) {
+      const bars = [...cycles.slice(-(SEASON_BARS - 1)).map((cy) => cy.byCat.get(c.id) ?? 0), lastYear];
+      out.push({ categoryId: c.id, name: c.name, month, lastYear, usual: was, extra, ref: `${c.id}:${month}`, bars });
+    }
   }
-  return out.sort((a, b) => b.extra - a.extra);
+  return out;
+}
+
+/**
+ * Heads-ups for the coming cycle from the same time last year (fixed categories left out). Shown
+ * from the payday before that month. When the month after also looks seasonal for a category, only
+ * the bigger gap shows (that one waits for its own cycle). Needs 12 months logged. `hidden` keys are
+ * 'season:<category id>:<YYYY-MM of the coming cycle>'.
+ * @param {{ entries: any[], settings: any, categories: Array<{ id: string, name: string, type: string, is_active?: boolean }>,
+ *   today: string, hidden?: Map<string, number> | Set<string> }} input
+ * @returns {SeasonNote[]}
+ */
+export function seasonNotes({ entries, settings, categories, today, hidden = new Map() }) {
+  const first = entries.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
+  if (first > addDaysStr(today, -SEASON_HISTORY_DAYS)) return [];
+  const next = periodOf(settings, addDaysStr(periodOf(settings, today).endStr, 1));
+  const after = periodOf(settings, addDaysStr(next.endStr, 1));
+  const later = new Map(
+    seasonFor(entries, settings, categories, after.startStr, first).map((n) => [n.categoryId, n.extra]),
+  );
+  return seasonFor(entries, settings, categories, next.startStr, first)
+    .filter((n) => !hidden.has(`season:${n.ref}`) && !((later.get(n.categoryId) ?? 0) > n.extra))
+    .sort((a, b) => b.extra - a.extra);
 }

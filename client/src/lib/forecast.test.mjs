@@ -216,7 +216,17 @@ test("projection with what was learned: blended burn, band and likely short", ()
   const p = projectUntilPayday({ ...DEMO, model, weekPattern: false, learned });
   assert.ok(Math.abs(p.burn - blendBurn(plain.pace, 600 * R, 16, 7)) < 1);
   assert.ok(p.bestFinal > p.finalValue && p.finalValue > p.worstFinal);
-  assert.equal(p.likelyShortDay, null);
+  assert.equal(p.state, "fine");
+  // Past forecasts that always ran high still give a band around the line, not beside it.
+  const leaning = projectUntilPayday({
+    ...DEMO,
+    model,
+    weekPattern: false,
+    learned: { ...learned, band: { low: 0.6, high: 0.9 } },
+  });
+  assert.ok(leaning.bestFinal > leaning.finalValue && leaning.finalValue === leaning.worstFinal);
+  assert.equal(p.tightDay, null);
+  assert.equal(p.gapPerDay, 0);
   assert.equal(p.accuracyPct, 9);
   assert.equal(p.bigBuysPerCycle, 2000 * R);
   const heavy = projectUntilPayday({
@@ -225,7 +235,20 @@ test("projection with what was learned: blended burn, band and likely short", ()
     weekPattern: false,
     learned: { ...learned, usualDaily: 4000 * R, k: Infinity },
   });
-  assert.ok(heavy.likelyShortDay !== null && heavy.likelyShortDay >= heavy.shortDay);
+  assert.equal(heavy.state, "short");
+  assert.ok(heavy.tightDay !== null && heavy.tightDay <= heavy.shortDay, "the band's low end goes under first");
+  assert.ok(heavy.gapPerDay > 0);
+  const daysLeft = 30 - 16;
+  assert.ok(heavy.finalValue + heavy.gapPerDay * daysLeft >= 0, "that much less a day closes the gap");
+  const tight = projectUntilPayday({
+    ...DEMO,
+    model,
+    weekPattern: false,
+    learned: { ...learned, band: { low: 0.5, high: 3 } },
+  });
+  assert.equal(tight.state, "tight", "line stays above ₹0, the band's low end doesn't");
+  const fresh = projectUntilPayday({ ...DEMO, model, weekPattern: false, learned: { ...learned, band: null } });
+  assert.equal(fresh.state, "new");
   const slider = projectUntilPayday({ ...DEMO, model, weekPattern: false, learned, dailySpend: 500 * R });
   assert.equal(slider.bestPoints, null, "no band while the slider sets the pace");
 });
@@ -258,16 +281,29 @@ test("rankSuggestions: limit at the user's own 70th percentile", () => {
   assert.equal(s.holds, 5);
 });
 
-test("rankSuggestions: a rising category gets a cut, never below its best cycle", () => {
-  const [s] = rankSuggestions([{ ...food[0], monthly_limit: 9000 * R }], cyc(5000, 6000, 7000, 8000));
+test("rankSuggestions: a rising category over its limit gets a cut to where it sat before the rise", () => {
+  const lim = { ...food[0], monthly_limit: 6000 * R };
+  const [s] = rankSuggestions([lim], cyc(4000, 4200, 4100, 5000, 6500, 8000));
   assert.equal(s.tag, "Cut");
-  assert.ok(s.to >= s.best);
   assert.ok(s.rising);
-  const [low] = rankSuggestions([{ ...food[0], monthly_limit: 9000 * R }], cyc(6800, 7000, 7200));
-  assert.equal(low.to, 7000 * R, "85% of usual would be below the best cycle (6,800), so 6,800 rounded up");
+  assert.deepEqual(s.rise, [5000 * R, 8000 * R]);
+  assert.equal(s.to, 4250 * R, "usual of 4,000, 4,200, 4,100 (recent counts more) rounded up to 250");
+  assert.deepEqual(s.values.length, 6, "values for the bar strip");
+  assert.equal(s.overCount, 2);
+  // Never below the best cycle.
+  const [floor] = rankSuggestions([{ ...lim, monthly_limit: 7000 * R }], cyc(6800, 7000, 7200, 7400, 7600));
+  assert.ok(floor.to >= floor.best);
+  // Under its limit, a rise is no cut.
+  assert.notEqual(rankSuggestions([{ ...lim, monthly_limit: 9000 * R }], cyc(5000, 6000, 7000))[0]?.tag, "Cut");
 });
 
-test("rankSuggestions: ranked by rupees × how often it held, and dismissed ones hidden", () => {
+test("rankSuggestions looks back over up to 10 cycles", () => {
+  const [s] = rankSuggestions(food, cyc(...Array(14).fill(1000)));
+  assert.equal(s.cycles, 10);
+  assert.equal(s.values.length, 10);
+});
+
+test("rankSuggestions: ranked by rupees × how often it held; a dismissed one back only with a higher score", () => {
   const cats = [
     { id: "a", name: "A", monthly_limit: 10000 * R },
     { id: "b", name: "B", monthly_limit: 3000 * R },
@@ -287,20 +323,41 @@ test("rankSuggestions: ranked by rupees × how often it held, and dismissed ones
     ],
     "A frees about ₹6,750, B needs ₹250 more",
   );
+  const a = s[0];
   assert.deepEqual(
-    rankSuggestions(cats, cycles, new Set(["limit:a"])).map((x) => x.categoryId),
+    rankSuggestions(cats, cycles, new Map([["limit:a", Infinity]])).map((x) => x.categoryId),
     ["b"],
+  );
+  assert.deepEqual(
+    rankSuggestions(cats, cycles, new Map([["limit:a", a.score]])).map((x) => x.categoryId),
+    ["b"],
+    "same score: stays hidden",
+  );
+  assert.deepEqual(
+    rankSuggestions(cats, cycles, new Map([["limit:a", a.score - 1]])).map((x) => x.categoryId),
+    ["a", "b"],
+    "score went up: back",
   );
 });
 
-test("hiddenKeys: limits for 3 cycles, seasons for 300 days, recurring for good", () => {
+test("hiddenKeys: this cycle hidden, later back on a higher score; seasons ~a year; recurring for good", () => {
   const d = [
-    { kind: "limit", ref: "a", dismissed_on: "2026-09-10" },
-    { kind: "limit", ref: "b", dismissed_on: "2026-08-20" },
+    { kind: "limit", ref: "now", dismissed_on: "2026-12-03", score: 500 },
+    { kind: "cut", ref: "scored", dismissed_on: "2026-10-10", score: 900 },
+    { kind: "limit", ref: "old", dismissed_on: "2026-09-10" },
+    { kind: "limit", ref: "gone", dismissed_on: "2026-08-20" },
     { kind: "season", ref: "c", dismissed_on: "2026-03-01" },
+    { kind: "season", ref: "stale", dismissed_on: "2025-12-01" },
     { kind: "recurring", ref: "netflix", dismissed_on: "2024-01-01" },
   ];
-  assert.deepEqual([...hiddenKeys(d, settings, "2026-12-16")].sort(), ["limit:a", "recurring:netflix", "season:c"]);
+  const h = hiddenKeys(d, settings, "2026-12-16");
+  assert.deepEqual(Object.fromEntries(h), {
+    "limit:now": Infinity,
+    "cut:scored": 900,
+    "limit:old": Infinity,
+    "season:c": Infinity,
+    "recurring:netflix": Infinity,
+  });
 });
 
 test("noteKey drops digits, punctuation and month names", () => {
@@ -337,7 +394,7 @@ test("detectRecurring skips what is already recurring, and dismissed ones", () =
   const item = { name: "Netflix", type: "expense", active: true, category_id: "fun", amount: 64900 };
   assert.deepEqual(detectRecurring(entries, [item], "2026-12-16"), []);
   assert.deepEqual(detectRecurring(entries, [{ ...item, active: false }], "2026-12-16").length, 1);
-  assert.deepEqual(detectRecurring(entries, [], "2026-12-16", new Set(["recurring:netflix"])), []);
+  assert.deepEqual(detectRecurring(entries, [], "2026-12-16", new Map([["recurring:netflix", Infinity]])), []);
   const recorded = entries.map((t) => ({ ...t, external_id: `recurring:x:${t.date.slice(0, 7)}` }));
   assert.deepEqual(detectRecurring(recorded, [], "2026-12-16"), []);
 });
@@ -356,7 +413,13 @@ test("seasonNotes: last January's extra shopping is flagged for this January", (
   assert.equal(n.lastYear, 9000 * R);
   assert.equal(n.usual, 1000 * R);
   assert.deepEqual(
-    seasonNotes({ entries, settings, categories: cats, today: "2026-12-16", hidden: new Set(["season:fun:2027-01"]) }),
+    seasonNotes({
+      entries,
+      settings,
+      categories: cats,
+      today: "2026-12-16",
+      hidden: new Map([["season:fun:2027-01", Infinity]]),
+    }),
     [],
   );
 });
@@ -366,4 +429,45 @@ test("seasonNotes stays quiet under 12 months of history", () => {
     (t) => t.date >= "2026-02-01",
   );
   assert.deepEqual(seasonNotes({ entries, settings, categories, today: "2026-12-16" }), []);
+});
+
+test("detectRecurring: payee first, and the day of the month must hold within ±3", () => {
+  const gym = (dates) => dates.map((d) => ex(d, 1499, "fun", { payee: "Cult.fit", note: "gym" }));
+  const [c] = detectRecurring(gym(["2026-10-09", "2026-11-09", "2026-12-08"]), [], "2026-12-16");
+  assert.equal(c.name, "Cult.fit");
+  assert.equal(c.key, "cult fit");
+  assert.equal(c.dayOfMonth, 8);
+  // Across a month end: the 30th, the 2nd and the 1st are all within 3 days of each other.
+  assert.equal(detectRecurring(gym(["2026-09-30", "2026-11-02", "2026-12-01"]), [], "2026-12-16").length, 1);
+  assert.deepEqual(detectRecurring(gym(["2026-10-01", "2026-11-05", "2026-12-10"]), [], "2026-12-16"), []);
+});
+
+test("seasonNotes: 1.5× usual, 6 bars, and of two seasonal months in a row only the bigger", () => {
+  const cats = categories.map((c) => ({ ...c, name: c.id }));
+  const base = [
+    ...steady("2025-06-01", "2026-12-16"),
+    ...["2025-08-10", "2025-09-10", "2025-10-10", "2025-11-10", "2025-12-10"].map((d) => ex(d, 1000, "fun")),
+  ];
+  const [n] = seasonNotes({
+    entries: [...base, ex("2026-01-15", 9000, "fun")],
+    settings,
+    categories: cats,
+    today: "2026-12-16",
+  });
+  assert.equal(n.bars.length, 6);
+  assert.equal(n.bars[5], 9000 * R);
+  // 1.4× isn't seasonal (even though it's ₹2,000+ above).
+  assert.deepEqual(
+    seasonNotes({
+      entries: [...base, ex("2026-01-15", 1400, "fun"), ex("2026-01-16", 2000, "food")],
+      settings,
+      categories: cats,
+      today: "2026-12-16",
+    }).filter((x) => x.categoryId === "fun"),
+    [],
+  );
+  // February last year was bigger still: January waits, February shows next cycle.
+  const both = [...base, ex("2026-01-15", 9000, "fun"), ex("2026-02-15", 20000, "fun")];
+  assert.deepEqual(seasonNotes({ entries: both, settings, categories: cats, today: "2026-12-16" }), []);
+  assert.equal(seasonNotes({ entries: both, settings, categories: cats, today: "2027-01-16" })[0]?.month, "2027-02");
 });

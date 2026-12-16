@@ -43,6 +43,7 @@ export const SHARED = [
   "invChart.mjs",
   // Forecasting (v13): the one "usual", the learned projection, suggestions and recurring detection.
   "forecast.mjs",
+  "cycleLimits.mjs",
   "untilPayday.mjs",
 ];
 

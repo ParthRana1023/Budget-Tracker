@@ -20,7 +20,7 @@ import {
   planHistory,
 } from "@/lib/settings.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
-import type { Category, CreditCard, RecurringItem, Settings } from "../dashboard/types";
+import type { Category, CreditCard, CycleLimit, RecurringItem, Settings } from "../dashboard/types";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import SaveModeSwitch, { type SaveMode } from "../ui/SaveModeSwitch";
 import { BTN_LINK, Card, INPUT, Row, SAVE_ERROR, SELECT, SectionHead } from "./parts";
@@ -65,6 +65,7 @@ export default function PlanSection({
   categories,
   recurringItems,
   cards,
+  cycleLimits = [],
   saved,
   whatIf = false,
 }: {
@@ -81,6 +82,8 @@ export default function PlanSection({
   categories: Category[];
   recurringItems: RecurringItem[];
   cards: CreditCard[];
+  /** One-cycle limits (v13). */
+  cycleLimits?: CycleLimit[];
   /** Refresh, then toast with Undo (What if's extra loan payment). */
   saved: (message: string, undo?: () => PromiseLike<{ error: unknown }>) => Promise<void>;
   /** Opened with ?wi=1. */
@@ -505,6 +508,7 @@ export default function PlanSection({
         categories={categories}
         recurringItems={recurringItems}
         cards={cards}
+        cycleLimits={cycleLimits}
         onPlan={preset}
         saved={saved}
       />

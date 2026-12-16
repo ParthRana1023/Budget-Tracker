@@ -175,11 +175,14 @@ export function projectUntilPayday({
     }
     return pts;
   };
-  /** Less spending than forecast (25th percentile) and more (75th). */
-  const bestPoints = band ? scaled(band.low) : null;
-  const worstPoints = band ? scaled(band.high) : null;
+  /** Less spending than forecast (10th percentile) and more (90th): the likely range, 8 in 10. */
+  // The band always holds the most likely line, even when past forecasts leaned one way.
+  const bestPoints = band ? scaled(Math.min(band.low, 1)) : null;
+  const worstPoints = band ? scaled(Math.max(band.high, 1)) : null;
 
   const finalValue = eod.get(N) ?? todayValue;
+  const shortDay = future.find((k) => (eod.get(k) ?? 0) < 0) ?? null;
+  const tightDay = worstPoints ? (worstPoints.slice(1).find(([, v]) => v < 0)?.[0] ?? null) : null;
   return {
     pace,
     ownBurn,
@@ -197,16 +200,24 @@ export function projectUntilPayday({
     spendOn,
     finalValue,
     /** First future day the balance goes below ₹0, or null. */
-    shortDay: future.find((k) => (eod.get(k) ?? 0) < 0) ?? null,
+    shortDay,
     bestPoints,
     worstPoints,
     /** Payday amount at the edges of the band. */
     bestFinal: bestPoints ? bestPoints[bestPoints.length - 1][1] : null,
     worstFinal: worstPoints ? worstPoints[worstPoints.length - 1][1] : null,
-    /** First future day even the better edge of the band goes below ₹0: short is likely, not just possible. */
-    likelyShortDay: bestPoints ? (bestPoints.slice(1).find(([, v]) => v < 0)?.[0] ?? null) : null,
     bigBuysPerCycle: learned?.bigBuysPerCycle ?? null,
     accuracyPct: learned?.accuracyPct ?? null,
+    bigExample: learned?.bigExample ?? null,
+    cycleNumber: learned?.cycleNumber ?? null,
+    /** First future day the more-spending edge of the band goes below ₹0 ("Could get tight from"). */
+    tightDay,
+    /** new: no range yet; short: the most likely line goes below ₹0; tight: only the band's low end does; fine. */
+    state: /** @type {"new" | "short" | "tight" | "fine"} */ (
+      !band ? "new" : shortDay !== null ? "short" : tightDay !== null ? "tight" : "fine"
+    ),
+    /** How much less a day, from tomorrow, ends the cycle at ₹0 (0 when it already does). */
+    gapPerDay: finalValue < 0 && future.length ? Math.ceil(-finalValue / future.length) : 0,
   };
 }
 

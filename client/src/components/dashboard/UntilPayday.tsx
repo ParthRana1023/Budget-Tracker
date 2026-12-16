@@ -2,7 +2,8 @@
 
 // "Until payday" card (design handoff, Dashboard → Until payday chart).
 
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { ChartSpline, Hourglass, ShoppingBag, Target, TriangleAlert } from "lucide-react";
 import { inr } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { monotonePath, projectUntilPayday } from "@/lib/untilPayday.mjs";
@@ -50,9 +51,10 @@ export default function UntilPayday({
     N = period.totalDays;
 
   // Chart space: x 0-100 across the cycle, y 4-96 from the highest value to the lowest (or ₹0).
-  const all = [...p.pastPoints, ...p.futurePoints].map(([, v]) => v);
+  const bandPts = p.bestPoints && p.worstPoints ? [...p.bestPoints, ...p.worstPoints] : [];
+  const all = [...p.pastPoints, ...p.futurePoints, ...bandPts].map(([, v]) => v);
   const lo = Math.min(0, ...all),
-    hi = Math.max(p.openValue, p.todayValue, 1),
+    hi = Math.max(p.openValue, p.todayValue, 1, ...bandPts.map(([, v]) => v)),
     span = hi - lo || 1;
   const X = (k: number) => (k / N) * 100;
   const Y = (v: number) => 4 + (1 - (v - lo) / span) * 92;
@@ -62,7 +64,22 @@ export default function UntilPayday({
   const base = Y(lo).toFixed(2),
     todayX = X(DAY).toFixed(2);
   const short = p.shortDay !== null;
+  const tight = p.state === "tight";
   const stroke = short ? "var(--danger)" : "var(--lime)";
+  // Likely range (v13): 8 in 10 from the user's own cycles; lime, warn when tight, danger when short.
+  const lin = (pts: Array<[number, number]>) =>
+    pts.map(([k, v], i) => `${i ? "L" : "M"}${X(k).toFixed(2)} ${Y(v).toFixed(2)}`).join(" ");
+  const tone = short ? "var(--danger)" : tight ? "var(--warn)" : "var(--lime)";
+  const bandFill = `color-mix(in oklab, ${tone} ${short ? 18 : 20}%, transparent)`;
+  const band =
+    p.bestPoints && p.worstPoints
+      ? `${lin(p.bestPoints)} ${[...p.worstPoints]
+          .reverse()
+          .map(([k, v]) => `L${X(k).toFixed(2)} ${Y(v).toFixed(2)}`)
+          .join(" ")} Z`
+      : null;
+  const markDay = short ? p.shortDay : tight ? p.tightDay : null;
+  const learning = !learned.band;
   const dateOf = (k: number) => shortDate(addDaysStr(period.startStr, k - 1));
   const weekdayOf = (k: number) => {
     const [y, m, d] = addDaysStr(period.startStr, k - 1)
@@ -70,7 +87,7 @@ export default function UntilPayday({
       .map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "short" });
   };
-  const paceOk = model.paceDiff >= 0;
+  const paceOk = !short && model.paceDiff >= 0;
   const changed = dailySpend !== null && Math.round(dailySpend) !== Math.round(p.ownBurn);
 
   // Hover / keyboard guide.
@@ -110,6 +127,35 @@ export default function UntilPayday({
         : `${hover === DAY ? "Today, " : `End of ${weekdayOf(hover)}, `}${dateOf(hover)}${hover > DAY ? " · estimate" : ""}`;
   const hx = hover === null ? 0 : X(hover);
 
+  // The summary under the chart says in words what the band and marker show.
+  const fin = inr(p.finalValue);
+  const lowEnd = p.worstFinal ?? 0,
+    highEnd = p.bestFinal ?? 0;
+  const neg = (v: number) => (v < 0 ? `−${inr(-v)}` : inr(v));
+  const rangeTitle = band
+    ? highEnd < 0
+      ? `Likely short by ${inr(-highEnd)} to ${inr(-lowEnd)}`
+      : `Likely to end between ${neg(lowEnd)} and ${inr(highEnd)}`
+    : learning
+      ? "No range yet"
+      : `Most likely ${fin} on payday at this pace`;
+  const rangeSub = band
+    ? short
+      ? `Most likely ${neg(p.finalValue)} on payday. About ${inr(Math.ceil(p.gapPerDay / 5000) * 5000)} a day less closes the gap.`
+      : tight
+        ? `Most likely ${fin}. On a heavy week it could run out around ${dateOf(p.tightDay!)}.`
+        : `Most likely ${fin}. 8 in 10 of your cycles land inside this range.`
+    : learning
+      ? "After 3 full cycles you’ll see where you’re likely to land, not just one line. Until then the line is the only estimate."
+      : "The likely range shows at your own pace. Use my pace to see it again.";
+  const big = p.bigExample;
+  const bigLine =
+    learning || p.bigBuysPerCycle === null
+      ? "One-off purchases aren’t in the line. After a few cycles you’ll see what they usually add up to."
+      : p.bigBuysPerCycle > 0 && big
+        ? `About ${inr(p.bigBuysPerCycle)} a cycle usually; the biggest was ${inr(big.amount)} on ${big.name} in ${new Date(`${big.date}T00:00`).toLocaleDateString("en-GB", { month: "long" })}. They aren’t in the line or the range.`
+        : "No big one-off buys in your recent cycles. If one comes, it isn’t in the line or the range.";
+
   const label = (text: string, v: string, extra = "") => (
     <>
       <span className="text-muted">{text}</span> <strong className={`tabular ${extra}`}>{v}</strong>
@@ -119,8 +165,9 @@ export default function UntilPayday({
   return (
     <Reveal
       byPage
+      id="run"
       aria-labelledby="run-h"
-      className="flex min-w-0 flex-[3_1_520px] flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]"
+      className="flex min-w-0 flex-[3_1_520px] scroll-mt-24 flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]"
       style={{ transitionDelay: ".5s" }}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2.5 border-b border-line-2 pb-3">
@@ -143,17 +190,33 @@ export default function UntilPayday({
             >
               {paceOk ? "On track" : "Burning fast"}
             </span>
+            {!learning && p.accuracyPct !== null && (
+              <span
+                className="inline-flex items-center gap-[5px] rounded-full border border-line-2 px-2.5 py-[3px] text-xs font-semibold text-ink-2"
+                title={`Checked on your last ${learned.cycles.length} cycles: forecasts made on days 7, 14 and 21 were off by ${p.accuracyPct}% of that cycle’s everyday spending or less, half the time.`}
+              >
+                <Target size={12} aria-hidden />
+                Forecasts within ±{p.accuracyPct}% for you
+              </span>
+            )}
+            {learning && (
+              <span className="rounded-full bg-tile-2 px-2.5 py-[3px] text-xs font-semibold text-muted">
+                Learning your pattern · cycle {p.cycleNumber ?? 1}
+              </span>
+            )}
           </span>
           <span
             className="font-serif text-[clamp(30px,4vw,40px)] leading-none text-pretty"
             style={{ color: short ? "var(--danger)" : "var(--ink)" }}
           >
-            {short ? `Runs short around ${dateOf(p.shortDay!)}` : `${inr(p.finalValue)} left on payday`}
+            {short ? `Likely short around ${dateOf(p.shortDay!)}` : `${inr(p.finalValue)} left on payday`}
           </span>
           <span className="text-[13px] text-pretty text-ink-2">
             {short
               ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday. Try a lower daily amount.`
-              : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}
+              : tight
+                ? `At ${inr(p.burn)} a day you should make it, with less room than usual.`
+                : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}
           </span>
         </div>
         <div className="flex min-w-[220px] flex-[0_1_280px] flex-col gap-1.5">
@@ -263,9 +326,22 @@ export default function UntilPayday({
             d={`${pastPath} L${todayX} ${base} L0 ${base} Z`}
             style={{ fill: "var(--lime-soft)", stroke: "none" }}
           />
+          {band && (
+            <>
+              <path d={band} data-testid="run-band" style={{ fill: bandFill, stroke: "none" }} />
+              {[p.bestPoints!, p.worstPoints!].map((pts, i) => (
+                <path
+                  key={i}
+                  d={lin(pts)}
+                  style={{ fill: "none", stroke: tone, strokeWidth: 1, strokeDasharray: "2 4", opacity: 0.4 }}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </>
+          )}
           <path
             d={`${futurePath} L100 ${base} L${todayX} ${base} Z`}
-            style={{ fill: "var(--lime-soft)", stroke: "none", opacity: short ? 0 : 0.5 }}
+            style={{ fill: "var(--lime-soft)", stroke: "none", opacity: short || band ? 0 : 0.5 }}
           />
           <path
             d={pastPath}
@@ -280,6 +356,8 @@ export default function UntilPayday({
         </svg>
         {p.dots.map((d, i) => {
           const x = X(d.day);
+          // A label that would sit on the Payday label is dropped; the dot and the tooltip keep it.
+          const clash = x > 75 && Math.abs(Y(d.value) - Y(p.finalValue)) < 14;
           return (
             <span key={`${d.day}-${d.bill.name}`}>
               <span
@@ -291,6 +369,7 @@ export default function UntilPayday({
                 }}
               />
               <span
+                hidden={clash}
                 className="pointer-events-none absolute rounded-md bg-tile px-[7px] py-0.5 text-[11px] leading-[1.3] whitespace-nowrap text-ink-2"
                 style={{
                   left: `${x}%`,
@@ -341,6 +420,26 @@ export default function UntilPayday({
             {inr(p.finalValue)}
           </strong>
         </span>
+        {markDay !== null && (
+          <span aria-hidden data-testid="run-mark">
+            <span
+              className="pointer-events-none absolute inset-y-0 border-l-2 border-dotted"
+              style={{ left: `${X(markDay)}%`, borderColor: tone }}
+            />
+            <span
+              className="pointer-events-none absolute bottom-[calc(100%+4px)] inline-flex items-center gap-[5px] rounded-full px-[9px] py-[3px] text-[11px] font-bold whitespace-nowrap"
+              style={{
+                left: `${X(markDay)}%`,
+                transform: `translateX(${X(markDay) > 80 ? "-100%" : X(markDay) < 20 ? "0" : "-50%"})`,
+                background: short ? "var(--danger-soft, var(--tile-2))" : "var(--warn-soft)",
+                color: tone,
+              }}
+            >
+              {short ? <TriangleAlert size={11} /> : <Hourglass size={11} />}
+              {short ? `Likely short from ${dateOf(markDay)}` : `Could get tight from ${dateOf(markDay)}`}
+            </span>
+          </span>
+        )}
         {hover !== null && (
           <>
             <span
@@ -381,12 +480,12 @@ export default function UntilPayday({
           className="absolute font-semibold whitespace-nowrap text-ink-2"
           style={{
             left: `${todayX}%`,
-            transform: `translateX(${+todayX <= 22 ? "0%" : +todayX >= 70 ? "-100%" : "-50%"})`,
+            transform: `translateX(${+todayX <= 22 ? "0%" : +todayX > 85 ? "-100%" : "-50%"})`,
           }}
         >
           Today · {dateOf(DAY)}
         </span>
-        {+todayX < 70 && <span className="absolute right-0">Payday · {dateOf(N + 1)}</span>}
+        {+todayX <= 72 && <span className="absolute right-0">Payday · {dateOf(N + 1)}</span>}
       </div>
       <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5">
@@ -397,8 +496,73 @@ export default function UntilPayday({
           <span className="w-[18px] border-t-2 border-dashed border-lime" />
           {weekPattern ? "Projection, following your usual week" : "Projection, same amount each day"}
         </span>
+        {band && (
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-[18px] rounded-[3px]" style={{ background: bandFill }} />
+            Likely range
+          </span>
+        )}
         <span>Hover, tap or use arrow keys to see any day</span>
       </div>
+      <div className="flex flex-wrap gap-x-7 gap-y-3 border-t border-line pt-3.5">
+        <Note
+          live
+          icon={band ? <ChartSpline size={16} /> : <Hourglass size={16} />}
+          tint={band ? (short ? "danger" : tight ? "warn" : "lime") : "muted"}
+          title={rangeTitle}
+          sub={rangeSub}
+          testId="run-range"
+        />
+        <Note icon={<ShoppingBag size={16} />} tint="plain" title="Big buys aren’t predicted" sub={bigLine} />
+      </div>
     </Reveal>
+  );
+}
+
+const TINTS = {
+  lime: ["var(--lime-soft)", "var(--lime-text)", "var(--ink)"],
+  warn: ["var(--warn-soft)", "var(--warn)", "var(--warn)"],
+  danger: ["var(--danger-soft, var(--tile-2))", "var(--danger)", "var(--danger)"],
+  muted: ["var(--tile-2)", "var(--muted)", "var(--ink)"],
+  plain: ["var(--tile-2)", "var(--ink-2)", "var(--ink)"],
+} as const;
+
+/** A note under the chart: 34 px icon well, bold line, one sentence. */
+function Note({
+  icon,
+  tint,
+  title,
+  sub,
+  live = false,
+  testId,
+}: {
+  icon: ReactNode;
+  tint: keyof typeof TINTS;
+  title: string;
+  sub: string;
+  live?: boolean;
+  testId?: string;
+}) {
+  const [bg, fg, ink] = TINTS[tint];
+  return (
+    <div
+      aria-live={live ? "polite" : undefined}
+      data-testid={testId}
+      className="flex min-w-0 flex-[1_1_260px] items-start gap-3"
+    >
+      <span
+        aria-hidden
+        className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px]"
+        style={{ background: bg, color: fg }}
+      >
+        {icon}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="tabular text-[15px] font-bold text-pretty" style={{ color: ink }}>
+          {title}
+        </span>
+        <span className="tabular text-[13px] text-pretty text-ink-2">{sub}</span>
+      </div>
+    </div>
   );
 }

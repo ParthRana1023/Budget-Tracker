@@ -181,7 +181,7 @@ test("a projection that runs short regrows from today; the actual line only resc
     );
   if (error) throw error;
   await page.reload();
-  await expect(page.getByText(/Runs short around/).first()).toBeVisible();
+  await expect(page.getByText(/Likely short around/).first()).toBeVisible();
   await page.waitForTimeout(1500); // let the draw-in finish
   await spyPaths(page);
   await page.locator("#run-burn").focus();

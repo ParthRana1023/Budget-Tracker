@@ -51,6 +51,7 @@ import {
   safeNow,
   likelyShort,
   shortPush,
+  SHORT_HOUR,
   detectRecurring,
   hiddenKeys,
   recurringFoundPush,
@@ -320,7 +321,7 @@ Deno.serve(async (req) => {
         await once("weekly", [local.date], async (went) => {
           // A cycle is at most about two months (pay-day changes), so this covers it, the cycle
           // before (whose changes since its payday count here) and last week.
-          const [cats, items, txs, trips, tripTx, paydays] = await Promise.all([
+          const [cats, items, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
             fetchAll(() =>
@@ -352,8 +353,9 @@ Deno.serve(async (req) => {
               .eq("user_id", s.user_id)
               .order("cycle_end", { ascending: false })
               .limit(2),
+            db.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", s.user_id),
           ]);
-          const failedRead = [cats, items, txs, trips, tripTx, paydays].find((r) => r.error);
+          const failedRead = [cats, items, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           // Entries from before a base switch, in today's base.
           const entries = inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, [
@@ -385,6 +387,7 @@ Deno.serve(async (req) => {
               earlierAtPayday: snapshot
                 ? inTodaysBase(snapshot, s.currency, [...(cats.data ?? []), ...(items.data ?? [])])
                 : null,
+              cycleLimits: cycleLimits.data ?? [],
             });
             sent += await push(subs, weeklyPush(total, cycle.safe, cycle.cycleEnd, s.currency), went);
           }
@@ -401,7 +404,7 @@ Deno.serve(async (req) => {
       ) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
-          const [cats, items, txs, trips, tripTx, paydays] = await Promise.all([
+          const [cats, items, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
             fetchAll(() =>
@@ -433,8 +436,9 @@ Deno.serve(async (req) => {
               .eq("user_id", s.user_id)
               .order("cycle_end", { ascending: false })
               .limit(2),
+            db.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", s.user_id),
           ]);
-          const failedRead = [cats, items, txs, trips, tripTx, paydays].find((r) => r.error);
+          const failedRead = [cats, items, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           const rateRows = [...(cats.data ?? []), ...(items.data ?? [])];
           const inBase = inTodaysBase(txs.data, s.currency, rateRows);
@@ -466,9 +470,13 @@ Deno.serve(async (req) => {
               today: local.date,
               trips: trips.data ?? [],
               earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rateRows) : null,
+              cycleLimits: cycleLimits.data ?? [],
             };
           };
-          if (on.pace.push && !alerted) {
+          // Likely short (v13): worked out from 6 pm; sent from 7 pm, once a cycle. On a day it's due it
+          // takes the place of Spending pace.
+          const short = on.short.push ? likelyShort(cycleInput()) : null;
+          if (on.pace.push && !alerted && !short) {
             const cycle = safeNow(cycleInput());
             const p = overallPace(cycle, cycle);
             // Once a week: the claim is for the week's Monday.
@@ -479,18 +487,15 @@ Deno.serve(async (req) => {
               });
           }
           // Forecast (v13): likely short before payday, once a cycle.
-          if (on.short.push) {
-            const short = likelyShort(cycleInput());
-            if (short)
-              await once("bill", [`short:${short.cycleStart}`], async (went) => {
-                sent += await push(subs, shortPush(short, s.currency), went);
-              });
-          }
+          if (short && local.hour >= SHORT_HOUR)
+            await once("bill", [`short:${short.cycleStart}`], async (went) => {
+              sent += await push(subs, shortPush(short, s.currency), went);
+            });
           // A payment that looks monthly, once each; "Not recurring" in the app stops it for good.
           if (on.recurringFound.push) {
             const dis = await db
               .from("forecast_dismissals")
-              .select("kind, ref, dismissed_on")
+              .select("kind, ref, dismissed_on, score")
               .eq("user_id", s.user_id)
               .eq("kind", "recurring");
             if (dis.error) throw dis.error;

@@ -2,6 +2,7 @@
 // savings come off the top, fixed bills are reserved next, whatever is left is safe to spend.
 // All amounts are integer paise. Dates are local 'YYYY-MM-DD'.
 
+import { withCycleLimits } from "./cycleLimits.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { addDaysStr, effectiveDate } from "./cycle.mjs";
 import { cycleFor, paySchedule, toLocalDateString } from "./periods.mjs";
@@ -51,11 +52,13 @@ export function tripCharge(trip, transactions, period, from) {
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
  *   today: string,
  *   lastCycleChange?: number,
- *   trips?: TripRow[]
+ *   trips?: TripRow[],
+ *   cycleLimits?: Array<{ category_id: string, cycle_start: string, monthly_limit: number | string }>
  * }} input lastCycleChange: what changed in the previous cycle after its payday (rollover.mjs
  *   lastCycleChange); it comes off (or onto) this cycle's safe to spend (v5 Phase 0b, approach A).
  *   trips: for the safe-to-spend trip hold (tripCharge); `transactions` must then hold every entry of
  *   those trips, older ones included. Without trips, trip spending counts as it happens.
+ *   cycleLimits: category_cycle_limits rows; the ones for this period replace those limits.
  */
 export function buildCycleModel({
   settings,
@@ -66,8 +69,11 @@ export function buildCycleModel({
   today,
   lastCycleChange = 0,
   trips = [],
+  cycleLimits = [],
 }) {
   const amt = (/** @type {Tx} */ t) => Number(t.amount);
+  // A one-cycle limit (cycleLimits.mjs) replaces the category's limit in its own cycle.
+  categories = withCycleLimits(categories, cycleLimits, period.startStr);
   const active = categories.filter((c) => c.is_active !== false);
   const byId = new Map(active.map((c) => [c.id, c]));
   const flex = active.filter((c) => c.type === "flexible");
