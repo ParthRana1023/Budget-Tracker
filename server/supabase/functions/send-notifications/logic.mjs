@@ -13,6 +13,10 @@ export { recap, recapPeriod } from "../_shared/budget/recap.mjs";
 export { fetchAll } from "../_shared/budget/fetchAll.mjs";
 export { debtMilestones, netWorthDue, overallPace, priceUps } from "../_shared/budget/nudges.mjs";
 export { lastMonthChange } from "../_shared/budget/netWorth.mjs";
+export { detectRecurring, hiddenKeys } from "../_shared/budget/forecast.mjs";
+import { learnForecast } from "../_shared/budget/forecast.mjs";
+import { projectUntilPayday } from "../_shared/budget/untilPayday.mjs";
+import { addDaysStr } from "../_shared/budget/cycle.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -153,6 +157,9 @@ export function channels(s, { emailReady, pushReady, devices }) {
     priceUp: { push: push && s.push_price_up !== false },
     debt: { push: push && s.push_debt !== false },
     netWorth: { push: push && s.push_net_worth !== false },
+    // Forecast (v13): likely short before payday (on by default), monthly payment found (off).
+    short: { push: push && s.push_short !== false },
+    recurringFound: { push: push && s.push_recurring_found === true },
     recap: {
       email: emailReady && s.recaps !== false,
       push: push && s.recaps !== false,
@@ -232,6 +239,28 @@ export const pacePush = (p, currency = "INR") => ({
   body: `${money(p.over, currency)} more than planned by today, with ${p.daysLeft} days to payday. ${money(p.safe, currency)} is safe to spend.`,
   url: "/dashboard?view=budgets",
   tag: "pace",
+});
+
+/**
+ * Likely to run short before payday (v13). Opens the Dashboard, where Until payday shows why.
+ * @param {{ date: string, payday: string, safe: number }} x @param {string} [currency]
+ */
+export const shortPush = (x, currency = "INR") => ({
+  title: "You may run short before payday",
+  body: `At your usual pace, money likely runs out around ${dayMonth(x.date)}, before payday on ${dayMonth(x.payday)}. ${money(x.safe, currency)} is safe to spend.`,
+  url: "/dashboard",
+  tag: "short",
+});
+
+/**
+ * A payment that looks monthly but isn't a recurring item yet (v13). Opens Bills & recurring.
+ * @param {{ key: string, name: string, amount: number, dayOfMonth: number, dates: string[] }} c @param {string} [currency]
+ */
+export const recurringFoundPush = (c, currency = "INR") => ({
+  title: `${c.name} looks like a monthly payment`,
+  body: `${money(c.amount, currency)} around day ${c.dayOfMonth} each month, ${c.dates.length} times so far. Make it recurring to see it coming.`,
+  url: "/dashboard?view=bills",
+  tag: `recurring:${c.key}`,
 });
 
 /**
@@ -370,15 +399,50 @@ export function cycleOf(settings, today) {
  *   earlierAtPayday?: any[] | null, trips?: any[] }} input trips: as in buildCycleModel
  * @returns {{ safe: number, cycleEnd: string, cycleStart: string, flexSpent: number, paceDiff: number, daysRemaining: number }}
  */
-export function safeNow({
-  settings,
-  categories,
-  transactions,
-  recurringItems,
-  today,
-  earlierAtPayday = null,
-  trips = [],
-}) {
+export function safeNow(input) {
+  const { model, period } = modelNow(input);
+  return {
+    safe: model.safe,
+    cycleEnd: period.endStr,
+    cycleStart: period.startStr,
+    // For the spending pace nudge (nudges.mjs overallPace).
+    flexSpent: model.flexSpent,
+    paceDiff: model.paceDiff,
+    daysRemaining: period.daysRemaining,
+  };
+}
+
+/** The day the likely-short push can start: as category alerts, from day 5 of the cycle. */
+export const SHORT_FROM_DAY = 5;
+
+/**
+ * Whether the user will likely run short before payday: the Dashboard's Until payday projection
+ * with what forecast.mjs learned, where even the better edge of the range band goes below zero
+ * (needs 3 finished cycles for a band). From day 5 of the cycle; null otherwise.
+ * @param {Parameters<typeof safeNow>[0]} input
+ * @returns {{ cycleStart: string, date: string, payday: string, safe: number } | null}
+ */
+export function likelyShort(input) {
+  const { model, period } = modelNow(input);
+  if (period.daysElapsed < SHORT_FROM_DAY) return null;
+  const { settings, categories, transactions, recurringItems, today } = input;
+  const learned = learnForecast({ entries: transactions, settings, categories, today });
+  const p = projectUntilPayday({ model, period, today, transactions, recurringItems, learned });
+  if (p.likelyShortDay == null) return null;
+  return {
+    cycleStart: period.startStr,
+    date: addDaysStr(period.startStr, p.likelyShortDay - 1),
+    payday: addDaysStr(period.endStr, 1),
+    safe: Math.max(0, model.safe),
+  };
+}
+
+/**
+ * This cycle's model, worked out as on the Dashboard (see safeNow).
+ * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
+ *   earlierAtPayday?: any[] | null, trips?: any[] }} input
+ */
+function modelNow({ settings, categories, transactions, recurringItems, today, earlierAtPayday = null, trips = [] }) {
   const period = cycleOf(settings, today);
   const change = lastCycleChange({
     settings,
@@ -399,15 +463,7 @@ export function safeNow({
     lastCycleChange: change,
     trips,
   });
-  return {
-    safe: model.safe,
-    cycleEnd: period.endStr,
-    cycleStart: period.startStr,
-    // For the spending pace nudge (nudges.mjs overallPace).
-    flexSpent: model.flexSpent,
-    paceDiff: model.paceDiff,
-    daysRemaining: period.daysRemaining,
-  };
+  return { model, period };
 }
 
 /** "30 Nov" from 'YYYY-MM-DD'. @param {string} date */

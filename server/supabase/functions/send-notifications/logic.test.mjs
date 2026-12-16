@@ -24,6 +24,9 @@ import {
   debtPush,
   netWorthPush,
   pacePush,
+  likelyShort,
+  shortPush,
+  recurringFoundPush,
   priceUpPush,
 } from "./logic.mjs";
 
@@ -93,6 +96,8 @@ test("channels: email needs a sender and the switch, push needs a device and the
     priceUp: { push: true },
     debt: { push: true },
     netWorth: { push: true },
+    short: { push: true },
+    recurringFound: { push: false },
     recap: { email: true, push: true },
   });
   assert.deepEqual(channels(s, { emailReady: false, pushReady: true, devices: 0 }), {
@@ -104,6 +109,8 @@ test("channels: email needs a sender and the switch, push needs a device and the
     priceUp: { push: false },
     debt: { push: false },
     netWorth: { push: false },
+    short: { push: false },
+    recurringFound: { push: false },
     recap: { email: false, push: false },
   });
   for (const [key, col] of [
@@ -111,6 +118,7 @@ test("channels: email needs a sender and the switch, push needs a device and the
     ["priceUp", "push_price_up"],
     ["debt", "push_debt"],
     ["netWorth", "push_net_worth"],
+    ["short", "push_short"],
   ])
     assert.equal(
       channels({ ...s, [col]: false }, { emailReady: true, pushReady: true, devices: 1 })[key].push,
@@ -485,4 +493,55 @@ test("nudge push text (v12, Push States 3l)", () => {
     url: "/net-worth",
     tag: "net-worth",
   });
+});
+
+test("forecast pushes: likely short and monthly payment found (v13)", () => {
+  assert.equal(
+    channels({ push_recurring_found: true }, { emailReady: false, pushReady: true, devices: 1 }).recurringFound.push,
+    true,
+  );
+  assert.deepEqual(shortPush({ date: "2026-12-24", payday: "2027-01-01", safe: 420000 }), {
+    title: "You may run short before payday",
+    body: "At your usual pace, money likely runs out around 24 Dec, before payday on 1 Jan. ₹4,200 is safe to spend.",
+    url: "/dashboard",
+    tag: "short",
+  });
+  const r = recurringFoundPush({
+    key: "netflix",
+    name: "Netflix",
+    amount: 64900,
+    dayOfMonth: 5,
+    dates: ["a", "b", "c"],
+  });
+  assert.equal(r.title, "Netflix looks like a monthly payment");
+  assert.equal(r.body, "₹649 around day 5 each month, 3 times so far. Make it recurring to see it coming.");
+  assert.equal(r.tag, "recurring:netflix");
+});
+
+test("likelyShort: spending past what's left, with a learned band; quiet early or without history", () => {
+  const settings = { month_start_day: 1, take_home_pay: 3000000, savings_pct: 0, currency: "INR" };
+  const categories = [{ id: "food", name: "Food", type: "flexible", monthly_limit: 2500000, is_active: true }];
+  const entries = [];
+  let n = 0;
+  for (let m = 8; m <= 12; m++) {
+    const mm = String(m).padStart(2, "0");
+    entries.push({ id: `i${m}`, type: "income", amount: 3000000, date: `2026-${mm}-01`, category_id: null });
+    for (let d = 1; d <= (m === 12 ? 10 : 28); d++)
+      entries.push({
+        id: `e${++n}`,
+        type: "expense",
+        amount: 150000,
+        category_id: "food",
+        date: `2026-${mm}-${String(d).padStart(2, "0")}`,
+      });
+  }
+  const input = { settings, categories, transactions: entries, recurringItems: [], today: "2026-12-10" };
+  const short = likelyShort(input);
+  assert.ok(short, "₹1,500 a day with ₹15,000 left on day 10 runs out well before payday");
+  assert.equal(short.cycleStart, "2026-12-01");
+  assert.equal(short.payday, "2027-01-01");
+  assert.ok(short.date > "2026-12-10" && short.date < "2027-01-01");
+  assert.equal(likelyShort({ ...input, today: "2026-12-04" }), null, "not before day 5");
+  const fresh = entries.filter((t) => t.date >= "2026-12-01");
+  assert.equal(likelyShort({ ...input, transactions: fresh }), null, "no band without 3 finished cycles");
 });

@@ -28,8 +28,9 @@ const run = (transactions, over = {}) =>
     ...over,
   });
 
-// Usual by day 12: Sep 300, Oct 400, Nov 500 → 400 (₹4.00 in paise: 40000 etc.).
-const HISTORY = [ex("2026-09-01", 30000), ex("2026-10-01", 40000), ex("2026-11-01", 50000)];
+// Usual by day 12: 400 in each of Sep, Oct, Nov → 400 (₹4.00 in paise: 40000 etc.). The usual is
+// forecast.mjs's recency-weighted one, so a flat history keeps the numbers round.
+const HISTORY = [ex("2026-09-01", 40000), ex("2026-10-01", 40000), ex("2026-11-01", 40000)];
 
 test("the defaults are 40% and ₹500 over", () => {
   const big = [ex("2026-09-01", 200000), ex("2026-10-01", 200000), ex("2026-11-01", 200000)];

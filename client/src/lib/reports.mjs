@@ -3,9 +3,9 @@
 
 import { cycleFor } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, effectiveDate } from "./cycle.mjs";
-import { toMinor } from "./money.mjs";
 import { categoryParts, counted } from "./split.mjs";
 import { saveFirstAmount } from "./plan.mjs";
+import { rankSuggestions, usual } from "./forecast.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_L = [
@@ -165,36 +165,13 @@ export function weekdayAverages(cycles, today) {
   return sum.map((s, i) => (cnt[i] ? s / cnt[i] : 0));
 }
 
-/** Round up to the next 250 whole units (₹250), in minor units. */
-const roundLimit = (minor) => Math.ceil(minor / toMinor(250)) * toMinor(250);
-
 /**
- * Suggested limits from the last three full cycles (design handoff, Plan ahead).
- * @returns {Array<{ categoryId: string, name: string, from: number, to: number, tag: "Raise" | "Lower" | "Set a limit", average: number, overCount: number, high: number }>}
+ * Suggested limits and cuts (design handoff, Plan ahead; v13 ranking): forecast.mjs rankSuggestions
+ * over up to 6 full cycles, best first. `hidden` = dismissed keys (forecast.mjs hiddenKeys).
+ * @param {any[]} flexCategories @param {any[]} fullCycles @param {Set<string>} [hidden]
  */
-export function suggestLimits(flexCategories, fullCycles) {
-  const last3 = fullCycles.slice(-3);
-  if (!last3.length) return [];
-  const out = [];
-  for (const c of flexCategories) {
-    const v = last3.map((cy) => cy.byCat.get(c.id) ?? 0);
-    const average = v.reduce((a, b) => a + b, 0) / v.length,
-      lim = Number(c.monthly_limit);
-    const base = {
-      categoryId: c.id,
-      name: c.name,
-      from: lim,
-      average,
-      overCount: v.filter((x) => lim && x > lim).length,
-      high: Math.max(...v),
-    };
-    if (lim && average > lim * 1.05) out.push({ ...base, to: roundLimit(average), tag: "Raise" });
-    else if (lim && average < lim * 0.9 && roundLimit(average) < lim)
-      out.push({ ...base, to: roundLimit(average), tag: "Lower" });
-    else if (!lim && average > 0) out.push({ ...base, to: roundLimit(average * 1.2), tag: "Set a limit" });
-  }
-  return out;
-}
+export const suggestLimits = (flexCategories, fullCycles, hidden) =>
+  rankSuggestions(flexCategories, fullCycles, hidden);
 
 /**
  * Next cycle's forecast: pay − savings − fixed bills − other recurring payments = flexible room.
@@ -208,8 +185,7 @@ export function forecastNext({ settings, fixed, recurringItems, flex, fullCycles
   const subs = recurringItems.filter((r) => r.active && r.type === "expense" && !fixedIds.has(r.category_id));
   const subsTotal = subs.reduce((s, r) => s + Number(r.amount), 0);
   const left = income - savings - fixedTotal - subsTotal;
-  const last3 = fullCycles.slice(-3);
-  const typical = last3.length ? last3.reduce((s, cy) => s + cy.flex, 0) / last3.length : 0;
+  const typical = usual(fullCycles.slice(-6).map((cy) => cy.flex)) ?? 0;
   const plan = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
   return { income, savings, fixedTotal, subs, subsTotal, left, typical, plan, gap: left - typical };
 }

@@ -152,6 +152,12 @@ test.describe("PWA", () => {
     await expect(page.getByRole("switch", { name: "Spending pace" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("switch", { name: "Price went up" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("switch", { name: "Monthly net worth" })).toHaveAttribute("aria-checked", "false");
+    // v13 forecast pushes: likely short starts on, monthly payment found off.
+    await expect(page.getByRole("switch", { name: "Likely short before payday" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByRole("switch", { name: "Monthly payment found" })).toHaveAttribute("aria-checked", "false");
     const loans = page.getByRole("switch", { name: "Loan milestones" });
     await expect(loans).toHaveAttribute("aria-disabled", "true");
     await expect(loans).toHaveAttribute("aria-checked", "false");

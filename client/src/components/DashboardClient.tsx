@@ -1233,6 +1233,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                     today={today}
                     transactions={txs}
                     recurringItems={recurringItems}
+                    settings={settings}
+                    categories={categories}
                   />
                 </div>
 

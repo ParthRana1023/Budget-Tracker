@@ -13,12 +13,10 @@
 // bills (linked loan EMI bills included) − the plan's extra − levers. Goals fill one at a time in
 // order of their target dates from save first less monthly investments.
 
-import { addDaysStr } from "./cycle.mjs";
+import { cachedCycles, usualInCategory } from "./forecast.mjs";
 import { payoffPlan } from "./debts.mjs";
 import { addMonths } from "./investments.mjs";
-import { cycleFor, parseLocalDate, paySchedule } from "./periods.mjs";
 import { planFor, saveFirstAmount } from "./plan.mjs";
-import { categoryParts } from "./split.mjs";
 
 /**
  * @typedef {{ cut?: { categoryId: string, pct: number, toGoals?: boolean } | null,
@@ -32,27 +30,15 @@ import { categoryParts } from "./split.mjs";
  *   netWorthNow?: number | null }} Input
  */
 
-const HISTORY = 3;
 const GOAL_MONTHS = 240;
 
 /**
- * Average spend in a category over the last `n` finished cycles (what counts, as in safe to
- * spend: your share, by split part; trips and the reserve left out). 0 with no history.
+ * Usual spend in a category a cycle (forecast.mjs usual over up to 6 finished cycles; what counts,
+ * as in safe to spend: your share, by split part; trips and the reserve left out). 0 with no history.
  * @param {string} categoryId @param {any[]} entries @param {any} settings @param {string} today
  */
-export function usualSpend(categoryId, entries, settings, today, n = HISTORY) {
-  const schedule = paySchedule(settings);
-  let p = cycleFor(parseLocalDate(today), schedule);
-  let total = 0;
-  for (let k = 0; k < n; k++) {
-    p = cycleFor(parseLocalDate(addDaysStr(p.startStr, -1)), schedule);
-    for (const t of entries) {
-      if (t.type !== "expense" || t.trip_id || t.from_reserve || t.date < p.startStr || t.date > p.endStr) continue;
-      for (const part of categoryParts(t)) if (part.category_id === categoryId) total += part.amount;
-    }
-  }
-  return Math.round(total / n);
-}
+export const usualSpend = (categoryId, entries, settings, today) =>
+  usualInCategory(cachedCycles(entries, settings, today), categoryId) ?? 0;
 
 /** Months from `a` to `b` ('YYYY-MM'). */
 const monthDiff = (/** @type {string} */ a, /** @type {string} */ b) =>

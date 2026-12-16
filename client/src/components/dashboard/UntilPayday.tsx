@@ -6,8 +6,9 @@ import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from
 import { inr } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { monotonePath, projectUntilPayday } from "@/lib/untilPayday.mjs";
+import { learnForecast } from "@/lib/forecast.mjs";
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
-import type { RecurringItem, Tx } from "./types";
+import type { Category, RecurringItem, Tx } from "./types";
 import Reveal from "../ui/Reveal";
 import Slider from "../ui/Slider";
 
@@ -20,21 +21,30 @@ export default function UntilPayday({
   today,
   transactions,
   recurringItems,
+  settings,
+  categories,
 }: {
   model: Model;
   period: Period;
   today: string;
   transactions: Tx[];
   recurringItems: RecurringItem[];
+  settings: unknown;
+  categories: Category[];
 }) {
   const [dailySpend, setDailySpend] = useState<number | null>(null);
   const [weekPattern, setWeekPattern] = useState(true);
   const [hover, setHover] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
 
+  // What the user's finished cycles teach the forecast (v13); the slider and "My week" don't change it.
+  const learned = useMemo(
+    () => learnForecast({ entries: transactions, settings, categories, today }),
+    [transactions, settings, categories, today],
+  );
   const p = useMemo(
-    () => projectUntilPayday({ model, period, today, transactions, recurringItems, dailySpend, weekPattern }),
-    [model, period, today, transactions, recurringItems, dailySpend, weekPattern],
+    () => projectUntilPayday({ model, period, today, transactions, recurringItems, dailySpend, weekPattern, learned }),
+    [model, period, today, transactions, recurringItems, dailySpend, weekPattern, learned],
   );
   const DAY = period.daysElapsed,
     N = period.totalDays;
@@ -61,7 +71,7 @@ export default function UntilPayday({
     return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "short" });
   };
   const paceOk = model.paceDiff >= 0;
-  const changed = dailySpend !== null && Math.round(dailySpend) !== Math.round(p.pace);
+  const changed = dailySpend !== null && Math.round(dailySpend) !== Math.round(p.ownBurn);
 
   // Hover / keyboard guide.
   const dayAt = (e: PointerEvent<HTMLDivElement>) => {

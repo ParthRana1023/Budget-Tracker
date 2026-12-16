@@ -79,13 +79,11 @@ test("suggested limits and the next-cycle forecast", () => {
     ],
     full,
   );
-  // Averages over Sep + Oct: Dining out 3,100 -> 3,250; Groceries 4,500 -> 4,500. Health never used: no suggestion.
+  // 70th percentile over Sep (nothing) + Oct: Groceries 6,300 -> 6,500, under 90% of 10,000. Dining out
+  // 4,340 -> 4,500 is not under 90% of 5,000. Health never used: no suggestion.
   assert.deepEqual(
     s.map((x) => [x.name, x.tag, x.to / R]),
-    [
-      ["Dining out", "Lower", 3250],
-      ["Groceries", "Lower", 4500],
-    ],
+    [["Groceries", "Lower", 6500]],
   );
   const f = forecastNext({
     settings: DEMO.settings,

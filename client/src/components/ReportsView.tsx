@@ -5,7 +5,7 @@
 
 import { InvestmentsReport } from "./dashboard/Investments";
 import type { Investment, InvestmentInterest } from "./dashboard/types";
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr, inrShort } from "@/lib/money.mjs";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
@@ -30,6 +30,7 @@ import { useToast } from "./ui/Toast";
 import { CARD_H2, type Category, type CreditCard, type RecurringItem, type Settings, type Tx } from "./dashboard/types";
 import CardsReport from "./CardsReport";
 import { categoryParts } from "@/lib/split.mjs";
+import { hiddenKeys } from "@/lib/forecast.mjs";
 import CountUp from "@/components/ui/CountUp";
 
 /** Spend by payment method colours (design handoff v3): Not set is striped and always last. */
@@ -155,6 +156,14 @@ export default function ReportsView({
   const [calPrev, setCalPrev] = useState(false);
   const [drill, setDrill] = useState<{ title: string; sub: string; rows: DrillRow[] } | null>(null);
   const [decided, setDecided] = useState<Record<string, "kept" | { from: number; to: number }>>({});
+  // Suggestions turned down (v13): hidden for 3 cycles on every device (forecast.mjs hiddenKeys).
+  const [dismissals, setDismissals] = useState<Array<{ kind: string; ref: string; dismissed_on: string }>>([]);
+  useEffect(() => {
+    void createClient()
+      .from("forecast_dismissals")
+      .select("kind, ref, dismissed_on")
+      .then(({ data }) => setDismissals(data ?? []));
+  }, []);
   const schedule = useMemo(() => paySchedule(settings), [settings]);
 
   const active = categories.filter((c) => c.is_active !== false);
@@ -1202,7 +1211,7 @@ export default function ReportsView({
       fullCycles: done,
       lastIncome: done[done.length - 1]?.income ?? 0,
     });
-    const sugg = suggestLimits(flex, done);
+    const sugg = suggestLimits(flex, done, hiddenKeys(dismissals, settings, today));
     const fits = f.gap >= 0;
     // SIP and RD instalments (and lump sums starting then) come out of savings, not safe to spend.
     const invDue = dueBetween(investments, next.startStr, next.endStr);
@@ -1383,7 +1392,10 @@ export default function ReportsView({
         </section>
 
         <section className={CARD}>
-          <Head title="Suggested limits" sub="Based on your last three months. Nothing changes until you accept." />
+          <Head
+            title="Suggested limits"
+            sub="Based on up to your last six months, most useful first. Nothing changes until you accept."
+          />
           {sugg
             .filter((s) => decided[s.categoryId] !== "kept")
             .map((s) => {
@@ -1406,10 +1418,12 @@ export default function ReportsView({
                   </div>
                   <p className="m-0 text-sm text-pretty text-ink-2">
                     {s.tag === "Raise"
-                      ? `You’ve averaged ${inr(s.average)} and went over in ${s.overCount} of the last ${Math.min(3, done.length)} months. A realistic limit makes your daily number trustworthy.`
+                      ? `You usually spend ${inr(s.average)} and went over in ${s.overCount} of the last ${s.cycles} months. ${inr(s.to)} would have held in ${s.holds} of them, so your daily number stays trustworthy.`
                       : s.tag === "Lower"
-                        ? `You’ve averaged ${inr(s.average)}. Lowering it frees ${inr(s.from - s.to)} a month for savings or other categories.`
-                        : `No limit yet. You’ve averaged ${inr(s.average)}, with a high of ${inr(s.high)}.`}
+                        ? `You usually spend ${inr(s.average)}. ${inr(s.to)} held in ${s.holds} of the last ${s.cycles} months and frees ${inr(s.from - s.to)} a month for savings or other categories.`
+                        : s.tag === "Cut"
+                          ? `Up three months in a row. You’ve spent as little as ${inr(s.best)} before; ${inr(s.to)} frees ${inr((s.from || s.average) - s.to)} a month.`
+                          : `No limit yet. You usually spend ${inr(s.average)}, with a high of ${inr(s.high)}. ${inr(s.to)} held in ${s.holds} of the last ${s.cycles} months.`}
                   </p>
                   {dec && dec !== "kept" ? (
                     <div className="flex flex-wrap items-center gap-3">
@@ -1435,7 +1449,16 @@ export default function ReportsView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDecided((d) => ({ ...d, [s.categoryId]: "kept" }))}
+                        onClick={async () => {
+                          setDecided((d) => ({ ...d, [s.categoryId]: "kept" }));
+                          const { error } = await createClient()
+                            .from("forecast_dismissals")
+                            .upsert(
+                              { kind: s.kind, ref: s.categoryId, dismissed_on: today },
+                              { onConflict: "user_id,kind,ref" },
+                            );
+                          if (error) toast("Couldn’t save that. It may show again next time.", { error: true });
+                        }}
                         className="h-[34px] cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold"
                       >
                         Keep {s.from ? inr(s.from) : "no limit"}

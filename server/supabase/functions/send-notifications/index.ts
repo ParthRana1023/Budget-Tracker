@@ -49,6 +49,11 @@ import {
   money,
   inTodaysBase,
   safeNow,
+  likelyShort,
+  shortPush,
+  detectRecurring,
+  hiddenKeys,
+  recurringFoundPush,
   WEEKLY_HOUR,
   weeklyPush,
   withTripEntries,
@@ -113,7 +118,7 @@ Deno.serve(async (req) => {
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [
@@ -390,7 +395,10 @@ Deno.serve(async (req) => {
       // a day from ALERT_HOUR. Each category alerts once a cycle, the pace at most once a week and
       // never on a day a category alert went out, each price rise once. A check that fails is given
       // back and runs again next hour; what was already sent stays claimed.
-      if ((on.category.push || on.pace.push || on.priceUp.push) && local.hour >= ALERT_HOUR) {
+      if (
+        (on.category.push || on.pace.push || on.priceUp.push || on.short.push || on.recurringFound.push) &&
+        local.hour >= ALERT_HOUR
+      ) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
           const [cats, items, txs, trips, tripTx, paydays] = await Promise.all([
@@ -446,10 +454,11 @@ Deno.serve(async (req) => {
                 alerted = true;
               });
           }
-          if (on.pace.push && !alerted) {
+          // This cycle, worked out as on the Dashboard: for the pace and likely-short nudges.
+          const cycleInput = () => {
             const start = cycleOf(s, local.date).startStr;
             const snapshot = (paydays.data ?? []).find((r) => r.cycle_end === addDays(start, -1))?.entries;
-            const cycle = safeNow({
+            return {
               settings: s,
               categories: cats.data ?? [],
               transactions: inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, rateRows),
@@ -457,13 +466,38 @@ Deno.serve(async (req) => {
               today: local.date,
               trips: trips.data ?? [],
               earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rateRows) : null,
-            });
+            };
+          };
+          if (on.pace.push && !alerted) {
+            const cycle = safeNow(cycleInput());
             const p = overallPace(cycle, cycle);
             // Once a week: the claim is for the week's Monday.
             const monday = addDays(local.date, -((local.weekday + 6) % 7));
             if (p)
               await once("bill", [`pace:${monday}`], async (went) => {
                 sent += await push(subs, pacePush(p, s.currency), went);
+              });
+          }
+          // Forecast (v13): likely short before payday, once a cycle.
+          if (on.short.push) {
+            const short = likelyShort(cycleInput());
+            if (short)
+              await once("bill", [`short:${short.cycleStart}`], async (went) => {
+                sent += await push(subs, shortPush(short, s.currency), went);
+              });
+          }
+          // A payment that looks monthly, once each; "Not recurring" in the app stops it for good.
+          if (on.recurringFound.push) {
+            const dis = await db
+              .from("forecast_dismissals")
+              .select("kind, ref, dismissed_on")
+              .eq("user_id", s.user_id)
+              .eq("kind", "recurring");
+            if (dis.error) throw dis.error;
+            const hidden = hiddenKeys(dis.data ?? [], s, local.date);
+            for (const c of detectRecurring(inBase, items.data ?? [], local.date, hidden))
+              await once("bill", [`recurring:${c.key}`], async (went) => {
+                sent += await push(subs, recurringFoundPush(c, s.currency), went);
               });
           }
           if (on.priceUp.push) {

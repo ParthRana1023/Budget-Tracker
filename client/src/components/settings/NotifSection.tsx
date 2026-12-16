@@ -92,7 +92,8 @@ export default function NotifSection({
     onSaved(changes);
     void saver.run(() => savePreferences(createClient(), changes));
   };
-  const on = (k: keyof Settings) => settings[k] !== false;
+  // Every switch is on unless turned off, except Monthly payment found, which is off unless turned on.
+  const on = (k: keyof Settings) => (k === "push_recurring_found" ? settings[k] === true : settings[k] !== false);
   const alertPct = settings.category_alert_pct ?? 40;
   const alertMin = Number(settings.category_alert_min ?? 50000);
   const [minText, setMinText] = useState(String(toMajor(alertMin)));
@@ -292,6 +293,19 @@ export default function NotifSection({
                           "Monthly net worth",
                           "On the 1st at 9:00 am, with the change from last month",
                           `Lock screen: “November net worth: ${inr(toMinor(433803))}” · Up ${inr(toMinor(21340))} from October. Tap for the breakdown.`,
+                        ],
+                        // v13 forecast pushes (rows restyled when the Claude Design handoff lands).
+                        [
+                          "push_short",
+                          "Likely short before payday",
+                          "When your usual pace will likely run out before payday. Once a cycle, from day 5, after 3 months of history.",
+                          `Lock screen: “You may run short before payday” · At your usual pace, money likely runs out around 24 Dec.`,
+                        ],
+                        [
+                          "push_recurring_found",
+                          "Monthly payment found",
+                          "When the same payment shows up 3 months in a row and isn’t recurring yet. Once each.",
+                          `Lock screen: “Netflix looks like a monthly payment” · ${inr(toMinor(649))} around day 5 each month, 3 times so far.`,
                         ],
                       ] as [keyof Settings, string, string, string?][]
                     ).map(([k, label, sub, more], i) => (

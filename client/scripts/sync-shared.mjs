@@ -41,6 +41,9 @@ export const SHARED = [
   "cash.mjs",
   "investments.mjs",
   "invChart.mjs",
+  // Forecasting (v13): the one "usual", the learned projection, suggestions and recurring detection.
+  "forecast.mjs",
+  "untilPayday.mjs",
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

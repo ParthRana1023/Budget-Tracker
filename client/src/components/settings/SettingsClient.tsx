@@ -105,6 +105,8 @@ const INDEX: [string, Section, string | null, string][] = [
   ["Price went up", "notif", null, "push bill subscription price increase"],
   ["Loan milestones", "notif", null, "push debts emi half paid paid off"],
   ["Monthly net worth", "notif", null, "push wealth change month"],
+  ["Likely short before payday", "notif", null, "push forecast run out money pace payday"],
+  ["Monthly payment found", "notif", null, "push recurring subscription detect repeat"],
   ["Theme", "prefs", null, "dark light mode appearance"],
   ["Base currency", "prefs", "f-cur", "currency rupee inr dollar usd euro symbol"],
   ["Number format", "prefs", "f-num", "commas decimal lakh thousands separator"],

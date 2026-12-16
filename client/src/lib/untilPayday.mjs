@@ -7,6 +7,7 @@ import { parseLocalDate } from "./periods.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { toMinor } from "./money.mjs";
 import { categoryParts, counted } from "./split.mjs";
+import { blendBurn, thirdOf } from "./forecast.mjs";
 
 const HISTORY_DAYS = 90;
 const isRecurringEntry = (/** @type {{ external_id?: string | null }} */ t) =>
@@ -22,8 +23,12 @@ const weekdayOf = (/** @type {string} */ dateStr) => parseLocalDate(dateStr).get
  *   recurringItems: Array<any>,
  *   dailySpend?: number | null,
  *   weekPattern?: boolean,
+ *   learned?: ReturnType<typeof import("./forecast.mjs").learnForecast> | null,
  * }} input  transactions: all of the user's (history drives the weekday pattern);
- *   dailySpend: slider value in paise a day, null = the user's own pace; weekPattern: "My week" (true) or "Even".
+ *   dailySpend: slider value in paise a day, null = the user's own pace; weekPattern: "My week" (true) or "Even";
+ *   learned: what forecast.mjs learnForecast found in the user's finished cycles. With it, big buys stay
+ *   out of the pace, the burn blends this cycle with the usual, the days follow the user's cycle profile
+ *   and a range band is drawn. Without it (null), the pace is this cycle's alone.
  */
 export function projectUntilPayday({
   model,
@@ -33,6 +38,7 @@ export function projectUntilPayday({
   recurringItems,
   dailySpend = null,
   weekPattern = true,
+  learned = null,
 }) {
   const DAY = period.daysElapsed,
     N = period.totalDays;
@@ -43,14 +49,22 @@ export function projectUntilPayday({
       .filter((p) => model.byId.get(p.category_id)?.type !== "fixed")
       .reduce((s, p) => s + p.amount, 0);
   const everyday = (t) => t.type === "expense" && !t.from_reserve && !isRecurringEntry(t);
+  // Without big buys (forecast.mjs bigBuyLine): what the pace is made of once history is learned.
+  const bigLine = learned?.bigLine ?? Infinity;
+  const baseAmt = (t) =>
+    categoryParts(t)
+      .filter((p) => model.byId.get(p.category_id)?.type !== "fixed" && p.amount <= bigLine)
+      .reduce((s, p) => s + p.amount, 0);
 
   // Pace: everyday spending so far this cycle. Recurring items are left out of the
   // average because they show up as their own drop on their due day.
   const spentSoFar = model.cycleTransactions
     .filter((t) => t.date <= today && everyday(t))
-    .reduce((s, t) => s + flexAmt(t), 0);
+    .reduce((s, t) => s + baseAmt(t), 0);
   const pace = spentSoFar / Math.max(1, DAY);
-  const burn = dailySpend ?? pace;
+  /** The user's own daily burn: this cycle's pace, blended with the usual once history is learned. */
+  const ownBurn = learned ? blendBurn(pace, learned.usualDaily, DAY, learned.k) : pace;
+  const burn = dailySpend ?? ownBurn;
 
   // Payments still to come, by cycle day. Overdue ones come off tomorrow.
   /** @type {Map<number, Array<{ name: string, amount: number, overdue: boolean, recurring: boolean }>>} */
@@ -115,11 +129,14 @@ export function projectUntilPayday({
   const mean = avg.reduce((a, b) => a + b, 0) / 7;
   const weight = avg.map((a) => (weekPattern && mean > 0 ? 0.35 + 0.65 * (a / mean) : 1));
   const dowOfDay = (k) => weekdayOf(addDaysStr(period.startStr, k - 1));
+  // "My week" also follows where in the cycle the user spends (payday splurge, tight last days).
+  const profile = weekPattern ? (learned?.profile ?? null) : null;
+  const dayWeight = (k) => (profile ? 0.5 * weight[dowOfDay(k)] + 0.5 * profile[thirdOf(k, N)] : weight[dowOfDay(k)]);
   const future = [];
   for (let k = DAY + 1; k <= N; k++) future.push(k);
-  const wMean = future.length ? future.reduce((s, k) => s + weight[dowOfDay(k)], 0) / future.length : 1;
+  const wMean = future.length ? future.reduce((s, k) => s + dayWeight(k), 0) / future.length : 1;
   /** Estimated everyday spending on a future day; the future days add up to burn × days left. */
-  const spendOn = (k) => burn * (weight[dowOfDay(k)] / (wMean || 1));
+  const spendOn = (k) => burn * (dayWeight(k) / (wMean || 1));
 
   /** @type {Array<[number, number]>} */
   const pastPoints = [[0, openValue]];
@@ -143,12 +160,32 @@ export function projectUntilPayday({
     for (const b of bills.get(k) ?? []) dots.push({ day: k, value: v, bill: b });
   }
 
+  // Range band: the future spending scaled by how far off the forecast has been for this user
+  // (forecast.mjs calibrate). Not drawn while the slider sets the pace.
+  const band = dailySpend == null ? (learned?.band ?? null) : null;
+  /** @param {number} ratio */
+  const scaled = (ratio) => {
+    /** @type {Array<[number, number]>} */
+    const pts = [[DAY, todayValue]];
+    let b = todayValue;
+    for (const k of future) {
+      b -= spendOn(k) * ratio;
+      for (const bill of bills.get(k) ?? []) b -= bill.amount;
+      pts.push([k, b]);
+    }
+    return pts;
+  };
+  /** Less spending than forecast (25th percentile) and more (75th). */
+  const bestPoints = band ? scaled(band.low) : null;
+  const worstPoints = band ? scaled(band.high) : null;
+
   const finalValue = eod.get(N) ?? todayValue;
   return {
     pace,
+    ownBurn,
     burn,
     /** Slider range: 0 to twice the user's pace, at least 500 whole units (₹500), in steps of 500. */
-    sliderMax: Math.max(toMinor(500), Math.ceil((pace * 2) / toMinor(500)) * toMinor(500)),
+    sliderMax: Math.max(toMinor(500), Math.ceil((Math.max(pace, ownBurn) * 2) / toMinor(500)) * toMinor(500)),
     openValue,
     todayValue,
     pastPoints,
@@ -161,6 +198,15 @@ export function projectUntilPayday({
     finalValue,
     /** First future day the balance goes below ₹0, or null. */
     shortDay: future.find((k) => (eod.get(k) ?? 0) < 0) ?? null,
+    bestPoints,
+    worstPoints,
+    /** Payday amount at the edges of the band. */
+    bestFinal: bestPoints ? bestPoints[bestPoints.length - 1][1] : null,
+    worstFinal: worstPoints ? worstPoints[worstPoints.length - 1][1] : null,
+    /** First future day even the better edge of the band goes below ₹0: short is likely, not just possible. */
+    likelyShortDay: bestPoints ? (bestPoints.slice(1).find(([, v]) => v < 0)?.[0] ?? null) : null,
+    bigBuysPerCycle: learned?.bigBuysPerCycle ?? null,
+    accuracyPct: learned?.accuracyPct ?? null,
   };
 }
 
