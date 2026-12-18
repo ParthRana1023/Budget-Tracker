@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { isPhone, setUpAccount } from "./helpers";
 import { RELEASES } from "../src/lib/changelog.mjs";
+import { longDate } from "../src/lib/appNotices.mjs";
+import { POLICY_VERSION, TERMS_VERSION } from "../src/lib/policy.mjs";
 
 // Design handoff v11: doc pages with the shared header, side nav and footer.
 
@@ -31,8 +33,12 @@ test.describe("Site pages", () => {
 
   test("legal pages show the date they apply from", async ({ page }) => {
     await page.goto("/privacy");
-    await expect(page.getByText("Last updated 16 December 2026 · Applies from 16 December 2026")).toBeVisible();
+    const policy = longDate(POLICY_VERSION);
+    await expect(page.getByText(`Last updated ${policy} · Applies from ${policy}`)).toBeVisible();
     await expect(page.getByText("The short version")).toBeVisible();
+    await page.goto("/terms");
+    const terms = longDate(TERMS_VERSION);
+    await expect(page.getByText(`Last updated ${terms} · Applies from ${terms}`)).toBeVisible();
   });
 
   test("On this page highlights the section scrolled to", async ({ page }) => {

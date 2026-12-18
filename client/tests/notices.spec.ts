@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { asAdmin, setUpAccount, signUpFreshUser } from "./helpers";
-import { shortDate } from "../src/lib/appNotices.mjs";
+import { longDate, shortDate } from "../src/lib/appNotices.mjs";
 import { RELEASES } from "../src/lib/changelog.mjs";
+import { POLICY_POINTS, POLICY_VERSION } from "../src/lib/policy.mjs";
 
 // Design handoff v11: policy acceptance at sign-up, and the Dashboard's policy / what's new notices.
 const latest = RELEASES[0];
@@ -18,7 +19,7 @@ test.describe("Policy acceptance and notices", () => {
       .select("policy_version, policy_accepted_at")
       .eq("user_id", userId)
       .single();
-    expect(data?.policy_version).toBe("2026-12-16");
+    expect(data?.policy_version).toBe(POLICY_VERSION);
     expect(data?.policy_accepted_at).toBeTruthy();
   });
 
@@ -38,10 +39,11 @@ test.describe("Policy acceptance and notices", () => {
       .eq("user_id", userId);
     await page.reload();
 
-    const policy = page.getByRole("dialog", { name: "We’ve updated our Privacy policy and Terms" });
+    const policy = page.getByRole("dialog", { name: "We’ve updated our Privacy policy", exact: true });
     await expect(policy).toBeVisible();
-    await expect(policy).toContainText("Policy update · 16 Dec");
-    await expect(policy).toContainText("Applies from 16 December 2026.");
+    await expect(policy).toContainText(`Policy update · ${shortDate(POLICY_VERSION)}`);
+    await expect(policy).toContainText(`Applies from ${longDate(POLICY_VERSION)}.`);
+    for (const point of POLICY_POINTS) await expect(policy).toContainText(point);
     await expect(policy.getByRole("link", { name: "Read the policy" })).toHaveAttribute("href", "/privacy");
     await policy.getByRole("button", { name: "Got it" }).click();
 
@@ -58,7 +60,7 @@ test.describe("Policy acceptance and notices", () => {
           (await admin.from("user_settings").select("policy_version").eq("user_id", userId).single()).data
             ?.policy_version,
       )
-      .toBe("2026-12-16");
+      .toBe(POLICY_VERSION);
     await page.reload();
     await page.waitForTimeout(900);
     await expect(policy).toHaveCount(0);

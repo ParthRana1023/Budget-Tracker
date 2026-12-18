@@ -10,8 +10,8 @@ export const VERSION_SEEN_KEY = "sf-version-seen";
 
 /**
  * Which notice to show: "policy", "news" or null. Dates are YYYY-MM-DD, compared as strings.
- * - policy: shown until the account accepts POLICY_VERSION. Accepting means accept_policy with that
- *   version, or creating the account on or after the day it applies (`acceptedOn`, local date).
+ * - policy: shown until the account accepts POLICY_VERSION. Accounts with no recorded version
+ *   fall back to `acceptedOn`, the local date they signed up or last accepted.
  * - news: the newest release not yet seen, only where it can be remembered (Preferences allowed)
  *   and only for accounts made before it came out (a new account has nothing to catch up on).
  * @param {{ policyVersion?: string | null, acceptedOn?: string | null, seenRelease?: string | null,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import DocPage, { DocSection, POLICY_DATE } from "@/components/site/DocPage";
+import DocPage, { DocSection, TERMS_DATE } from "@/components/site/DocPage";
 
 export const metadata: Metadata = { title: "Terms of service · SaveFirst" };
 
@@ -27,7 +27,7 @@ export default function TermsPage() {
           The terms for <em>using SaveFirst.</em>
         </>
       }
-      updated={POLICY_DATE}
+      updated={TERMS_DATE}
       toc={TOC}
     >
       <DocSection id="t-agree" n={1} title="Agreeing to these terms">

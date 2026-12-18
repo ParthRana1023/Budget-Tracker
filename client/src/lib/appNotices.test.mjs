@@ -7,6 +7,7 @@ const base = { policy: "2026-12-13", latest: { id: "r-2026-12-13", date: "2026-1
 test("an account that never accepted sees the policy notice first", () => {
   assert.equal(pickNotice({ ...base, policyVersion: null, acceptedOn: null }), "policy");
   assert.equal(pickNotice({ ...base, policyVersion: "2026-11-01", acceptedOn: "2026-11-01" }), "policy");
+  assert.equal(pickNotice({ ...base, policyVersion: "2026-12-12", acceptedOn: "2026-12-13" }), "policy");
 });
 
 test("accepting the version, or signing up on or after it, clears the policy notice", () => {

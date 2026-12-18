@@ -26,7 +26,7 @@ const NOTICES: Record<
 > = {
   policy: {
     eyebrow: `Policy update · ${shortDate(POLICY_VERSION)}`,
-    title: "We’ve updated our Privacy policy and Terms",
+    title: "We’ve updated our Privacy policy",
     points: POLICY_POINTS,
     foot: `Applies from ${longDate(POLICY_VERSION)}. If you don’t agree, you can download your data and delete your account in Settings.`,
     cta: "Read the policy",
