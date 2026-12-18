@@ -294,18 +294,17 @@ export default function NotifSection({
                           "On the 1st at 9:00 am, with the change from last month",
                           `Lock screen: “November net worth: ${inr(toMinor(433803))}” · Up ${inr(toMinor(21340))} from October. Tap for the breakdown.`,
                         ],
-                        // v13 forecast pushes (rows restyled when the Claude Design handoff lands).
                         [
                           "push_short",
                           "Likely short before payday",
-                          "When your usual pace will likely run out before payday. Once a cycle, from day 5, after 3 months of history.",
-                          `Lock screen: “You may run short before payday” · At your usual pace, money likely runs out around 24 Dec.`,
+                          `When your likely line ends below ${inr(0)} before payday. Once a cycle, at most.`,
+                          `Lock screen: “You might run short before payday” · About ${inr(toMinor(700))} short around 30 Nov at this pace. ${inr(toMinor(250))} a day less gets you there.`,
                         ],
                         [
                           "push_recurring_found",
                           "Monthly payment found",
-                          "When the same payment shows up 3 months in a row and isn’t recurring yet. Once each.",
-                          `Lock screen: “Netflix looks like a monthly payment” · ${inr(toMinor(649))} around day 5 each month, 3 times so far.`,
+                          "When the same payment shows up three months running",
+                          `Lock screen: “Cult.fit looks like a monthly payment” · ${inr(toMinor(1499))} around the 9th, three months running. Make it recurring?`,
                         ],
                       ] as [keyof Settings, string, string, string?][]
                     ).map(([k, label, sub, more], i) => (

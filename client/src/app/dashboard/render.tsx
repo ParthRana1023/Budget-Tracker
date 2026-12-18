@@ -52,6 +52,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     payments,
     nwMonths,
     cycleLimits,
+    dismissals,
   ] = await Promise.all([
     supabase.from("categories").select("*").eq("user_id", user.id).order("name", { ascending: true }),
     fetchAllTransactions(supabase),
@@ -68,6 +69,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
     supabase.from("debt_payments").select("*").eq("user_id", user.id).order("date"),
     supabase.from("net_worth_months").select("*").eq("user_id", user.id).order("month"),
     supabase.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", user.id),
+    supabase.from("forecast_dismissals").select("kind, ref, dismissed_on, score").eq("user_id", user.id),
   ]);
   if (cats.error) throw new Error(`Could not load your categories: ${cats.error.message}`);
   if (txns.error) throw new Error(`Could not load your transactions: ${txns.error.message}`);
@@ -84,6 +86,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
   if (payments.error) throw new Error(`Could not load your loan payments: ${payments.error.message}`);
   if (nwMonths.error) throw new Error(`Could not load your net worth months: ${nwMonths.error.message}`);
   if (cycleLimits.error) throw new Error(`Could not load your one-cycle limits: ${cycleLimits.error.message}`);
+  if (dismissals.error) throw new Error(`Could not load your forecast dismissals: ${dismissals.error.message}`);
   let categories = cats.data;
   const transactions = txns.data,
     savingsGoals = goals.data,
@@ -124,6 +127,7 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialDebtPayments={(payments.data || []) as any}
       initialNetWorthMonths={(nwMonths.data || []) as any}
       initialCycleLimits={cycleLimits.data ?? []}
+      initialForecastDismissals={dismissals.data ?? []}
       initialView={page ?? viewParam(view)}
       initialAdd={add === "expense"}
     />

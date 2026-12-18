@@ -1,7 +1,7 @@
 -- Base currency switch after entries (migration 20261126000000_base_currency_switch).
 begin;
 
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
@@ -14,6 +14,8 @@ select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333
 -- ₹1,000 already saved, ₹5,000 on hold, and one entry: the base is locked to a pending switch now.
 update public.user_settings set take_home_pay = 10000000;
 update public.categories set monthly_limit = 1000000 where name = 'Groceries';
+insert into public.category_cycle_limits (category_id, cycle_start, monthly_limit)
+select id, current_date, 600000 from public.categories where name = 'Groceries';
 insert into public.recurring_items (user_id, name, amount, type, day_of_month)
 values ('33333333-3333-3333-3333-333333333333', 'Rent', 2800000, 'expense', 3);
 insert into public.recurring_items (user_id, name, amount, type, day_of_month, original_amount, original_currency, fx_rate, fx_date)
@@ -68,6 +70,8 @@ select is((select amount || ' ' || coalesce(original_currency, '-') from public.
   '999 -', 'a bill set in USD is plain now');
 select is((select monthly_limit || ' ' || original_currency from public.categories where name = 'Groceries'),
   '12000 INR', 'a limit set in INR is converted, with the INR limit kept');
+select is((select monthly_limit from public.category_cycle_limits), 7200::bigint,
+  'a one-cycle limit converts from ₹6,000 to $72.00');
 select is((select count(*)::int from public.categories where monthly_limit = 0 and original_currency is not null), 0,
   '"no limit" stays no limit');
 select is((select target_amount || ' ' || original_currency || ' ' || saved_before from public.savings_goals where name = 'Trip'),

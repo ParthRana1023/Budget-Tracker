@@ -217,7 +217,10 @@ export function projectUntilPayday({
       !band ? "new" : shortDay !== null ? "short" : tightDay !== null ? "tight" : "fine"
     ),
     /** How much less a day, from tomorrow, ends the cycle at ₹0 (0 when it already does). */
-    gapPerDay: finalValue < 0 && future.length ? Math.ceil(-finalValue / future.length) : 0,
+    gapPerDay:
+      finalValue < 0 && future.length && finalValue + burn * future.length >= -1e-8
+        ? Math.ceil(-finalValue / future.length)
+        : 0,
   };
 }
 

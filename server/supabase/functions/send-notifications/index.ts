@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
           (went, claimed) =>
             send(
               went,
-              claimed.map((r) => r.ref),
+              claimed.map((r: { ref: string }) => r.ref),
             ),
         );
 
@@ -394,13 +394,48 @@ Deno.serve(async (req) => {
         });
       }
 
+      if (on.recurringFound.push && local.hour >= WEEKLY_HOUR) {
+        await once("bill", [`recurring-check:${local.date}`], async () => {
+          const yesterday = addDays(local.date, -1);
+          const [txs, items, dis, cats] = await Promise.all([
+            fetchAll(() =>
+              db
+                .from("transactions")
+                .select("*")
+                .eq("user_id", s.user_id)
+                .eq("type", "expense")
+                .gte("date", addDays(local.date, -400))
+                .lte("date", yesterday)
+                .order("id"),
+            ),
+            db.from("recurring_items").select("*").eq("user_id", s.user_id),
+            db
+              .from("forecast_dismissals")
+              .select("kind, ref, dismissed_on, score")
+              .eq("user_id", s.user_id)
+              .eq("kind", "recurring"),
+            db.from("categories").select("*").eq("user_id", s.user_id),
+          ]);
+          const failedRead = [txs, items, dis, cats].find((r) => r.error);
+          if (failedRead) throw failedRead.error;
+          const hidden = hiddenKeys(dis.data ?? [], s, local.date);
+          const entries = inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
+          for (const c of detectRecurring(entries, items.data ?? [], yesterday, hidden)) {
+            if (c.dates.at(-1) !== yesterday) continue;
+            await once("bill", [`recurring:${c.key}`], async (went) => {
+              sent += await push(subs, recurringFoundPush(c, s.currency), went);
+            });
+          }
+        });
+      }
+
       // Category alerts (v10) and the evening nudges (v12: spending pace, price rises): checked once
       // a day from ALERT_HOUR. Each category alerts once a cycle, the pace at most once a week and
       // never on a day a category alert went out, each price rise once. A check that fails is given
       // back and runs again next hour; what was already sent stays claimed.
       if (
-        (on.category.push || on.pace.push || on.priceUp.push || on.short.push || on.recurringFound.push) &&
-        local.hour >= ALERT_HOUR
+        (on.category.push || on.pace.push || on.priceUp.push || on.short.push) &&
+        local.hour >= (on.short.push ? SHORT_HOUR : ALERT_HOUR)
       ) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
@@ -473,10 +508,22 @@ Deno.serve(async (req) => {
               cycleLimits: cycleLimits.data ?? [],
             };
           };
-          // Likely short (v13): worked out from 6 pm; sent from 7 pm, once a cycle. On a day it's due it
-          // takes the place of Spending pace.
+          if (on.priceUp.push) {
+            for (const x of priceUps({ transactions: inBase, recurringItems: items.data ?? [], today: local.date }))
+              await once("bill", [`price:${x.itemId}:${x.date}`], async (went) => {
+                sent += await push(subs, priceUpPush(x, s.currency), went);
+              });
+          }
+          // Work out both nudges together so the daily claim doesn't consume the short check at 6 pm.
           const short = on.short.push ? likelyShort(cycleInput()) : null;
-          if (on.pace.push && !alerted && !short) {
+          let shortSent = false;
+          if (short)
+            await once("bill", [`short:${short.cycleStart}`], async (went) => {
+              const count = await push(subs, shortPush(short, s.currency), went);
+              sent += count;
+              shortSent = count > 0;
+            });
+          if (on.pace.push && !alerted && !shortSent) {
             const cycle = safeNow(cycleInput());
             const p = overallPace(cycle, cycle);
             // Once a week: the claim is for the week's Monday.
@@ -484,31 +531,6 @@ Deno.serve(async (req) => {
             if (p)
               await once("bill", [`pace:${monday}`], async (went) => {
                 sent += await push(subs, pacePush(p, s.currency), went);
-              });
-          }
-          // Forecast (v13): likely short before payday, once a cycle.
-          if (short && local.hour >= SHORT_HOUR)
-            await once("bill", [`short:${short.cycleStart}`], async (went) => {
-              sent += await push(subs, shortPush(short, s.currency), went);
-            });
-          // A payment that looks monthly, once each; "Not recurring" in the app stops it for good.
-          if (on.recurringFound.push) {
-            const dis = await db
-              .from("forecast_dismissals")
-              .select("kind, ref, dismissed_on, score")
-              .eq("user_id", s.user_id)
-              .eq("kind", "recurring");
-            if (dis.error) throw dis.error;
-            const hidden = hiddenKeys(dis.data ?? [], s, local.date);
-            for (const c of detectRecurring(inBase, items.data ?? [], local.date, hidden))
-              await once("bill", [`recurring:${c.key}`], async (went) => {
-                sent += await push(subs, recurringFoundPush(c, s.currency), went);
-              });
-          }
-          if (on.priceUp.push) {
-            for (const x of priceUps({ transactions: inBase, recurringItems: items.data ?? [], today: local.date }))
-              await once("bill", [`price:${x.itemId}:${x.date}`], async (went) => {
-                sent += await push(subs, priceUpPush(x, s.currency), went);
               });
           }
         });

@@ -247,7 +247,7 @@ export const pacePush = (p, currency = "INR") => ({
  */
 export const shortPush = (x, currency = "INR") => ({
   title: "You might run short before payday",
-  body: `About ${money(x.shortBy, currency)} short around ${dayMonth(x.date)} at this pace. ${money(x.gapPerDay, currency)} a day less gets you there.`,
+  body: `About ${money(x.shortBy, currency)} short around ${dayMonth(x.date)} at this pace. ${x.gapPerDay ? `${money(x.gapPerDay, currency)} a day less gets you there.` : "Check what’s still due before payday."}`,
   url: "/dashboard?scroll=run",
   tag: `short-${x.cycleStart}`,
 });

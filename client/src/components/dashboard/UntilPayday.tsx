@@ -141,7 +141,7 @@ export default function UntilPayday({
       : `Most likely ${fin} on payday at this pace`;
   const rangeSub = band
     ? short
-      ? `Most likely ${neg(p.finalValue)} on payday. About ${inr(Math.ceil(p.gapPerDay / 5000) * 5000)} a day less closes the gap.`
+      ? `Most likely ${neg(p.finalValue)} on payday. ${p.gapPerDay ? `About ${inr(p.gapPerDay)} a day less closes the gap.` : "The forecast stays short even with no everyday spending."}`
       : tight
         ? `Most likely ${fin}. On a heavy week it could run out around ${dateOf(p.tightDay!)}.`
         : `Most likely ${fin}. 8 in 10 of your cycles land inside this range.`
@@ -213,7 +213,7 @@ export default function UntilPayday({
           </span>
           <span className="text-[13px] text-pretty text-ink-2">
             {short
-              ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday. Try a lower daily amount.`
+              ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday.${p.gapPerDay ? " Try a lower daily amount." : ""}`
               : tight
                 ? `At ${inr(p.burn)} a day you should make it, with less room than usual.`
                 : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}

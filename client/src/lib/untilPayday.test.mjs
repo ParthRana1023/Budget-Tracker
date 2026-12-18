@@ -34,6 +34,14 @@ test("spending faster runs short, and overdue bills come off tomorrow", () => {
   assert.equal(late.bills.get(23).find((b) => b.name === "Electricity")?.overdue, true);
 });
 
+test("a shortfall that remains at zero daily spend has no daily cut recommendation", () => {
+  const transactions = [...DEMO.transactions, { type: "expense", date: DEMO.today, amount: 80000 * R }];
+  const input = { ...DEMO, transactions };
+  const result = projectUntilPayday({ ...input, model: buildCycleModel(input), dailySpend: 0 });
+  assert.ok(result.finalValue < 0);
+  assert.equal(result.gapPerDay, 0);
+});
+
 test("monotonePath never overshoots its points", () => {
   const pts = [
     [0, 10],

@@ -105,3 +105,70 @@ test("Until payday: a likely range from past cycles, and likely short with its m
   await expect(run.getByTestId("run-range")).toContainText("a day less closes the gap");
   await expect(run.getByText("Burning fast")).toBeVisible();
 });
+
+test("monthly payment push actions confirm the matching candidate and persist", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const now = new Date();
+  const rows = ["Cult.fit", "Music club"].flatMap((payee) =>
+    [2, 1, 0].map((monthsAgo) => {
+      const month = new Date(now.getFullYear(), now.getMonth() - monthsAgo, Math.min(now.getDate(), 28), 12);
+      const date = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(month.getDate()).padStart(2, "0")}`;
+      return { user_id: userId, type: "expense", amount: 149900, payee, date };
+    }),
+  );
+  expect((await admin.from("transactions").insert(rows)).error).toBeNull();
+
+  await page.goto("/dashboard?scroll=ins&mp=cult%20fit&act=make");
+  const make = page.getByRole("dialog", { name: "Make it recurring?" });
+  await expect(make).toContainText("Cult.fit");
+  await make.getByRole("button", { name: "Cancel" }).click();
+  await page.reload();
+  await expect(make).toHaveCount(0);
+  expect((await admin.from("recurring_items").select("id").eq("user_id", userId).eq("name", "Cult.fit")).data).toEqual(
+    [],
+  );
+  await page.goto("/dashboard?scroll=ins&mp=cult%20fit&act=make");
+  await make.getByRole("button", { name: "Make recurring" }).click();
+  await expect(make).toHaveCount(0);
+  await expect(page.locator("#mp-card")).toContainText("Music club");
+  await page.goto("/bills");
+  await expect(page.locator("#mp-row")).toContainText("Music club");
+  await expect(page.getByText("Cult.fit", { exact: true })).toBeVisible();
+
+  await page.goto("/dashboard?scroll=ins&mp=music%20club&act=not");
+  const dismiss = page.getByRole("dialog", { name: "Not recurring?" });
+  await expect(dismiss).toContainText("Music club");
+  await dismiss.getByRole("button", { name: "Not recurring" }).click();
+  await expect(dismiss).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#mp-card")).toHaveCount(0);
+});
+
+test("suggestions apply for one cycle, undo a permanent change, and restore a dismissal", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId, flex } = await seedHistory(email);
+  await page.goto("/reports?rtab=plan&scroll=sugg");
+  const area = page.locator("#sugg");
+  const suggestion = area.locator('[data-name="Groceries"]');
+  await suggestion.getByRole("button", { name: "Apply", exact: true }).click();
+  await suggestion.getByRole("button", { name: / only$/ }).click();
+  await expect(area.getByRole("status")).toContainText(/Groceries limit set to .* only/);
+  expect((await admin.from("category_cycle_limits").select("id").eq("user_id", userId)).data).toHaveLength(1);
+  await area.getByRole("button", { name: "Undo" }).click();
+  await expect(suggestion).toBeVisible();
+
+  await suggestion.getByRole("button", { name: "Apply", exact: true }).click();
+  await suggestion.getByRole("button", { name: "Every month from now" }).click();
+  await expect(area.getByRole("status")).toContainText("from now on");
+  await area.getByRole("button", { name: "Undo" }).click();
+  await expect
+    .poll(async () =>
+      Number((await admin.from("categories").select("monthly_limit").eq("id", flex).single()).data?.monthly_limit),
+    )
+    .toBe(1000000);
+  await suggestion.getByRole("button", { name: "Not now", exact: true }).click();
+  await area.getByRole("button", { name: "Not now · 1" }).click();
+  await area.getByRole("button", { name: "Bring it back" }).click();
+  await expect(suggestion).toBeVisible();
+});

@@ -437,8 +437,16 @@ test("detectRecurring: payee first, and the day of the month must hold within ±
   assert.equal(c.name, "Cult.fit");
   assert.equal(c.key, "cult fit");
   assert.equal(c.dayOfMonth, 8);
-  // Across a month end: the 30th, the 2nd and the 1st are all within 3 days of each other.
-  assert.equal(detectRecurring(gym(["2026-09-30", "2026-11-02", "2026-12-01"]), [], "2026-12-16").length, 1);
+  assert.deepEqual(detectRecurring(gym(["2026-09-30", "2026-11-02", "2026-12-01"]), [], "2026-12-16"), []);
+  assert.deepEqual(detectRecurring(gym(["2026-01-01", "2026-01-31", "2026-03-02"]), [], "2026-03-03"), []);
+  assert.equal(
+    detectRecurring(
+      [...gym(["2026-10-09", "2026-11-09", "2026-12-08"]), ex("2026-11-10", 3200, "fun", { payee: "Cult.fit" })],
+      [],
+      "2026-12-16",
+    ).length,
+    1,
+  );
   assert.deepEqual(detectRecurring(gym(["2026-10-01", "2026-11-05", "2026-12-10"]), [], "2026-12-16"), []);
 });
 
@@ -470,4 +478,10 @@ test("seasonNotes: 1.5× usual, 6 bars, and of two seasonal months in a row only
   const both = [...base, ex("2026-01-15", 9000, "fun"), ex("2026-02-15", 20000, "fun")];
   assert.deepEqual(seasonNotes({ entries: both, settings, categories: cats, today: "2026-12-16" }), []);
   assert.equal(seasonNotes({ entries: both, settings, categories: cats, today: "2027-01-16" })[0]?.month, "2027-02");
+  const januaryBigger = [...base, ex("2026-01-15", 20000, "fun"), ex("2026-02-15", 9000, "fun")];
+  assert.equal(
+    seasonNotes({ entries: januaryBigger, settings, categories: cats, today: "2026-12-16" })[0]?.month,
+    "2027-01",
+  );
+  assert.deepEqual(seasonNotes({ entries: januaryBigger, settings, categories: cats, today: "2027-01-16" }), []);
 });

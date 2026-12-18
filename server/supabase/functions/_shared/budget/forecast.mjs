@@ -459,9 +459,8 @@ export const noteKey = (note) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Recurring detection: times seen, gap between them in days, how far the amount may move. */
+/** Recurring detection: times seen and how far the amount may move. */
 export const RECUR_MIN = 3;
-const RECUR_GAP = [25, 35];
 const RECUR_SLACK = 0.1;
 /** The last one must be this recent for the payment to still be going. */
 const RECUR_RECENT_DAYS = 40;
@@ -479,9 +478,8 @@ const dayNear = (/** @type {string} */ a, /** @type {string} */ b) => {
  */
 
 /**
- * Payments that look monthly but aren't recurring items: the same payee (else the same note, else
- * the same category), an amount within 10%, on a day of the month within ±3, 3 or more months running
- * (25–35 days apart), the last within 40 days.
+ * Payments that look monthly but aren't recurring items: the same payee (else the same note), an
+ * amount within 10%, on a day of the month within ±3, 3 or more consecutive calendar months.
  * Already-recurring payments are left out: recorded recurring entries, and anything matching an
  * active item by name, or by category and amount. `hidden` keys are 'recurring:<key>'.
  * @param {any[]} entries
@@ -495,7 +493,7 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
   const groups = new Map();
   for (const t of entries) {
     if (!counts(t) || isRecurringEntry(t) || t.date < from || t.date > today) continue;
-    const key = noteKey(t.payee) || noteKey(t.note) || (t.category_id ? `category:${t.category_id}` : "");
+    const key = noteKey(t.payee) || noteKey(t.note);
     if (!key) continue;
     const list = groups.get(key);
     if (list) list.push(t);
@@ -507,18 +505,32 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
   for (const [key, list] of groups) {
     if (list.length < RECUR_MIN || hidden.has(`recurring:${key}`)) continue;
     list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    const last = list[list.length - 1];
-    if (daysBetween(last.date, today) > RECUR_RECENT_DAYS) continue;
-    // Walk back from the latest: each step one earlier payment 25–35 days before, at a similar amount.
-    const chain = [last];
-    for (let i = list.length - 2; i >= 0; i--) {
-      const gap = daysBetween(list[i].date, chain[chain.length - 1].date);
-      if (gap < RECUR_GAP[0]) continue;
-      if (gap > RECUR_GAP[1]) break;
-      if (near(Number(list[i].amount), Number(last.amount)) && dayNear(list[i].date, last.date)) chain.push(list[i]);
-      else break;
+    let chain = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const latest = list[i];
+      if (daysBetween(latest.date, today) > RECUR_RECENT_DAYS) break;
+      const matches = [latest];
+      let month = addDaysStr(`${latest.date.slice(0, 7)}-01`, -1).slice(0, 7);
+      for (let j = i - 1; j >= 0; j--) {
+        const candidate = list[j];
+        const candidateMonth = candidate.date.slice(0, 7);
+        if (candidateMonth < month) break;
+        if (
+          candidateMonth > month ||
+          !near(Number(candidate.amount), Number(latest.amount)) ||
+          !dayNear(candidate.date, latest.date)
+        )
+          continue;
+        matches.push(candidate);
+        month = addDaysStr(`${month}-01`, -1).slice(0, 7);
+      }
+      if (matches.length >= RECUR_MIN) {
+        chain = matches;
+        break;
+      }
     }
     if (chain.length < RECUR_MIN) continue;
+    const last = chain[0];
     const amount = Math.round(
       quantile(
         chain.map((t) => Number(t.amount)),
@@ -603,11 +615,20 @@ export function seasonNotes({ entries, settings, categories, today, hidden = new
   const first = entries.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
   if (first > addDaysStr(today, -SEASON_HISTORY_DAYS)) return [];
   const next = periodOf(settings, addDaysStr(periodOf(settings, today).endStr, 1));
+  const previous = periodOf(settings, addDaysStr(next.startStr, -1));
   const after = periodOf(settings, addDaysStr(next.endStr, 1));
   const later = new Map(
     seasonFor(entries, settings, categories, after.startStr, first).map((n) => [n.categoryId, n.extra]),
   );
+  const earlier = new Map(
+    seasonFor(entries, settings, categories, previous.startStr, first).map((n) => [n.categoryId, n.extra]),
+  );
   return seasonFor(entries, settings, categories, next.startStr, first)
-    .filter((n) => !hidden.has(`season:${n.ref}`) && !((later.get(n.categoryId) ?? 0) > n.extra))
+    .filter(
+      (n) =>
+        !hidden.has(`season:${n.ref}`) &&
+        (later.get(n.categoryId) ?? 0) <= n.extra &&
+        (earlier.get(n.categoryId) ?? 0) < n.extra,
+    )
     .sort((a, b) => b.extra - a.extra);
 }

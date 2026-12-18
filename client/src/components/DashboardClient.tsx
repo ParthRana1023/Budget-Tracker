@@ -7,7 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
-import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, monthLabel, shortDate } from "@/lib/cycle.mjs";
+import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, dueDateInCycle, monthLabel, shortDate } from "@/lib/cycle.mjs";
+import { detectRecurring, hiddenKeys, seasonNotes } from "@/lib/forecast.mjs";
 import { payoff, payoffPlan } from "@/lib/debts.mjs";
 import { changeSince, netWorth, netWorthHistory } from "@/lib/netWorth.mjs";
 import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
@@ -92,6 +93,11 @@ import ReportsView from "./ReportsView";
 import { setPref } from "@/lib/consent.mjs";
 import AppNotices from "./dashboard/AppNotices";
 import CookieBanner from "./CookieBanner";
+import Dialog from "./ui/Dialog";
+
+const seasonMonth = (month: string) =>
+  new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(`${month}-01T12:00:00`));
+const seasonGoalName = (month: string) => `${seasonMonth(month)} gifts & sales`;
 
 /** What last payday did with the old cycle's leftover (cycle_rollovers). */
 type Rollover = {
@@ -183,6 +189,7 @@ interface DashboardClientProps {
   initialDebtPayments: DebtPayment[];
   initialNetWorthMonths: NetWorthMonth[];
   initialCycleLimits: CycleLimit[];
+  initialForecastDismissals: Parameters<typeof hiddenKeys>[0];
   /** The page's view: a shell view, or a phone page for /ledger, /more, /bills, /budgets, /goals. */
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
@@ -267,6 +274,10 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [rollover, setRollover] = useState<Rollover | null>(null);
   /** Entries counting on or before this day can't be changed (locked_through; v5 0b). */
   const [lockedThrough, setLockedThrough] = useState<string | null>(null);
+  const [pendingAct, setPendingAct] = useState<"make" | "not" | null>(null);
+  const [paymentKey, setPaymentKey] = useState<string | null>(null);
+  const [savingInsight, setSavingInsight] = useState(false);
+  const [forecastDismissals, setForecastDismissals] = useState(props.initialForecastDismissals);
   const openExpense = (prefill: ExpensePrefill = {}) => setExpense(prefill);
   const openIncome = () => setIncome({});
 
@@ -319,6 +330,18 @@ export default function DashboardClient(props: DashboardClientProps) {
       setEditingItem(rule);
       window.history.replaceState(null, "", window.location.pathname);
     }
+    if (q.get("scroll") === "ins") {
+      const key = q.get("mp");
+      const action = q.get("act");
+      setPaymentKey(key);
+      if (key && (action === "make" || action === "not")) setPendingAct(action);
+      setJump("ins");
+      window.history.replaceState(null, "", window.location.pathname);
+    } else if (q.get("scroll") === "bills") {
+      setView("bills");
+      setJump("bills");
+      window.history.replaceState(null, "", "/bills");
+    }
     setSyncedAt(new Date());
   }, []);
   // Back online: fetch fresh numbers before showing any.
@@ -331,7 +354,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   // Back / Forward between in-place pages; a phone page on a wide screen becomes its section.
   const [jump, setJump] = useState<string | null>(null);
   useEffect(() => {
-    if (!jump || view !== "dashboard") return;
+    if (!jump) return;
     document.getElementById(jump)?.scrollIntoView();
     setJump(null);
   }, [jump, view]);
@@ -391,6 +414,24 @@ export default function DashboardClient(props: DashboardClientProps) {
     });
   }, [missingRates.join(), period.startStr]);
   const txs = useMemo(() => inTodaysBase(transactions, txBase, rates) as Tx[], [transactions, rates]);
+  const forecastHidden = useMemo(
+    () => hiddenKeys(forecastDismissals, settings, today),
+    [forecastDismissals, settings, today],
+  );
+  const payments = useMemo(
+    () => detectRecurring(txs, recurringItems, today, forecastHidden),
+    [txs, recurringItems, today, forecastHidden],
+  );
+  const requestedPayment = payments.find((payment) => payment.key === paymentKey);
+  const payment = requestedPayment ?? payments[0];
+  const seasons = useMemo(
+    () => seasonNotes({ entries: txs, settings, categories, today, hidden: forecastHidden }),
+    [txs, settings, categories, today, forecastHidden],
+  );
+  const season = seasons.find(
+    (note) =>
+      !goals.some((goal) => goal.name === seasonGoalName(note.month) && goal.target_date === `${note.month}-20`),
+  );
   const contribs = useMemo(
     () => inTodaysBase(contributions, contributionBase, rates),
     [contributions, rates, settings, today],
@@ -743,7 +784,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const refreshData = async () => {
     const supabase = createClient();
-    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm, cyl] =
+    const [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm, cyl, dismissed] =
       await Promise.all([
         supabase.from("categories").select("*").eq("user_id", userId).order("name"),
         fetchAllTransactions(supabase),
@@ -768,10 +809,27 @@ export default function DashboardClient(props: DashboardClientProps) {
         supabase.from("debt_payments").select("*").eq("user_id", userId).order("date"),
         supabase.from("net_worth_months").select("*").eq("user_id", userId).order("month"),
         supabase.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", userId),
+        supabase.from("forecast_dismissals").select("kind, ref, dismissed_on, score").eq("user_id", userId),
       ]);
-    const failedQuery = [cat, tx, goal, contrib, rec, card, bal, inv, intr, trip, vals, ppl, debt, dpay, nwm, cyl].find(
-      (r) => r.error,
-    );
+    const failedQuery = [
+      cat,
+      tx,
+      goal,
+      contrib,
+      rec,
+      card,
+      bal,
+      inv,
+      intr,
+      trip,
+      vals,
+      ppl,
+      debt,
+      dpay,
+      nwm,
+      cyl,
+      dismissed,
+    ].find((r) => r.error);
     if (failedQuery) {
       reportClientError("dashboard_refresh_failed", { ...errorFields(failedQuery.error), userId });
       setLoadFailed(true);
@@ -795,6 +853,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     setDebtPayments(dpay.data as DebtPayment[]);
     setNetWorthMonths(nwm.data as NetWorthMonth[]);
     setCycleLimits(cyl.data as CycleLimit[]);
+    setForecastDismissals(dismissed.data ?? []);
     return true;
   };
 
@@ -936,6 +995,120 @@ export default function DashboardClient(props: DashboardClientProps) {
       setPref(NOTES_OFF_KEY, JSON.stringify(next));
     } catch {}
   };
+  const dismissInsight = (kind: "recurring" | "season", ref: string) =>
+    db()
+      .from("forecast_dismissals")
+      .upsert({ user_id: userId, kind, ref, dismissed_on: today }, { onConflict: "user_id,kind,ref" });
+
+  const completeInsight = async (save: () => Promise<boolean>, focus: () => HTMLElement | null) => {
+    if (savingInsight) return;
+    setSavingInsight(true);
+    try {
+      if (await save()) {
+        setPendingAct(null);
+        setPaymentKey(null);
+        requestAnimationFrame(() => focus()?.focus());
+      }
+    } finally {
+      setSavingInsight(false);
+    }
+  };
+
+  const applyPayment = (action: "make" | "not", candidate: NonNullable<typeof payment>) => {
+    const day = Math.min(candidate.dayOfMonth, 28); // Recurring rules support days 1–28.
+    const due = dueDateInCycle(day, period);
+    const last = candidate.dates.at(-1) ?? "";
+    return completeInsight(
+      () =>
+        act(
+          () =>
+            action === "make"
+              ? db()
+                  .from("recurring_items")
+                  .insert({
+                    user_id: userId,
+                    type: "expense",
+                    name: candidate.name,
+                    amount: candidate.amount,
+                    category_id: candidate.categoryId,
+                    day_of_month: day,
+                    // The matching expense was already logged by hand. Don't reserve it again this cycle.
+                    skip_month: last >= period.startStr || due <= today ? cycleKey(period) : null,
+                  })
+              : dismissInsight("recurring", candidate.key),
+          action === "make" ? `${candidate.name} repeats monthly` : `Dismissed ${candidate.name}`,
+          "Couldn’t save that. Try again.",
+        ),
+      () => document.getElementById(view === "bills" ? "rec-h" : "ss-card") ?? document.getElementById("home-tiles"),
+    );
+  };
+
+  const applySeason = (note: NonNullable<typeof season>, startGoal: boolean) => {
+    const name = seasonGoalName(note.month);
+    let goalId: string | undefined;
+    return completeInsight(
+      () =>
+        act(
+          async () => {
+            if (!startGoal) return dismissInsight("season", note.ref);
+            const result = await db()
+              .from("savings_goals")
+              .insert({
+                user_id: userId,
+                name,
+                target_amount: note.extra,
+                target_date: `${note.month}-20`,
+              })
+              .select("id")
+              .single();
+            goalId = result.data?.id;
+            return result;
+          },
+          startGoal ? `Created ${name}` : "Season heads-up dismissed",
+          "Couldn’t save that. Try again.",
+        ),
+      () => {
+        if (goalId) {
+          go("goals");
+          setJump(`goal-${goalId}`);
+          return null;
+        }
+        return document.getElementById("mp-card") ?? document.getElementById("home-tiles");
+      },
+    );
+  };
+
+  const paymentInsight = (row: boolean) =>
+    payment && (
+      <section
+        id={row ? "mp-row" : "mp-card"}
+        tabIndex={-1}
+        className={`flex flex-col gap-2 rounded-[18px] border bg-tile p-4 ${!row && requestedPayment ? "border-lime" : "border-line"}`}
+      >
+        <h2 className="m-0 font-serif text-2xl">Looks like a monthly payment</h2>
+        <p className="m-0 text-sm text-ink-2">
+          {payment.name} · {inr(payment.amount)} around day {payment.dayOfMonth} for {payment.dates.length} months.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={LINK_BUTTON}
+            disabled={savingInsight}
+            onClick={() => void applyPayment("make", payment)}
+          >
+            Make recurring
+          </button>
+          <button
+            type="button"
+            className={LINK_BUTTON}
+            disabled={savingInsight}
+            onClick={() => void applyPayment("not", payment)}
+          >
+            Not recurring
+          </button>
+        </div>
+      </section>
+    );
   const retryOnline = async () => {
     setRetrying(true);
     const ok = navigator.onLine && (await refreshData());
@@ -1093,6 +1266,16 @@ export default function DashboardClient(props: DashboardClientProps) {
           <OfflineShell eyebrow={OFFLINE_EYEBROW[view]} syncedAt={syncedAt} tiles={view === "dashboard"} />
         ) : view === "reports" ? (
           <ReportsView
+            userId={userId}
+            goals={goals
+              .filter((g) => !goals.some((child) => child.parent_id === g.id))
+              .map((g) => ({
+                id: g.id,
+                name: g.name,
+                remaining: Math.max(0, Number(g.target_amount) - goalHeld(g.id, goals, contribs)),
+                target: g.target_date,
+              }))
+              .filter((g) => g.remaining > 0)}
             transactions={txs}
             categories={categories}
             settings={settings}
@@ -1252,12 +1435,51 @@ export default function DashboardClient(props: DashboardClientProps) {
                   />
                 </div>
 
+                {(payment || season) && (
+                  <div
+                    id="ins"
+                    className="grid scroll-mt-20 gap-3.5 min-[720px]:grid-flow-col min-[720px]:auto-cols-fr"
+                  >
+                    {paymentInsight(false)}
+                    {season && (
+                      <section
+                        id="ss-card"
+                        tabIndex={-1}
+                        className="flex flex-col gap-2 rounded-[18px] border border-line bg-tile p-4"
+                      >
+                        <h2 className="m-0 font-serif text-2xl">Season heads-up</h2>
+                        <p className="m-0 text-sm text-ink-2">
+                          Last {seasonMonth(season.month)}, {season.name} was {inr(season.extra)} above usual.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className={LINK_BUTTON}
+                            disabled={savingInsight}
+                            onClick={() => void applySeason(season, true)}
+                          >
+                            Start a goal
+                          </button>
+                          <button
+                            type="button"
+                            className={LINK_BUTTON}
+                            disabled={savingInsight}
+                            onClick={() => void applySeason(season, false)}
+                          >
+                            Not now
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                )}
+
                 {/* Three titled groups (v8 §1.1): a 3-column grid on wide screens, where display: contents
                     puts each group's heading and tiles down its column so a row's tiles match in
                     height; stacked groups below 720px. Row 4 (v12): Net worth across columns 1–2,
                     Debts under Trips; on phones Net worth sits full width before Coming up. */}
                 <div className="flex flex-wrap gap-x-3.5 gap-y-7 min-[720px]:grid min-[720px]:grid-flow-col min-[720px]:grid-cols-3 min-[720px]:grid-rows-[auto_auto_auto_auto] min-[720px]:gap-y-3">
-                  <TileGroup title="Money you have" sub="Bank and wallet">
+                  <TileGroup title="Money you have" sub="Bank and wallet" headingId="home-tiles">
                     <AccountBalance
                       settings={settings}
                       entries={txs}
@@ -1367,6 +1589,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             {(view === "dashboard" || view === "bills") && (
               <div id="bills" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
                 <BillsRecurring
+                  suggestion={paymentInsight(true)}
                   items={recurringItems}
                   fixed={model.fixed}
                   byId={model.byId}
@@ -1479,16 +1702,55 @@ export default function DashboardClient(props: DashboardClientProps) {
           }}
         />
       )}
+      {/* Confirmation dialog for "Monthly payment found" push action. */}
+      {pendingAct && requestedPayment && (
+        <Dialog
+          open
+          onClose={() => {
+            if (!savingInsight) setPendingAct(null);
+          }}
+          eyebrow="Monthly payment found"
+          title={pendingAct === "make" ? "Make it recurring?" : "Not recurring?"}
+          size="sm"
+          onSubmit={() => void applyPayment(pendingAct, requestedPayment)}
+          submitLabel={pendingAct === "make" ? "Make recurring" : "Not recurring"}
+          busy={savingInsight}
+          cancelLabel="Cancel"
+          showCancel
+        >
+          <p className="m-0 text-sm text-pretty text-ink-2">
+            {pendingAct === "make"
+              ? `Add ${requestedPayment.name} at ${inr(requestedPayment.amount)} on day ${Math.min(requestedPayment.dayOfMonth, 28)} each month.`
+              : `Stop suggesting ${requestedPayment.name} as a monthly payment.`}
+          </p>
+        </Dialog>
+      )}
     </div>
   );
 }
 
 /** A titled group of Dashboard tiles (v8 §1.1). Wide screens: its parts join the parent grid. */
-function TileGroup({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+function TileGroup({
+  title,
+  sub,
+  headingId,
+  children,
+}: {
+  title: string;
+  sub: string;
+  headingId?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3 *:flex-none! min-[720px]:contents">
       <div className="flex items-baseline justify-between gap-3 px-1">
-        <h2 className="m-0 font-serif text-2xl leading-none font-normal">{title}</h2>
+        <h2
+          id={headingId}
+          tabIndex={headingId ? -1 : undefined}
+          className="m-0 font-serif text-2xl leading-none font-normal"
+        >
+          {title}
+        </h2>
         <span className="text-[13px] text-muted">{sub}</span>
       </div>
       {children}

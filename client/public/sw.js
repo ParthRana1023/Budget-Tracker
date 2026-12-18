@@ -91,16 +91,29 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   // Same-origin paths only, so a payload can't send the user to another site.
-  const target = new URL(event.notification.data?.url || "/dashboard", self.location.origin);
-  const url = target.origin === self.location.origin ? target.href : `${self.location.origin}/dashboard`;
+  const fallback = new URL("/dashboard", self.location.origin);
+  let target = fallback;
+  try {
+    const parsed = new URL(event.notification.data?.url || "/dashboard", self.location.origin);
+    if (parsed.origin === fallback.origin && parsed.protocol === fallback.protocol) target = parsed;
+  } catch {}
+  target.searchParams.delete("act");
+  if (
+    target.pathname === "/dashboard" &&
+    target.searchParams.get("scroll") === "ins" &&
+    target.searchParams.get("mp") &&
+    (event.action === "make" || event.action === "not")
+  ) {
+    target.searchParams.set("act", event.action);
+  }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
       if (open) {
-        await open.focus();
-        return open.navigate(url).catch(() => {});
+        const navigated = await open.navigate(target.href).catch(() => null);
+        if (navigated) return navigated.focus();
       }
-      return self.clients.openWindow(url);
+      return self.clients.openWindow(target.href);
     }),
   );
 });

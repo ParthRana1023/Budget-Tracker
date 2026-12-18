@@ -3,7 +3,7 @@
 // Bills & recurring card (design handoff): calendar strip of the cycle, then each
 // recurring item and each fixed bill that has no recurring item of its own.
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { formatExact, inr } from "@/lib/money.mjs";
 import { addDaysStr, cycleDayOf, dayLabel, dueDateInCycle, shortDate } from "@/lib/cycle.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
@@ -33,6 +33,7 @@ export default function BillsRecurring({
   onEdit,
   onManage,
   onAddBill,
+  suggestion,
 }: {
   items: RecurringItem[];
   fixed: Category[];
@@ -50,6 +51,7 @@ export default function BillsRecurring({
   onManage: () => void;
   /** Empty state: Log expense with Repeat every month on. */
   onAddBill: () => void;
+  suggestion?: ReactNode;
 }) {
   useNewRows(
     "data-row-bill",
@@ -107,7 +109,7 @@ export default function BillsRecurring({
   return (
     <Reveal aria-labelledby="rec-h" className="flex flex-col rounded-[18px] border border-line bg-tile p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line-2 pb-2.5">
-        <h2 id="rec-h" className={CARD_H2}>
+        <h2 id="rec-h" tabIndex={-1} className={CARD_H2}>
           Bills &amp; recurring
         </h2>
         <span className="text-[13px] text-muted">
@@ -115,6 +117,7 @@ export default function BillsRecurring({
         </span>
       </div>
 
+      {suggestion && <div className="pt-3">{suggestion}</div>}
       {rows.length + billCats.length > 0 && (
         <div className="flex flex-col gap-2 pt-4 pb-1.5">
           <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${period.totalDays}, minmax(0, 1fr))` }}>

@@ -10,7 +10,8 @@ import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr, inrShort } from "@/lib/money.mjs";
 import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { cycleFor, paySchedule } from "@/lib/periods.mjs";
-import { planFor } from "@/lib/plan.mjs";
+import { planFor, saveFirstAmount } from "@/lib/plan.mjs";
+import { whatIf } from "@/lib/whatIf.mjs";
 import { dueBetween, kindOf } from "@/lib/investments.mjs";
 import {
   cycleHistory,
@@ -53,6 +54,10 @@ const METHOD_COLOR: Record<string, string> = {
 };
 
 type Cycle = ReturnType<typeof cycleHistory>[number];
+type Suggestion = ReturnType<typeof suggestLimits>[number];
+type AppliedLimit = { message: string; undo: () => PromiseLike<{ error: unknown }> };
+const SUGGESTION_ACTION =
+  "min-h-9 cursor-pointer rounded-full border border-line-2 px-3.5 text-[13px] font-semibold disabled:opacity-60";
 type Tab = "overview" | "habits" | "categories" | "plan";
 type DrillRow = { a: string; b: string; amt: number };
 
@@ -138,6 +143,8 @@ export default function ReportsView({
   investments = [],
   interest = [],
   cycleLimits = [],
+  userId,
+  goals,
   onInvestments,
 }: {
   /** Investments and their interest, for the Overview's Investments section (handoff v5 §6). */
@@ -145,6 +152,8 @@ export default function ReportsView({
   interest?: InvestmentInterest[];
   /** One-cycle limits (v13): each cycle uses its own overrides when set. */
   cycleLimits?: CycleLimit[];
+  userId: string;
+  goals: NonNullable<Parameters<typeof whatIf>[0]["goals"]>;
   onInvestments?: () => void;
   transactions: Tx[];
   categories: Category[];
@@ -167,17 +176,28 @@ export default function ReportsView({
   const hasTrips = transactions.some((t) => t.trip_id);
   const [calPrev, setCalPrev] = useState(false);
   const [drill, setDrill] = useState<{ title: string; sub: string; rows: DrillRow[] } | null>(null);
-  const [decided, setDecided] = useState<Record<string, "kept" | { from: number; to: number }>>({});
-  // Suggestions turned down (v13): hidden for 3 cycles on every device (forecast.mjs hiddenKeys).
+  const [applyFor, setApplyFor] = useState<string | null>(null);
+  const [applied, setApplied] = useState<Record<string, AppliedLimit>>({});
+  const [savingSuggestion, setSavingSuggestion] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [jumpToSuggestions, setJumpToSuggestions] = useState(false);
   const [dismissals, setDismissals] = useState<
     Array<{ kind: string; ref: string; dismissed_on: string; score: number | null }>
   >([]);
   useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("rtab") === "plan" || query.get("scroll") === "sugg") setTab("plan");
+    if (query.get("scroll") === "sugg") setJumpToSuggestions(true);
     void createClient()
       .from("forecast_dismissals")
       .select("kind, ref, dismissed_on, score")
       .then(({ data }) => setDismissals(data ?? []));
   }, []);
+  useEffect(() => {
+    if (!jumpToSuggestions || tab !== "plan") return;
+    document.getElementById("sugg")?.scrollIntoView();
+    setJumpToSuggestions(false);
+  }, [jumpToSuggestions, tab]);
   const schedule = useMemo(() => paySchedule(settings), [settings]);
 
   const active = categories.filter((c) => c.is_active !== false);
@@ -1258,7 +1278,38 @@ export default function ReportsView({
       fullCycles: done,
       lastIncome: done[done.length - 1]?.income ?? 0,
     });
-    const sugg = suggestLimits(nextFlex, done, hiddenKeys(dismissals, settings, today));
+    const hidden = hiddenKeys(dismissals, settings, today);
+    const sugg = suggestLimits(nextFlex, done, hidden).filter((s) => !applied[s.categoryId]);
+    const monthlyGain = (s: Suggestion) =>
+      s.tag === "Lower" || s.tag === "Cut" ? Math.max(0, (s.from || s.average) - s.to) : 0;
+    const goalOutcome = (monthly: number) => {
+      if (!monthly || !goals.length) return undefined;
+      const result = whatIf(
+        {
+          settings,
+          entries: transactions,
+          today,
+          period: cur.period,
+          safe: f.left,
+          fixed: f.fixedTotal + f.subsTotal,
+          goals,
+        },
+        { saveFirst: { amount: saveFirstAmount(planFor(settings, next.startStr)) + monthly } },
+      );
+      return result.goals.reduce<(typeof result.goals)[number] | undefined>(
+        (best, goal) => ((goal.monthsSooner ?? 0) > (best?.monthsSooner ?? 0) ? goal : best),
+        undefined,
+      );
+    };
+    const combined = sugg.reduce((total, s) => total + monthlyGain(s), 0);
+    const combinedGoal = goalOutcome(combined);
+    const deferred = dismissals.filter(
+      (d) =>
+        (d.kind === "limit" || d.kind === "cut") &&
+        hidden.has(`${d.kind}:${d.ref}`) &&
+        byId.has(d.ref) &&
+        !sugg.some((s) => s.categoryId === d.ref && s.kind === d.kind),
+    );
     const fits = f.gap >= 0;
     // SIP and RD instalments (and lump sums starting then) come out of savings, not safe to spend.
     const invDue = dueBetween(investments, next.startStr, next.endStr);
@@ -1338,21 +1389,56 @@ export default function ReportsView({
       },
     ];
     let cursor = f.income;
-    const setLimit = async (s: (typeof sugg)[number], to: number, mark: "accept" | "undo") => {
-      // A suggested limit is in the base currency, so it replaces a foreign one (or re-pricing would undo it).
-      const { error } = await createClient()
-        .from("categories")
-        .update({ monthly_limit: to, original_amount: null, original_currency: null, fx_rate: null, fx_date: null })
-        .eq("id", s.categoryId);
-      if (error) return toast("Couldn’t save. Check your connection and try again.", { error: true });
-      setDecided((d) => {
-        const n = { ...d };
-        if (mark === "accept") n[s.categoryId] = { from: s.from, to };
-        else delete n[s.categoryId];
-        return n;
-      });
-      await onChanged();
-      if (mark === "accept") toast(`${s.name} limit is now ${inr(to)}`);
+    const saveSuggestion = async (write: () => PromiseLike<{ error: unknown }>, done: () => void | Promise<void>) => {
+      if (savingSuggestion) return;
+      setSavingSuggestion(true);
+      try {
+        const { error } = await write();
+        if (error) toast("Couldn’t save. Check your connection and try again.", { error: true });
+        else await done();
+      } finally {
+        setSavingSuggestion(false);
+      }
+    };
+    const setLimit = async (s: Suggestion, oneCycle: boolean) => {
+      const category = byId.get(s.categoryId);
+      if (!category) return;
+      const db = createClient();
+      const key = { user_id: userId, category_id: s.categoryId, cycle_start: next.startStr };
+      const prior = cycleLimits.find(
+        (row) => row.category_id === key.category_id && row.cycle_start === key.cycle_start,
+      );
+      const setOverride = (monthly_limit: number) =>
+        db.from("category_cycle_limits").upsert({ ...key, monthly_limit }, { onConflict: "category_id,cycle_start" });
+      const setBase = (patch: Partial<Category>) => db.from("categories").update(patch).eq("id", s.categoryId);
+      const undo = oneCycle
+        ? () => (prior ? setOverride(prior.monthly_limit) : db.from("category_cycle_limits").delete().match(key))
+        : () =>
+            setBase({
+              monthly_limit: category.monthly_limit,
+              original_amount: category.original_amount ?? null,
+              original_currency: category.original_currency ?? null,
+              fx_rate: category.fx_rate ?? null,
+              fx_date: category.fx_date ?? null,
+            });
+      await saveSuggestion(
+        () =>
+          oneCycle
+            ? setOverride(s.to)
+            : setBase({
+                monthly_limit: s.to,
+                original_amount: null,
+                original_currency: null,
+                fx_rate: null,
+                fx_date: null,
+              }),
+        async () => {
+          const message = `${s.name} limit set to ${inr(s.to)} ${oneCycle ? `for ${nextName} only` : "from now on"}.`;
+          setApplied((values) => ({ ...values, [s.categoryId]: { message, undo } }));
+          setApplyFor(null);
+          await onChanged();
+        },
+      );
     };
 
     return (
@@ -1438,23 +1524,52 @@ export default function ReportsView({
           </div>
         </section>
 
-        <section className={CARD}>
-          <Head
-            title="Suggested limits"
-            sub="Based on up to your last six months, most useful first. Nothing changes until you accept."
-          />
-          {sugg
-            .filter((s) => decided[s.categoryId] !== "kept")
-            .map((s) => {
-              const dec = decided[s.categoryId];
+        <section id="sugg" className={`${CARD} scroll-mt-20`}>
+          <Head title="Suggestions" sub="Based on up to your last ten pay cycles, most useful first.">
+            {combined > 0 && (
+              <span className="rounded-full bg-tile-2 px-3 py-1 text-xs font-semibold">
+                {combinedGoal
+                  ? `${combinedGoal.name} could be ${combinedGoal.monthsSooner} months sooner`
+                  : `Could free ${inr(combined * 12)} a year`}
+              </span>
+            )}
+          </Head>
+          {Object.entries(applied).map(([id, decision]) => (
+            <div key={id} className="flex flex-wrap items-center gap-3 rounded-xl border border-lime p-3">
+              <span role="status" className="text-sm font-semibold">
+                {decision.message}
+              </span>
+              <button
+                type="button"
+                className={SUGGESTION_ACTION}
+                disabled={savingSuggestion}
+                onClick={() =>
+                  void saveSuggestion(decision.undo, async () => {
+                    setApplied(({ [id]: _, ...rest }) => rest);
+                    await onChanged();
+                  })
+                }
+              >
+                Undo
+              </button>
+            </div>
+          ))}
+          <ol className="m-0 flex list-none flex-col gap-3 p-0">
+            {sugg.map((s, index) => {
+              const max = Math.max(1, s.from, ...s.values);
+              const monthly = monthlyGain(s);
+              const goal = goalOutcome(monthly);
               return (
-                <article
+                <li
                   key={s.categoryId}
                   className="flex flex-col gap-2 rounded-[14px] border border-line p-4"
                   data-testid="suggestion"
                   data-name={s.name}
                 >
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="inline-grid size-7 place-items-center rounded-full border border-line text-xs">
+                      {index + 1}
+                    </span>
                     <span className="font-semibold">{s.name}</span>
                     <span className="rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold text-ink-2">
                       {s.tag}
@@ -1464,59 +1579,142 @@ export default function ReportsView({
                     </span>
                   </div>
                   <p className="m-0 text-sm text-pretty text-ink-2">
-                    {s.tag === "Raise"
-                      ? `You usually spend ${inr(s.average)} and went over in ${s.overCount} of the last ${s.cycles} months. ${inr(s.to)} would have held in ${s.holds} of them, so your daily number stays trustworthy.`
-                      : s.tag === "Lower"
-                        ? `You usually spend ${inr(s.average)}. ${inr(s.to)} held in ${s.holds} of the last ${s.cycles} months and frees ${inr(s.from - s.to)} a month for savings or other categories.`
-                        : s.tag === "Cut"
-                          ? `Up three months in a row. You’ve spent as little as ${inr(s.best)} before; ${inr(s.to)} frees ${inr((s.from || s.average) - s.to)} a month.`
-                          : `No limit yet. You usually spend ${inr(s.average)}, with a high of ${inr(s.high)}. ${inr(s.to)} held in ${s.holds} of the last ${s.cycles} months.`}
+                    {s.from
+                      ? `Over ${inr(s.from)} in ${s.overCount} of the last ${s.cycles} cycles.`
+                      : `No limit yet. You usually spend ${inr(s.average)}.`}{" "}
+                    {s.rise && s.kind === "cut"
+                      ? `Spending rose from ${inr(s.rise[0])} to ${inr(s.rise[1])} over three cycles.`
+                      : `The new limit would have held in ${s.holds} of them.`}
                   </p>
-                  {dec && dec !== "kept" ? (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-sm font-semibold text-lime-text">
-                        Limit set to {inr(dec.to)} from now on.
-                      </span>
+                  <div aria-hidden className="relative flex h-10 max-w-72 items-end gap-1">
+                    {s.values.map((value, i) => (
+                      <span
+                        key={i}
+                        className="min-h-px flex-1 rounded-t-sm bg-line-2"
+                        style={{ height: `${(100 * value) / max}%` }}
+                      />
+                    ))}
+                    {s.from > 0 && (
+                      <span
+                        className="absolute inset-x-0 border-t border-dashed border-muted"
+                        style={{ bottom: `${(100 * s.from) / max}%` }}
+                      />
+                    )}
+                  </div>
+                  <p className="m-0 rounded-xl bg-tile-2 p-3 text-sm">
+                    <strong>What it buys</strong>{" "}
+                    {s.tag === "Raise"
+                      ? "More room in this category and less to budget elsewhere."
+                      : s.tag === "Set a limit"
+                        ? "A spending target so you can see when this category is running ahead."
+                        : goal
+                          ? `${goal.name} could be ${goal.monthsSooner} months sooner if you put ${inr(monthly)} more aside each month.`
+                          : `${inr(monthly * 12)} a year more toward your goals if spending comes down to the new limit.`}
+                  </p>
+                  {applyFor === s.categoryId ? (
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => setLimit(s, dec.from, "undo")}
-                        className="h-[34px] cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold"
+                        className={SUGGESTION_ACTION}
+                        disabled={savingSuggestion}
+                        onClick={() => void setLimit(s, true)}
                       >
-                        Undo
+                        {nextName} only
+                      </button>
+                      <button
+                        type="button"
+                        className={SUGGESTION_ACTION}
+                        disabled={savingSuggestion}
+                        onClick={() => void setLimit(s, false)}
+                      >
+                        Every month from now
+                      </button>
+                      <button
+                        type="button"
+                        className={SUGGESTION_ACTION}
+                        disabled={savingSuggestion}
+                        onClick={() => setApplyFor(null)}
+                      >
+                        Cancel
                       </button>
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setLimit(s, s.to, "accept")}
-                        className="h-[34px] cursor-pointer rounded-full border-0 bg-lime px-3.5 text-[13px] font-bold text-lime-ink active:scale-[.97]"
-                      >
-                        Accept
+                      <button type="button" className={SUGGESTION_ACTION} onClick={() => setApplyFor(s.categoryId)}>
+                        Apply
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          setDecided((d) => ({ ...d, [s.categoryId]: "kept" }));
-                          const { error } = await createClient()
-                            .from("forecast_dismissals")
-                            .upsert(
-                              { kind: s.kind, ref: s.categoryId, dismissed_on: today, score: s.score },
-                              { onConflict: "user_id,kind,ref" },
-                            );
-                          if (error) toast("Couldn’t save that. It may show again next time.", { error: true });
+                        className={SUGGESTION_ACTION}
+                        disabled={savingSuggestion}
+                        onClick={() => {
+                          const row = {
+                            user_id: userId,
+                            kind: s.kind,
+                            ref: s.categoryId,
+                            dismissed_on: today,
+                            score: s.score,
+                          };
+                          void saveSuggestion(
+                            () =>
+                              createClient()
+                                .from("forecast_dismissals")
+                                .upsert(row, { onConflict: "user_id,kind,ref" }),
+                            () =>
+                              setDismissals((rows) => [
+                                ...rows.filter((d) => d.kind !== row.kind || d.ref !== row.ref),
+                                row,
+                              ]),
+                          );
                         }}
-                        className="h-[34px] cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold"
                       >
-                        Keep {s.from ? inr(s.from) : "no limit"}
+                        Not now
                       </button>
                     </div>
                   )}
-                </article>
+                </li>
               );
             })}
-          {!sugg.length && (
-            <p className="m-0 font-serif text-xl text-ink-2 italic">Your limits already match how you spend.</p>
+          </ol>
+          {!sugg.length && !Object.keys(applied).length && (
+            <p className="m-0 font-serif text-xl text-ink-2 italic">No limit changes to suggest right now.</p>
+          )}
+          {deferred.length > 0 && (
+            <div>
+              <button
+                type="button"
+                className={SUGGESTION_ACTION}
+                aria-controls="deferred-suggestions"
+                aria-expanded={showDismissed}
+                onClick={() => setShowDismissed(!showDismissed)}
+              >
+                Not now · {deferred.length}
+              </button>
+              <ul id="deferred-suggestions" hidden={!showDismissed}>
+                {deferred.map((d) => (
+                  <li key={`${d.kind}:${d.ref}`} className="my-2 flex flex-wrap items-center gap-3">
+                    <span>{byId.get(d.ref)?.name}</span>
+                    <button
+                      type="button"
+                      className={SUGGESTION_ACTION}
+                      disabled={savingSuggestion}
+                      onClick={() =>
+                        void saveSuggestion(
+                          () =>
+                            createClient()
+                              .from("forecast_dismissals")
+                              .delete()
+                              .match({ user_id: userId, kind: d.kind, ref: d.ref }),
+                          () => setDismissals((rows) => rows.filter((row) => row.kind !== d.kind || row.ref !== d.ref)),
+                        )
+                      }
+                    >
+                      Bring it back
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
       </>

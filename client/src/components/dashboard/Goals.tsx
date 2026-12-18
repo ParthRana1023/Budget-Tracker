@@ -485,6 +485,8 @@ export default function Goals({
     return (
       <div
         key={g.id}
+        id={`goal-${g.id}`}
+        tabIndex={-1}
         data-row-goal={g.id}
         className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line py-3.5"
         data-testid="goal-row"
