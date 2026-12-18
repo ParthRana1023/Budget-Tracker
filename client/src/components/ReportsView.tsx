@@ -55,9 +55,11 @@ const METHOD_COLOR: Record<string, string> = {
 
 type Cycle = ReturnType<typeof cycleHistory>[number];
 type Suggestion = ReturnType<typeof suggestLimits>[number];
-type AppliedLimit = { message: string; undo: () => PromiseLike<{ error: unknown }> };
+type AppliedLimit = { suggestion: Suggestion; message: string; undo: () => PromiseLike<{ error: unknown }> };
 const SUGGESTION_ACTION =
-  "min-h-9 cursor-pointer rounded-full border border-line-2 px-3.5 text-[13px] font-semibold disabled:opacity-60";
+  "min-h-11 cursor-pointer rounded-full border border-line-2 px-4 text-sm font-semibold disabled:opacity-60";
+const SUGGESTION_PRIMARY =
+  "min-h-11 cursor-pointer rounded-full bg-lime px-4 text-sm font-bold text-lime-ink disabled:opacity-60";
 type Tab = "overview" | "habits" | "categories" | "plan";
 type DrillRow = { a: string; b: string; amt: number };
 
@@ -1280,6 +1282,9 @@ export default function ReportsView({
     });
     const hidden = hiddenKeys(dismissals, settings, today);
     const sugg = suggestLimits(nextFlex, done, hidden).filter((s) => !applied[s.categoryId]);
+    const suggestionCards = [...sugg, ...Object.values(applied).map((decision) => decision.suggestion)].sort(
+      (a, b) => b.score - a.score,
+    );
     const monthlyGain = (s: Suggestion) =>
       s.tag === "Lower" || s.tag === "Cut" ? Math.max(0, (s.from || s.average) - s.to) : 0;
     const goalOutcome = (monthly: number) => {
@@ -1434,7 +1439,7 @@ export default function ReportsView({
               }),
         async () => {
           const message = `${s.name} limit set to ${inr(s.to)} ${oneCycle ? `for ${nextName} only` : "from now on"}.`;
-          setApplied((values) => ({ ...values, [s.categoryId]: { message, undo } }));
+          setApplied((values) => ({ ...values, [s.categoryId]: { suggestion: s, message, undo } }));
           setApplyFor(null);
           await onChanged();
         },
@@ -1534,48 +1539,38 @@ export default function ReportsView({
               </span>
             )}
           </Head>
-          {Object.entries(applied).map(([id, decision]) => (
-            <div key={id} className="flex flex-wrap items-center gap-3 rounded-xl border border-lime p-3">
-              <span role="status" className="text-sm font-semibold">
-                {decision.message}
-              </span>
-              <button
-                type="button"
-                className={SUGGESTION_ACTION}
-                disabled={savingSuggestion}
-                onClick={() =>
-                  void saveSuggestion(decision.undo, async () => {
-                    setApplied(({ [id]: _, ...rest }) => rest);
-                    await onChanged();
-                  })
-                }
-              >
-                Undo
-              </button>
-            </div>
-          ))}
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
-            {sugg.map((s, index) => {
+            {suggestionCards.map((s, index) => {
+              const decision = applied[s.categoryId];
               const max = Math.max(1, s.from, ...s.values);
               const monthly = monthlyGain(s);
               const goal = goalOutcome(monthly);
               return (
                 <li
                   key={s.categoryId}
-                  className="flex flex-col gap-2 rounded-[14px] border border-line p-4"
+                  className={`flex flex-col gap-2 rounded-[14px] border p-4 transition-[border-color] duration-[250ms] motion-reduce:transition-none ${decision ? "border-lime" : "border-line"}`}
                   data-testid="suggestion"
                   data-name={s.name}
                 >
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="inline-grid size-7 place-items-center rounded-full border border-line text-xs">
+                    <span
+                      className={`inline-grid size-[30px] place-items-center rounded-full border text-xs font-bold ${index === 0 ? "border-lime bg-lime text-lime-ink" : "border-line"}`}
+                    >
                       {index + 1}
                     </span>
                     <span className="font-semibold">{s.name}</span>
-                    <span className="rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold text-ink-2">
+                    <span
+                      className={`rounded-full border border-line-2 px-2 py-px text-[11px] font-semibold ${monthly ? "bg-lime-soft text-lime-text" : "text-ink-2"}`}
+                    >
                       {s.tag}
                     </span>
                     <span className="tabular ml-auto font-serif text-2xl">
-                      <span className="text-muted">{s.from ? inr(s.from) : "No limit"}</span> → {inr(s.to)}
+                      {s.from ? (
+                        <del className="text-muted">{inr(s.from)}</del>
+                      ) : (
+                        <span className="text-muted">No limit</span>
+                      )}{" "}
+                      → {inr(s.to)}
                     </span>
                   </div>
                   <p className="m-0 text-sm text-pretty text-ink-2">
@@ -1586,11 +1581,11 @@ export default function ReportsView({
                       ? `Spending rose from ${inr(s.rise[0])} to ${inr(s.rise[1])} over three cycles.`
                       : `The new limit would have held in ${s.holds} of them.`}
                   </p>
-                  <div aria-hidden className="relative flex h-10 max-w-72 items-end gap-1">
+                  <div aria-hidden className="relative flex h-[34px] w-[132px] items-end gap-1">
                     {s.values.map((value, i) => (
                       <span
                         key={i}
-                        className="min-h-px flex-1 rounded-t-sm bg-line-2"
+                        className={`min-h-px flex-1 rounded-t-sm ${s.from && value > s.from ? "bg-warn" : "bg-line-2"}`}
                         style={{ height: `${(100 * value) / max}%` }}
                       />
                     ))}
@@ -1611,7 +1606,26 @@ export default function ReportsView({
                           ? `${goal.name} could be ${goal.monthsSooner} months sooner if you put ${inr(monthly)} more aside each month.`
                           : `${inr(monthly * 12)} a year more toward your goals if spending comes down to the new limit.`}
                   </p>
-                  {applyFor === s.categoryId ? (
+                  {decision ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span role="status" className="text-sm font-semibold">
+                        {decision.message}
+                      </span>
+                      <button
+                        type="button"
+                        className={SUGGESTION_ACTION}
+                        disabled={savingSuggestion}
+                        onClick={() =>
+                          void saveSuggestion(decision.undo, async () => {
+                            setApplied(({ [s.categoryId]: _, ...rest }) => rest);
+                            await onChanged();
+                          })
+                        }
+                      >
+                        Undo
+                      </button>
+                    </div>
+                  ) : applyFor === s.categoryId ? (
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -1640,7 +1654,7 @@ export default function ReportsView({
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" className={SUGGESTION_ACTION} onClick={() => setApplyFor(s.categoryId)}>
+                      <button type="button" className={SUGGESTION_PRIMARY} onClick={() => setApplyFor(s.categoryId)}>
                         Apply
                       </button>
                       <button
@@ -1677,7 +1691,9 @@ export default function ReportsView({
             })}
           </ol>
           {!sugg.length && !Object.keys(applied).length && (
-            <p className="m-0 font-serif text-xl text-ink-2 italic">No limit changes to suggest right now.</p>
+            <p className="m-0 font-serif text-xl text-ink-2 italic">
+              Nothing to change. Your limits match how you spend.
+            </p>
           )}
           {deferred.length > 0 && (
             <div>

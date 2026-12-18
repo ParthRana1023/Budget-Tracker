@@ -733,8 +733,11 @@ export default function Ledger({
     );
   };
 
+  // The standalone page already has a page entrance. Its content must stay visible
+  // even if the shell's previously hidden Ledger never receives an intersection event.
+  const Frame = alwaysOpen ? "section" : Reveal;
   return (
-    <Reveal className="flex flex-col rounded-[18px] border border-line bg-tile p-6" style={{ transitionDelay: ".04s" }}>
+    <Frame className="flex flex-col rounded-[18px] border border-line bg-tile p-6" style={{ transitionDelay: ".04s" }}>
       {prompt}
       <div
         className="flex flex-wrap items-center justify-between gap-3 border-b"
@@ -1299,7 +1302,7 @@ export default function Ledger({
           )}
         </div>
       )}
-    </Reveal>
+    </Frame>
   );
 }
 

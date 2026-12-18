@@ -68,6 +68,30 @@ test.describe("Phones", () => {
     await expect(page.locator("#ledger-body").getByRole("button", { name: /^Edit Groceries/ })).toBeVisible();
   });
 
+  test("the Ledger tab stays visible without a scroll-reveal notification", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Observer = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Observer {
+        observe(target: Element) {
+          // The embedded Ledger starts under a hidden ancestor on mobile. Model a browser
+          // that doesn't deliver a fresh intersection notification after the tab opens.
+          if (!target.closest("#ledger")) super.observe(target);
+        }
+      };
+      localStorage.setItem("sf-ledger-open", "0");
+    });
+    await setUpAccount(page);
+    await tab(page, "Ledger").click();
+    await expect(page).toHaveURL(/\/ledger$/);
+    await expect(tab(page, "Ledger")).toHaveAttribute("aria-current", "page");
+    // An entrance animation can briefly give the tile full opacity even while it is
+    // still waiting to reveal. Check the stable state, then the resulting visibility.
+    const ledger = page.locator("#ledger > :first-child");
+    await expect(ledger).not.toHaveClass(/\brv-wait\b/);
+    await expect(ledger).toHaveCSS("opacity", "1");
+    await expect(page.locator("#ledger-body")).toBeVisible();
+  });
+
   test("dragging the handle down closes the sheet, asking first when half-filled", async ({ page }) => {
     await setUpAccount(page);
     const drag = async () => {

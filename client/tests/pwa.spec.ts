@@ -10,7 +10,7 @@ test.describe("PWA", () => {
     expect(m.id).toBe("/");
     expect(m.scope).toBe("/");
     expect(m.display).toBe("standalone");
-    expect(m.start_url).toBe("/launch");
+    expect(m.start_url).toBe("/dashboard");
     expect(m.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(["/dashboard?add=expense", "/dashboard"]);
     expect((await request.get("/maskable-512x512.png")).ok()).toBe(true);
@@ -36,8 +36,13 @@ test.describe("PWA", () => {
     await iphone.close();
   });
 
-  test("the installed app opens on the loading screen, then the dashboard", async ({ page }) => {
+  test("the installed app uses the dashboard loader and old launch URLs redirect before rendering", async ({
+    page,
+  }) => {
     await setUpAccount(page);
+    const legacy = await page.request.get("/launch", { maxRedirects: 0 });
+    expect(legacy.status()).toBe(307);
+    expect(legacy.headers().location).toBe("/dashboard");
     await page.goto("/launch");
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByText("Safe to spend").first()).toBeVisible();
@@ -56,11 +61,12 @@ test.describe("PWA", () => {
       return urls;
     });
     expect(cached).toContain("/offline");
-    expect(cached).toContain("/launch");
-    expect(cached.filter((p) => ["/", "/login", "/signup", "/dashboard", "/settings"].includes(p))).toEqual([]);
+    expect(cached.filter((p) => ["/", "/launch", "/login", "/signup", "/dashboard", "/settings"].includes(p))).toEqual(
+      [],
+    );
 
     await context.setOffline(true);
-    await page.goto("/signup").catch(() => {});
+    await page.goto("/launch").catch(() => {});
     await expect(page.getByText("offline.")).toBeVisible();
     await context.setOffline(false);
   });

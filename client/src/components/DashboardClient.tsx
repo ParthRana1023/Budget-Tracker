@@ -11,7 +11,7 @@ import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, dueDateInCycle, monthLabel
 import { detectRecurring, hiddenKeys, seasonNotes } from "@/lib/forecast.mjs";
 import { payoff, payoffPlan } from "@/lib/debts.mjs";
 import { changeSince, netWorth, netWorthHistory } from "@/lib/netWorth.mjs";
-import { fetchAllTransactions, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
+import { fetchAllTransactions, ordinal, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
 import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
@@ -98,6 +98,8 @@ import Dialog from "./ui/Dialog";
 const seasonMonth = (month: string) =>
   new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(`${month}-01T12:00:00`));
 const seasonGoalName = (month: string) => `${seasonMonth(month)} gifts & sales`;
+const INSIGHT_PRIMARY = "min-h-11 rounded-full bg-lime px-4 text-sm font-bold text-lime-ink disabled:opacity-60";
+const INSIGHT_SECONDARY = "min-h-11 rounded-full border border-line-2 px-4 text-sm font-semibold disabled:opacity-60";
 
 /** What last payday did with the old cycle's leftover (cycle_rollovers). */
 type Rollover = {
@@ -355,7 +357,9 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [jump, setJump] = useState<string | null>(null);
   useEffect(() => {
     if (!jump) return;
-    document.getElementById(jump)?.scrollIntoView();
+    const target = document.getElementById(jump);
+    target?.scrollIntoView();
+    if (jump.startsWith("goal-")) target?.focus({ preventScroll: true });
     setJump(null);
   }, [jump, view]);
   useEffect(() => {
@@ -1039,7 +1043,10 @@ export default function DashboardClient(props: DashboardClientProps) {
           action === "make" ? `${candidate.name} repeats monthly` : `Dismissed ${candidate.name}`,
           "Couldn’t save that. Try again.",
         ),
-      () => document.getElementById(view === "bills" ? "rec-h" : "ss-card") ?? document.getElementById("home-tiles"),
+      () =>
+        document.getElementById(view === "bills" ? "mp-row" : "mp-card") ??
+        document.getElementById(view === "bills" ? "rec-h" : "ss-card") ??
+        document.getElementById("home-tiles"),
     );
   };
 
@@ -1083,16 +1090,29 @@ export default function DashboardClient(props: DashboardClientProps) {
       <section
         id={row ? "mp-row" : "mp-card"}
         tabIndex={-1}
-        className={`flex flex-col gap-2 rounded-[18px] border bg-tile p-4 ${!row && requestedPayment ? "border-lime" : "border-line"}`}
+        className={`flex flex-col gap-2 rounded-[18px] border border-dashed p-4 ${row ? "border-lime bg-lime-soft" : `bg-tile ${requestedPayment ? "border-lime" : "border-line-2"}`}`}
       >
-        <h2 className="m-0 font-serif text-2xl">Looks like a monthly payment</h2>
+        <span className="eyebrow">{row ? "Looks monthly" : "Looks like a monthly payment"}</span>
+        <h2 className="m-0 font-serif text-2xl">{payment.name}</h2>
         <p className="m-0 text-sm text-ink-2">
-          {payment.name} · {inr(payment.amount)} around day {payment.dayOfMonth} for {payment.dates.length} months.
+          About {inr(payment.amount)} around the {ordinal(payment.dayOfMonth)}.
         </p>
+        {!row && (
+          <>
+            <ul aria-label="Recent matching payments" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+              {payment.dates.slice(-3).map((date) => (
+                <li key={date} className="rounded-full border border-line px-2.5 py-1 text-xs">
+                  <time dateTime={date}>{shortDate(date)}</time>
+                </li>
+              ))}
+            </ul>
+            <p className="m-0 text-sm text-ink-2">Make it recurring to see it coming in Bills &amp; recurring.</p>
+          </>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className={LINK_BUTTON}
+            className={INSIGHT_PRIMARY}
             disabled={savingInsight}
             onClick={() => void applyPayment("make", payment)}
           >
@@ -1100,7 +1120,7 @@ export default function DashboardClient(props: DashboardClientProps) {
           </button>
           <button
             type="button"
-            className={LINK_BUTTON}
+            className={INSIGHT_SECONDARY}
             disabled={savingInsight}
             onClick={() => void applyPayment("not", payment)}
           >
@@ -1447,14 +1467,27 @@ export default function DashboardClient(props: DashboardClientProps) {
                         tabIndex={-1}
                         className="flex flex-col gap-2 rounded-[18px] border border-line bg-tile p-4"
                       >
-                        <h2 className="m-0 font-serif text-2xl">Season heads-up</h2>
+                        <span className="eyebrow">Heads-up for {seasonMonth(season.month)}</span>
+                        <h2 className="m-0 font-serif text-2xl">
+                          Last {seasonMonth(season.month)} you spent{" "}
+                          <span className="text-warn">{inr(season.extra)} more</span> on {season.name}
+                        </h2>
+                        <div aria-hidden className="flex h-9 w-36 items-end gap-1">
+                          {season.bars.map((spent, i) => (
+                            <span
+                              key={i}
+                              className={`min-h-px flex-1 rounded-t-sm ${i === season.bars.length - 1 ? "bg-warn" : "bg-line-2"}`}
+                              style={{ height: `${(100 * spent) / Math.max(1, ...season.bars)}%` }}
+                            />
+                          ))}
+                        </div>
                         <p className="m-0 text-sm text-ink-2">
-                          Last {seasonMonth(season.month)}, {season.name} was {inr(season.extra)} above usual.
+                          Set the extra aside by the 20th if you expect to spend it again this year.
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            className={LINK_BUTTON}
+                            className={INSIGHT_PRIMARY}
                             disabled={savingInsight}
                             onClick={() => void applySeason(season, true)}
                           >
@@ -1462,7 +1495,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                           </button>
                           <button
                             type="button"
-                            className={LINK_BUTTON}
+                            className={INSIGHT_SECONDARY}
                             disabled={savingInsight}
                             onClick={() => void applySeason(season, false)}
                           >
