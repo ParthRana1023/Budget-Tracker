@@ -39,7 +39,9 @@ delete from public.forecast_dismissals;
 -- ================================================================ account deleted
 reset role;
 delete from auth.users where id = 'f1f1f1f1-0000-0000-0000-000000000001';
-select is((select count(*)::int from public.forecast_dismissals), 0, 'deleting the account deletes its dismissals');
+select is((select count(*)::int from public.forecast_dismissals
+            where user_id = 'f1f1f1f1-0000-0000-0000-000000000001'),
+  0, 'deleting the account deletes its dismissals');
 
 select * from finish();
 rollback;

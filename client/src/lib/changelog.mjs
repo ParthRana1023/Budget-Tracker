@@ -11,6 +11,36 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-18",
+    date: "2026-12-18",
+    label: "18 Dec 2026",
+    headline: "See what might be left by payday",
+    highlights: [
+      "See a likely range for what’s left on payday",
+      "Try a suggested category limit for one pay cycle",
+      "Spot monthly payments and plan for seasonal spending",
+    ],
+    items: [
+      [
+        "New",
+        "Until payday learns from your finished cycles and shows a range after three cycles with enough history.",
+      ],
+      [
+        "New",
+        "Reports › Plan ahead ranks category limit suggestions. Apply one for the next cycle only or change your regular limit, with Undo after either choice.",
+      ],
+      ["New", "Home can suggest making a payment recurring or starting a savings goal ahead of seasonal spending."],
+      [
+        "New",
+        "Two push alerts: a possible shortfall before payday, and Monthly payment found, which you can turn on in Notifications.",
+      ],
+      [
+        "Fixed",
+        "Ledger stays visible when you open it on a phone, and the installed app uses a single loading screen.",
+      ],
+    ],
+  },
+  {
     id: "r-2026-12-16",
     date: "2026-12-16",
     label: "16 Dec 2026",

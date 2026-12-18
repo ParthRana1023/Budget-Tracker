@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { isPhone, setUpAccount } from "./helpers";
+import { RELEASES } from "../src/lib/changelog.mjs";
 
 // Design handoff v11: doc pages with the shared header, side nav and footer.
 
@@ -82,8 +83,28 @@ test.describe("Site pages", () => {
       .filter({ has: page.getByRole("heading", { level: 2 }) })
       .first();
     await expect(first).toContainText("Latest");
-    await expect(first).toContainText("2026");
+    await expect(first).toContainText(RELEASES[0].headline);
+    const [day, month, year] = RELEASES[0].label.split(" ");
+    await expect(first.getByRole("heading", { name: `${day} ${month}`, exact: true })).toBeVisible();
+    await expect(first.getByText(year, { exact: true })).toBeVisible();
     await expect(page.getByText(/^1\.\d$/)).toHaveCount(0);
+  });
+
+  test("forecast guidance is searchable and the site explains one-cycle choices", async ({ page }) => {
+    await page.goto("/help");
+    const search = page.getByRole("searchbox", { name: "Search help" });
+    await search.fill("until payday forecast");
+    await page.getByRole("button", { name: /Read the Until payday forecast/ }).click();
+    await expect(page.getByText(/Could get tight means the low end/)).toBeVisible();
+
+    await page.goto("/faq");
+    await page.getByRole("button", { name: "Can I change a category limit for just one cycle?" }).click();
+    await expect(page.getByText(/It applies to that pay cycle only/)).toBeVisible();
+
+    await page.goto("/privacy");
+    await expect(
+      page.getByText(/Category limits you set for a single pay cycle and suggestions you dismiss/),
+    ).toBeVisible();
   });
 
   test("landing links to the FAQ and every site page from the footer", async ({ page }) => {

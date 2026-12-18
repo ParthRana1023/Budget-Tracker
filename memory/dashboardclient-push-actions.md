@@ -12,6 +12,7 @@ Implemented confirmation prompt handling for the "Monthly payment found" push no
 ### Changes Made
 
 1. **Added `pendingAct` state** (line 272):
+
    ```typescript
    const [pendingAct, setPendingAct] = useState<{ action: "make" | "not"; name: string } | null>(null);
    ```
@@ -40,6 +41,7 @@ Implemented confirmation prompt handling for the "Monthly payment found" push no
 ### Flow
 
 When a "Monthly payment found" push notification is clicked:
+
 1. `sw.js` appends `&act=make` or `&act=not` to the URL
 2. DashboardClient.tsx detects the parameters and shows a confirmation dialog
 3. User chooses "Make recurring" or "Not recurring"

@@ -48,6 +48,18 @@ const GROUPS: FaqGroup[] = [
         "Yes. Mark an expense as monthly and pick a day from 1 to 28. On that day it shows as due, and it’s added only when you tap Record, so nothing is counted twice.",
       ],
       [
+        "What does the Until payday range mean?",
+        "The line estimates what will be left on payday after bills and everyday spending. After three finished cycles with enough spending history, the range shows where you might land at your usual pace. One-off purchases can change the outcome.",
+      ],
+      [
+        "Can I change a category limit for just one cycle?",
+        "Yes. Open Reports › Plan ahead › Suggestions, tap Apply and choose the named month. It applies to that pay cycle only. Every month from now changes your regular limit, and either choice has Undo.",
+      ],
+      [
+        "Does SaveFirst record detected monthly payments for me?",
+        "No. After three similar payments in consecutive months, Home or Bills & recurring can suggest adding one. If you choose Make recurring, future payments appear as due until you record them. Choose Not recurring to stop that suggestion.",
+      ],
+      [
         "Can I use more than one currency?",
         "Yes. Entries in other currencies are converted at European Central Bank rates. You can also switch your base currency in Settings; the switch applies from your next cycle.",
       ],

@@ -453,7 +453,8 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
               </h2>
             </div>
             <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-              Monthly trends are measured against regular take-home pay, so a one-off bonus doesn’t skew them.
+              Monthly trends use regular take-home pay. In Plan ahead, you can review suggested category limits and try
+              one for a single pay cycle.
             </p>
           </div>
           <Reveal landing className={`${CARD} overflow-hidden`}>

@@ -59,6 +59,11 @@ export default function PrivacyPage() {
             loans and their EMIs, net worth months you fill in, and your settings.
           </li>
           <li>
+            <strong>Your forecast choices.</strong> Category limits you set for a single pay cycle and suggestions you
+            dismiss. For a limit suggestion, we save its score so we can tell whether it has become more useful. These
+            choices are included in your JSON download.
+          </li>
+          <li>
             <strong>Bank messages, if you set them up.</strong> The text of each bank message your phone forwards, and
             the amount, payee, card’s last 4 digits, UPI reference and date we read from it.
           </li>
@@ -100,8 +105,8 @@ export default function PrivacyPage() {
       <DocSection id="p-use" n={3} title="How we use it">
         <ul>
           <li>
-            To run your budget: safe to spend, reports, recaps, streaks and alerts are all worked out from what you
-            entered.
+            To run your budget: safe to spend, forecasts, suggestions, reports, recaps, streaks and alerts are worked
+            out from what you entered.
           </li>
           <li>To sign you in and keep your account secure.</li>
           <li>To send the notifications you chose, such as bills due, category alerts and recaps.</li>

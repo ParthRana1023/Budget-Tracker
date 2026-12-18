@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { asAdmin, setUpAccount, signUpFreshUser } from "./helpers";
+import { shortDate } from "../src/lib/appNotices.mjs";
+import { RELEASES } from "../src/lib/changelog.mjs";
 
 // Design handoff v11: policy acceptance at sign-up, and the Dashboard's policy / what's new notices.
+const latest = RELEASES[0];
 
 test.describe("Policy acceptance and notices", () => {
   test("email sign-up shows the agreement line and records the policy version", async ({ page }) => {
@@ -23,7 +26,7 @@ test.describe("Policy acceptance and notices", () => {
     await setUpAccount(page);
     await page.waitForTimeout(900);
     await expect(page.getByRole("dialog", { name: /updated our Privacy policy/ })).toHaveCount(0);
-    await expect(page.getByRole("dialog", { name: "Loans, net worth and what if" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: latest.headline })).toHaveCount(0);
   });
 
   test("an older account sees the policy update, then what's new, each once", async ({ page }) => {
@@ -42,9 +45,9 @@ test.describe("Policy acceptance and notices", () => {
     await expect(policy.getByRole("link", { name: "Read the policy" })).toHaveAttribute("href", "/privacy");
     await policy.getByRole("button", { name: "Got it" }).click();
 
-    const news = page.getByRole("dialog", { name: "Loans, net worth and what if" });
+    const news = page.getByRole("dialog", { name: latest.headline });
     await expect(news).toBeVisible();
-    await expect(news).toContainText("What’s new · 16 Dec");
+    await expect(news).toContainText(`What’s new · ${shortDate(latest.date)}`);
     await expect(news.getByRole("link", { name: "See what’s new" })).toHaveAttribute("href", "/whats-new");
     await news.getByRole("button", { name: "Dismiss" }).first().click();
     await expect(news).toHaveCount(0);
@@ -58,6 +61,7 @@ test.describe("Policy acceptance and notices", () => {
       .toBe("2026-12-16");
     await page.reload();
     await page.waitForTimeout(900);
-    await expect(page.getByRole("dialog", { name: /updated our Privacy policy|Bank messages, recaps/ })).toHaveCount(0);
+    await expect(policy).toHaveCount(0);
+    await expect(news).toHaveCount(0);
   });
 });

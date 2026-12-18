@@ -1,8 +1,8 @@
 -- Legacy-category migration + starter-category function.
 --
 -- The backfill in the baseline migration (20261103000000_budget_tracker_schema.sql) is
--- `select public.ensure_starter_categories(id) from auth.users;`, so running that
--- statement twice here is exactly "apply the migration, then apply it again".
+-- `select public.ensure_starter_categories(id) from auth.users;`. Run the same function
+-- twice on the four fixture accounts so other local accounts don't affect this test.
 begin;
 
 select plan(17);
@@ -37,7 +37,9 @@ values ('a1000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaa
         'a0000000-0000-0000-0000-000000000001', 1500000, 'expense', '2026-11-01', 'EMI');
 
 -- ===== Apply the migration (first time) =====
-select public.ensure_starter_categories(id) from auth.users;
+select public.ensure_starter_categories(id) from auth.users
+where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+             'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd');
 
 select is(
   (select count(*)::integer from public.categories where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
@@ -81,15 +83,20 @@ select is(
   1, 'D: starter matching is case-insensitive');
 
 -- ===== Apply it again: must change nothing =====
-create temp table after_first_run as
-  select user_id, id, name, type, monthly_limit from public.categories;
+create temp view starter_fixture_categories as
+  select user_id, id, name, type, monthly_limit from public.categories
+  where user_id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+                    'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd');
+create temp table after_first_run as select * from starter_fixture_categories;
 
-select public.ensure_starter_categories(id) from auth.users;
+select public.ensure_starter_categories(id) from auth.users
+where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+             'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd');
 
 select is_empty(
-  $$ (select * from after_first_run except select user_id, id, name, type, monthly_limit from public.categories)
+  $$ (select * from after_first_run except select * from starter_fixture_categories)
      union all
-     (select user_id, id, name, type, monthly_limit from public.categories except select * from after_first_run) $$,
+     (select * from starter_fixture_categories except select * from after_first_run) $$,
   'second run of the migration changes no rows (idempotent)');
 
 -- ===== Behaviour as a signed-in user (what the "Restore" button calls) =====

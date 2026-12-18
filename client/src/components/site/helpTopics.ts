@@ -73,6 +73,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       ],
       ["Stop a recurring bill", ["Open Bills.", "Find the bill.", "Tap Stop. Resume brings it back."]],
+      [
+        "Review a detected monthly payment",
+        [
+          "Look for a monthly payment suggestion on Home or in Bills & recurring. It can appear after three similar payments in consecutive months.",
+          "Tap Make recurring to add it to Bills & recurring. Future payments still need to be recorded.",
+          "Tap Not recurring if you want SaveFirst to stop suggesting that payment.",
+          "To get a push when a payment is detected, turn on Monthly payment found in Settings › Notifications.",
+        ],
+      ],
     ],
   },
   {
@@ -178,6 +187,30 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "h-reports",
     title: "Reports and recaps",
     guides: [
+      [
+        "Read the Until payday forecast",
+        [
+          "Open Until payday on Home. The line estimates what you’ll have left after upcoming bills and everyday spending.",
+          "After three finished pay cycles with enough spending history, the chart shows a likely range at your usual pace.",
+          "Could get tight means the low end of the range falls below zero. Likely short means the most likely line falls below zero.",
+          "Try a different daily amount on the slider. Choose Use my pace to see the likely range again.",
+        ],
+      ],
+      [
+        "Apply a suggested category limit",
+        [
+          "Open Reports › Plan ahead and scroll to Suggestions.",
+          "Tap Apply, then pick the named month for the next pay cycle only, or Every month from now to change the regular limit.",
+          "Tap Undo to restore the previous limit. If you choose Not now, you can recover the suggestion under Not now › Bring it back.",
+        ],
+      ],
+      [
+        "Save for a seasonal expense",
+        [
+          "If Home shows a seasonal heads-up, it compares spending in the same period last year with your usual spending.",
+          "Tap Start a goal to open a goal for the extra amount, due on the 20th of the forecast month.",
+        ],
+      ],
       [
         "Read your savings rate",
         [

@@ -45,6 +45,10 @@ export default function SecurityPage() {
           Each request to the database is checked against your account, so one account can never read another’s entries.
           We look at an account’s data only when you ask us to help with a problem, or when the law requires it.
         </p>
+        <p>
+          The same account checks cover dismissed suggestions and category limits you set for a single pay cycle. A
+          limit can only belong to a category in the same account.
+        </p>
       </DocSection>
       <DocSection id="s-token" n={4} title="Your bank messages token">
         <p>

@@ -44,9 +44,11 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 - **Ledger tools**: search, bulk edit or delete with one Undo, split an expense across up to 5 categories, and reorder a day's entries.
 - **Bank message drafts**: an iOS Shortcut sends bank texts in as drafts (never entries) to review and log. Duplicates are dropped.
-- **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap, top payees and next-cycle suggestions.
+- **Until payday**: see what you might have left after upcoming bills. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
+- **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap and top payees. Plan ahead ranks limit suggestions from up to ten finished cycles. Apply a suggestion for the next pay cycle only or change the regular limit.
+- **Dashboard insights**: turn a detected monthly payment into a recurring bill, or use a seasonal spending heads-up to start a savings goal.
 - **No-spend streaks**, **category alerts** when a category runs above your usual, and **recaps** for each cycle and year, shareable as an image with amounts hidden by default.
-- **Nudges** (push): spending ahead of pace, a bill that went up, loan milestones (half paid, 3 EMIs left, paid off) and monthly net worth.
+- **Nudges** (push): spending ahead of pace, a bill that went up, loan milestones, monthly net worth and a possible shortfall before payday. You can also opt in to monthly payment detection alerts.
 
 ### App
 
@@ -212,7 +214,13 @@ To initialize or completely reset your database schema:
 2. Run the script located at [server/supabase/savefirst_full_setup.sql](server/supabase/savefirst_full_setup.sql).
 3. The script is idempotent and transactional: it cleanly drops existing application tables and builds the complete schema from scratch. **It deletes all data.**
 
-To update a project that already has data, run only the migrations it doesn't have yet, in order, from [server/supabase/migrations](server/supabase/migrations/) (each file is re-runnable).
+To update a project that already has data, run only the migrations it doesn't have yet, in order, from [server/supabase/migrations](server/supabase/migrations/).
+
+### Forecasting rollout
+
+1. Apply any pending migrations through [`20270109000000_cycle_limit_base_switch.sql`](server/supabase/migrations/20270109000000_cycle_limit_base_switch.sql). The forecast migrations add saved dismissals and one-cycle limits, include them in data export, and convert one-cycle limits when the base currency changes.
+2. Deploy the `send-notifications` Edge Function and the client after the migrations. The notification job reads the new tables, and the client handles the forecast notification links and actions.
+3. On an existing installed app, activate the new service worker when prompted. Check that Ledger stays visible, the app opens with one loading screen, and notification actions open the matching insight. If the rollout needs to be reversed, redeploy the last working client and function while retaining the additive schema and saved forecast data.
 
 ### Setup Checklist
 
