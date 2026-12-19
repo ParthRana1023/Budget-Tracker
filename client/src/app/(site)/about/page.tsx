@@ -43,6 +43,10 @@ export default function AboutPage() {
               "Safe to spend only counts money that has arrived. Bonuses and incentives wait until they’re in your account.",
             ],
             [
+              "Shared costs count your share",
+              "Split everyday and trip expenses whether you paid or someone else did. Record repayments in Ledger without counting the spending twice.",
+            ],
+            [
               "Your data stays yours",
               "Download everything as JSON or CSV whenever you like, and delete your account from Settings. No ads, and nothing sold.",
             ],

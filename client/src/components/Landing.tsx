@@ -108,6 +108,10 @@ const FAQ: Array<[string, string]> = [
     "Can rent and subscriptions repeat every month?",
     "Yes. Mark an expense as monthly and pick a day from 1 to 28. On that day it shows as due, and it’s added only when you tap Record, so nothing is counted twice.",
   ],
+  [
+    "Can I split expenses with friends?",
+    "Yes. Log a shared expense whether you paid or someone else did. Choose an equal split, custom amounts or a ratio, and track repayments in Ledger.",
+  ],
   ["Is it free?", "Yes. Create an account with your email and start your first cycle today."],
 ];
 

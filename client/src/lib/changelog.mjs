@@ -11,6 +11,27 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-19",
+    date: "2026-12-19",
+    label: "19 Dec 2026",
+    headline: "Split shared expenses and track repayments",
+    highlights: ["Log an expense you paid or someone else paid", "See each reimbursement in Ledger"],
+    items: [
+      [
+        "New",
+        "Record an everyday expense someone else paid. Your share counts on the expense date, and paying them back settles what you owe.",
+      ],
+      [
+        "Improved",
+        "Choose Equally, Custom amounts or By ratio for shared expenses in both everyday spending and Trips.",
+      ],
+      [
+        "Improved",
+        "Money paid back or received appears as its own Ledger entry. Open a grouped payment to see the shares it covered.",
+      ],
+    ],
+  },
+  {
     id: "r-2026-12-18",
     date: "2026-12-18",
     label: "18 Dec 2026",

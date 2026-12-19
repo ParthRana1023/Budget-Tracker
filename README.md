@@ -35,8 +35,9 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ### Sharing
 
-- **Trips**: plan ahead, pay from a goal or a limit, split with friends, record money back both ways, and compare trips. Trip spending stays out of everyday reports unless you include it.
-- **Money others owe you**: mark part of an everyday expense as owed. Only your share counts; repayments are tracked under each expense.
+- **Trips**: plan ahead, pay from a goal or a limit, and compare trips. Trip spending stays out of everyday reports unless you include it.
+- **Shared expenses**: choose **I paid** or **Someone else paid** for an everyday or trip expense. Split equally, enter custom amounts, or use a ratio. Only your share counts toward spending.
+- **Reimbursements**: record money paid or received. Each payment appears separately in Ledger, with a breakdown when it covers multiple shares. The original expense keeps its repayment summary.
 - **People**: one balance per person across trips, splits and shared bills. Settle up, merge names and keep notes.
 - **Recurring splits**: share a monthly bill. Others' shares land on People, and late ones get reminders.
 
@@ -81,7 +82,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 | **Background Jobs** | Supabase Edge Functions (Deno), `pg_cron`, `pg_net`, Resend API, Web Push (VAPID)                                                                                       |
 | **Exchange Rates**  | [Frankfurter](https://frankfurter.dev/) (ECB reference rates), cached in Postgres                                                                                       |
 | **Hosting**         | Vercel, with Vercel Analytics and Speed Insights (only after the user allows analytics)                                                                                 |
-| **Tooling & Tests** | TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                                                      |
+| **Tooling & Tests** | pnpm workspaces, TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                                     |
 
 ---
 
@@ -119,8 +120,8 @@ All financial figures are stored as `bigint` **minor units** of your base curren
 ### Prerequisites
 
 - **Node.js**: v22+
-- **npm**: v10+
-- **Supabase CLI**: For local database development
+- **pnpm**: 12.30.1, the version used by CI
+- **Docker**: For running Supabase locally. The workspace install includes the Supabase CLI.
 
 ### Installation
 
@@ -131,16 +132,16 @@ All financial figures are stored as `bigint` **minor units** of your base curren
    cd Budget-Tracker
    ```
 
-2. Install dependencies for all workspaces:
+2. Install dependencies from the root `pnpm-lock.yaml`:
 
    ```bash
-   npm install
+   pnpm install --frozen-lockfile
    ```
 
-3. Start a local Supabase (needs Docker). `client/.env.development` already points `npm run dev` at it:
+3. Start local Supabase. `client/.env.development` already points the dev server at it:
 
    ```bash
-   npx supabase start --workdir server
+   pnpm exec supabase start --workdir server
    ```
 
 4. Optional: to use a hosted Supabase project instead, or to add secrets, create `client/.env.local`
@@ -153,7 +154,7 @@ All financial figures are stored as `bigint` **minor units** of your base curren
 5. Start the app (`http://localhost:3000`):
 
    ```bash
-   npm --workspace=client run dev
+   pnpm --filter budget-tracker-client run dev
    ```
 
 ---
@@ -168,7 +169,7 @@ which override everything.
 | Folder                                       | Your values (not committed)      | Production                                          |
 | -------------------------------------------- | -------------------------------- | --------------------------------------------------- |
 | `client/` (Next.js)                          | `client/.env.local`              | Vercel › Project › Settings › Environment Variables |
-| `server/supabase/functions/` (notifications) | `server/supabase/functions/.env` | `npx supabase secrets set --env-file …`             |
+| `server/supabase/functions/` (notifications) | `server/supabase/functions/.env` | `pnpm exec supabase secrets set --env-file …`       |
 
 No env file is needed at the repo root.
 
@@ -190,15 +191,15 @@ No env file is needed at the repo root.
 
 ### Notification job (`server/supabase/functions/.env.example`)
 
-| Variable                                 | Description                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------ |
-| `RESEND_API_KEY`                         | Resend API key                                                                 |
-| `EMAIL_FROM`                             | Sender address on a domain verified in Resend                                  |
-| `EMAIL_TOKEN_SECRET`                     | Signs the email settings links; same value as the client's. Required for email |
-| `CRON_SECRET`                            | Shared secret; must match the one in the cron SQL                              |
-| `APP_URL`                                | The web app's address, used for links in the emails                            |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push key pair (`npx web-push generate-vapid-keys`). Empty = email only     |
-| `VAPID_SUBJECT`                          | Contact for push services, as a `mailto:` link                                 |
+| Variable                                 | Description                                                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`                         | Resend API key                                                                                                  |
+| `EMAIL_FROM`                             | Sender address on a domain verified in Resend                                                                   |
+| `EMAIL_TOKEN_SECRET`                     | Signs the email settings links; same value as the client's. Required for email                                  |
+| `CRON_SECRET`                            | Shared secret; must match the one in the cron SQL                                                               |
+| `APP_URL`                                | The web app's address, used for links in the emails                                                             |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push key pair (`pnpm --filter budget-tracker-client exec web-push generate-vapid-keys`). Empty = email only |
+| `VAPID_SUBJECT`                          | Contact for push services, as a `mailto:` link                                                                  |
 
 ---
 
@@ -222,28 +223,33 @@ To update a project that already has data, run only the migrations it doesn't ha
 2. Deploy the `send-notifications` Edge Function and the client after the migrations. The notification job reads the new tables, and the client handles the forecast notification links and actions.
 3. On an existing installed app, activate the new service worker when prompted. Check that Ledger stays visible, the app opens with one loading screen, and notification actions open the matching insight. If the rollout needs to be reversed, redeploy the last working client and function while retaining the additive schema and saved forecast data.
 
+### Shared expense rollout
+
+1. Apply pending migrations through [`20270110000000_expense_payers.sql`](server/supabase/migrations/20270110000000_expense_payers.sql) before deploying the updated client. It adds split details for expenses someone else paid and groups the Ledger allocations for each reimbursement.
+2. Deploy the updated client and `send-notifications` Edge Function. Check that an expense someone else paid counts only your share, and that paying it back shows a separate Ledger entry without counting the spending twice.
+
 ### Setup Checklist
 
-| What                                       | Where                               | Why                                                                                                                                                                                            |
-| ------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vercel project**                         | Vercel › Settings › Build           | Framework Preset `Next.js`, Root Directory `client`, Output Directory empty. One project serves the app and its API routes.                                                                    |
-| **Run `savefirst_full_setup.sql`**         | Supabase SQL editor                 | Creates full schema, tables, views, RLS policies, and RPC functions.                                                                                                                           |
-| **`NEXT_PUBLIC_SUPABASE_URL`**             | Vercel / Client env                 | Connects application to the Supabase backend.                                                                                                                                                  |
-| **`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`** | Vercel / Client env                 | Public client access token.                                                                                                                                                                    |
-| **`SUPABASE_SECRET_KEY`**                  | Vercel (Server-only env)            | Records sign-in history, runs the sign-in lockout, saves Contact and feedback messages, and caches exchange rates. Without it, feedback is unavailable and rates are fetched on every request. |
-| **VAPID keys (optional)**                  | Vercel + Edge Function secrets      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in Vercel; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` as function secrets.                                  |
-| **Raise sign-in rate limits**              | Supabase › Auth › Rate Limits       | Password and code sign-ins go through the app's server, so every user shares its IP's limit.                                                                                                   |
-| **`NEXT_PUBLIC_GOOGLE_AUTH=1`**            | Vercel / Client env                 | Enables Google Sign-In and identity linking UI.                                                                                                                                                |
-| **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                                                               |
-| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                                        |
-| **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                                                 |
-| **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `npx supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).                                         |
-| **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                                                   |
-| **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                                                      |
-| **Email from the app**                     | Vercel (Server-only env)            | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET` (the same value as the job's) and `APP_URL`, for the welcome, new sign-in, sign-in paused and email settings pages.                       |
-| **Resend domain**                          | Resend › Domains                    | Verify the sender's domain (SPF and DKIM records) so emails aren't marked as spam.                                                                                                             |
-| **Auth email templates**                   | Supabase › Auth › Email Templates   | Paste `server/supabase/templates/confirmation.html`, `magic_link.html` and `recovery.html` with the subjects in `config.toml`. Rebuild them with `npm run build:auth-emails -w client`.        |
-| **OTP expiry 1 hour**                      | Supabase › Auth › Providers › Email | Email OTP expiry `3600`, matching the emails' "works for 1 hour".                                                                                                                              |
+| What                                       | Where                               | Why                                                                                                                                                                                                           |
+| ------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Vercel project**                         | Vercel › Settings › Build           | Framework Preset `Next.js`, Root Directory `client`, Output Directory empty. One project serves the app and its API routes.                                                                                   |
+| **Run `savefirst_full_setup.sql`**         | Supabase SQL editor                 | Creates full schema, tables, views, RLS policies, and RPC functions.                                                                                                                                          |
+| **`NEXT_PUBLIC_SUPABASE_URL`**             | Vercel / Client env                 | Connects application to the Supabase backend.                                                                                                                                                                 |
+| **`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`** | Vercel / Client env                 | Public client access token.                                                                                                                                                                                   |
+| **`SUPABASE_SECRET_KEY`**                  | Vercel (Server-only env)            | Records sign-in history, runs the sign-in lockout, saves Contact and feedback messages, and caches exchange rates. Without it, feedback is unavailable and rates are fetched on every request.                |
+| **VAPID keys (optional)**                  | Vercel + Edge Function secrets      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in Vercel; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` as function secrets.                                                 |
+| **Raise sign-in rate limits**              | Supabase › Auth › Rate Limits       | Password and code sign-ins go through the app's server, so every user shares its IP's limit.                                                                                                                  |
+| **`NEXT_PUBLIC_GOOGLE_AUTH=1`**            | Vercel / Client env                 | Enables Google Sign-In and identity linking UI.                                                                                                                                                               |
+| **Redirect URLs**                          | Supabase › Auth › URL Configuration | Add `<APP_URL>/**` and `http://localhost:3000/**`. The wildcard is needed because the callback carries `?next=`.                                                                                              |
+| **Deploy `send-notifications`**            | Supabase Edge Functions             | Deploy the hourly email and push job with `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET`, `CRON_SECRET`, `APP_URL` (and the VAPID keys for push).                                                       |
+| **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                                                                |
+| **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `pnpm exec supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).                                                  |
+| **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                                                                  |
+| **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                                                                     |
+| **Email from the app**                     | Vercel (Server-only env)            | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET` (the same value as the job's) and `APP_URL`, for the welcome, new sign-in, sign-in paused and email settings pages.                                      |
+| **Resend domain**                          | Resend › Domains                    | Verify the sender's domain (SPF and DKIM records) so emails aren't marked as spam.                                                                                                                            |
+| **Auth email templates**                   | Supabase › Auth › Email Templates   | Paste `server/supabase/templates/confirmation.html`, `magic_link.html` and `recovery.html` with the subjects in `config.toml`. Rebuild them with `pnpm --filter budget-tracker-client run build:auth-emails`. |
+| **OTP expiry 1 hour**                      | Supabase › Auth › Providers › Email | Email OTP expiry `3600`, matching the emails' "works for 1 hour".                                                                                                                                             |
 
 ---
 
@@ -252,22 +258,22 @@ To update a project that already has data, run only the migrations it doesn't ha
 ```bash
 # Unit tests across all timezones (UTC, Asia/Kolkata, America/Los_Angeles, Pacific/Auckland).
 # Covers client/src and the notification and payday jobs' logic in server/supabase/functions.
-npm run test:unit
+pnpm --filter budget-tracker-client run test:unit
 
 # Check code formatting with Prettier
-npm run format:check
+pnpm run format:check
 
 # Run TypeScript type check
-npm --workspace=client run lint
+pnpm --filter budget-tracker-client run lint
 
 # Database tests (pgTAP, needs the local Supabase)
-npm run test:db
+pnpm run test:db
 
 # End-to-end tests (Playwright). They refuse to run against a hosted Supabase:
 # point NEXT_PUBLIC_SUPABASE_URL / _PUBLISHABLE_KEY / SUPABASE_SECRET_KEY at the local
-# stack's API_URL / PUBLISHABLE_KEY / SECRET_KEY (`npx supabase status --workdir server -o env`).
+# stack's API_URL / PUBLISHABLE_KEY / SECRET_KEY (`pnpm exec supabase status --workdir server -o env`).
 # Test accounts are created through its admin API, so the secret key is required.
-npm run test:e2e
+pnpm --filter budget-tracker-client run test:e2e
 ```
 
 ---
@@ -309,7 +315,9 @@ Budget-Tracker/
 │       ├── tests/database/     # pgTAP database tests
 │       └── savefirst_full_setup.sql # Consolidated idempotent database setup
 ├── plans/                      # Architecture plans and implementation specs
-└── package.json                # Root workspace configuration
+├── package.json                # Root scripts and development tools
+├── pnpm-lock.yaml              # Locked dependencies for the workspace and CI
+└── pnpm-workspace.yaml         # pnpm workspace members
 ```
 
 ---

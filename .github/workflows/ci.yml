@@ -17,15 +17,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Install at the repo root: that also installs root dev tools (Prettier) and both
-      # workspaces. `npm install` inside client/ skips the root's devDependencies.
-      - run: npm ci
+      - uses: pnpm/action-setup@v6
+        with:
+          version: "12.30.1"
+      # The root lockfile covers the client and root tools such as Prettier.
+      - run: pnpm install --frozen-lockfile
         working-directory: .
-      - run: npm run format:check
+      - run: pnpm run format:check
         working-directory: .
-      - run: npm run lint
-      - run: npm run test:unit
-      - run: npm run build
+      - run: pnpm run lint
+      - run: pnpm run test:unit
+      - run: pnpm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-key

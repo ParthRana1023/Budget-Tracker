@@ -123,16 +123,28 @@ export const HELP_TOPICS: HelpTopic[] = [
         ["Open Trips.", "Tap New trip and give it a name and dates.", "Add the trip’s expenses to it as you go."],
       ],
       [
-        "Split a cost with someone",
+        "Split a cost you paid",
         [
-          "In Log expense, add the people you shared it with.",
-          "Choose how to divide it.",
-          "Their share shows on People until they settle up.",
+          "Open Log expense for an everyday cost, or Add expense from a trip.",
+          "Choose I paid. Turn on Others owe me part of this for an everyday expense, or I paid for others too on a trip.",
+          "Pick the people you paid for, then choose Equally, Custom amounts or By ratio. Save the expense to track what they owe you in People.",
         ],
       ],
       [
-        "Record a payback",
-        ["Open People and pick the person.", "Tap Settle up, then Record payment.", "Enter what they paid."],
+        "Log a cost someone else paid",
+        [
+          "Open Log expense, or Add expense from a trip, and choose Someone else paid.",
+          "Pick the payer, then select anyone else they paid for apart from you. Your share is included automatically.",
+          "Choose Equally, Custom amounts or By ratio. Check what you owe the payer before saving. Only your share counts toward spending.",
+        ],
+      ],
+      [
+        "Record a reimbursement",
+        [
+          "Open People, pick the person and tap Settle up. You can also use the reimbursement actions in Ledger or Trips.",
+          "Choose the payment direction if asked. Enter the amount and record it when the money changes hands.",
+          "The payment appears as a separate entry in Ledger. Open it to see its allocations when it covers multiple shares.",
+        ],
       ],
     ],
   },

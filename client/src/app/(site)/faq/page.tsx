@@ -48,6 +48,14 @@ const GROUPS: FaqGroup[] = [
         "Yes. Mark an expense as monthly and pick a day from 1 to 28. On that day it shows as due, and it’s added only when you tap Record, so nothing is counted twice.",
       ],
       [
+        "Can I log a shared expense someone else paid for?",
+        "Yes. Choose Someone else paid when logging an everyday or trip expense, pick the payer, and choose Equally, Custom amounts or By ratio. Your share counts toward spending on the expense date.",
+      ],
+      [
+        "Where do reimbursements show up?",
+        "Money you pay back or receive appears as a separate entry in Ledger on the payment date. If it covers more than one share, open the grouped entry to see the breakdown. The payment settles the balance without counting the expense again.",
+      ],
+      [
         "What does the Until payday range mean?",
         "The line estimates what will be left on payday after bills and everyday spending. After three finished cycles with enough spending history, the range shows where you might land at your usual pace. One-off purchases can change the outcome.",
       ],
