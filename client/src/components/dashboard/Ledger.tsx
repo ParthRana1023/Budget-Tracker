@@ -50,13 +50,14 @@ import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
 import {
-  filterKeyOf,
+  DEFAULT_PAYMENT_METHOD,
   INCOME_FILTERS,
+  matchesLedgerFilter,
   methodLabel,
   methodShort,
-  NOT_SET,
   parseMethodFilter,
   PAYMENT_METHODS,
+  REIMBURSEMENT_FILTER,
 } from "@/lib/paymentMethods.mjs";
 import Reveal from "../ui/Reveal";
 import { useNewRows } from "@/lib/motion";
@@ -108,11 +109,13 @@ const METHOD_ICON = {
 /** Bulk toolbar selects, on the --ink bar. */
 const TOOL_SELECT =
   "h-10 min-w-0 flex-[1_1_140px] cursor-pointer rounded-full border border-line-2 bg-tile px-3.5 text-[13px] font-semibold text-ink outline-none disabled:cursor-default disabled:opacity-50";
-const INCOME_NAMES = new Map<string, string>(INCOME_FILTERS);
-const nameOf = (k: string) => (k === "none" ? NOT_SET : (INCOME_NAMES.get(k) ?? methodLabel(k)));
+const FILTER_NAMES = new Map<string, string>([...INCOME_FILTERS, REIMBURSEMENT_FILTER]);
+const nameOf = (k: string) => FILTER_NAMES.get(k) ?? methodLabel(k);
 /** The empty filter's line (handoff v6 §3): methods only, one income kind, or a mix. */
 const emptyText = (f: string[]) => {
   const names = f.map(nameOf).join(" or ");
+  if (f.includes(REIMBURSEMENT_FILTER[0]))
+    return f.length === 1 ? "No reimbursements yet." : `No entries match ${names}.`;
   if (f.every((k) => !k.startsWith("in:"))) return `Nothing paid with ${names} yet.`;
   if (f.length === 1) return f[0] === "in:salary" ? "No salary entries yet." : "No other income yet.";
   return `No entries match ${names}.`;
@@ -182,7 +185,7 @@ export default function Ledger({
     } catch {}
   };
 
-  // [] = everything; otherwise expenses paid any of these ways ("none" = Not set) or income of
+  // [] = everything; otherwise expenses paid any of these ways or income of
   // these kinds (in:salary, in:other). Keys combine with OR.
   const [filter, setFilter] = useState<string[]>([]);
   useEffect(() => setFilter(parseMethodFilter(new URLSearchParams(window.location.search).get("method"))), []);
@@ -205,7 +208,7 @@ export default function Ledger({
   const catName = (id: string | null | undefined) => (id ? byId.get(id)?.name : undefined);
   const shown = entries.filter(
     (t) =>
-      (!filtering || filter.includes(filterKeyOf(t) ?? "")) &&
+      (!filtering || filter.some((key) => matchesLedgerFilter(t, key))) &&
       (ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)) ||
         t.paymentRows?.some((part) => ledgerMatch(part, query, catName))),
   );
@@ -356,7 +359,7 @@ export default function Ledger({
   const eat = useRef(false);
   const after = useRef<After | null>(null);
   const canMove = !!act && !selecting && !searching;
-  const movable = (t: Tx) => !locked(t) && !t.reimbursement_id && !t.pay_group && t.source !== "rollover";
+  const movable = (t: Tx) => !locked(t) && t.source !== "rollover";
   useEffect(
     () => () => {
       off.current?.();
@@ -394,11 +397,13 @@ export default function Ledger({
   /** Saves a day's order; false when offline (act says so and nothing moves). */
   const saveOrder = (key: string, date: string, order: string[], before: string[]) => {
     if (!act) return false;
+    const groups = new Map(entries.filter((t) => t.date === date && t.paymentRows).map((t) => [t.id, t.paymentRows]));
+    const expand = (ids: string[]) => ids.flatMap((id) => groups.get(id)?.map((part) => part.id) ?? [id]);
     const online = navigator.onLine;
     if (online) setPending((p) => ({ ...p, [key]: order }));
     void act(
       async () => {
-        const r = await createClient().rpc("reorder_day", { p_date: date, p_ids: order });
+        const r = await createClient().rpc("reorder_day", { p_date: date, p_ids: expand(order) });
         if (r.error)
           setPending((p) => {
             const rest = { ...p };
@@ -409,7 +414,7 @@ export default function Ledger({
       },
       `Order saved for ${dayLabel(date, today)}`,
       "Couldn’t save the new order. Try again.",
-      () => createClient().rpc("reorder_day", { p_date: date, p_ids: before }),
+      () => createClient().rpc("reorder_day", { p_date: date, p_ids: expand(before) }),
     );
     return online;
   };
@@ -606,28 +611,30 @@ export default function Ledger({
       return {
         title: onlyExtra ? `${t.payee} paid you extra` : `${t.payee} paid you back`,
         cat: [
+          REIMBURSEMENT_FILTER[1],
           t.trip_id && "Trip",
           extra === "owe" && "you owe it back",
           extra === "keep" && "kept",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
-          t.payment_method === "offset" ? "netted out, no money moved" : "not income",
+          t.payment_method === "offset" && "netted out, no money moved",
         ]
           .filter(Boolean)
           .join(" · "),
         amt: `+ ${exact(t.amount)}`,
-        color: "var(--ink-2)",
+        color: t.payment_method === "offset" ? "var(--ink-2)" : "var(--lime-text)",
       };
     // You paying back someone who paid for you on a trip (handoff v7 §8): not spending.
     if (t.type === "settlement")
       return {
         title: onlyExtra ? `You paid ${t.payee} extra` : `You paid ${t.payee} back`,
         cat: [
+          REIMBURSEMENT_FILTER[1],
           t.trip_id && "Trip",
           extra && "they owe it back",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
-          t.payment_method === "offset" ? "netted out, no money moved" : "not spending",
+          t.payment_method === "offset" && "netted out, no money moved",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -853,51 +860,51 @@ export default function Ledger({
               )}
             </div>
           )}
-          {(expenses.length > 0 || incomes.length > 0) && (
+          {(expenses.length > 0 ||
+            incomes.length > 0 ||
+            entries.some((t) => matchesLedgerFilter(t, REIMBURSEMENT_FILTER[0]))) && (
             <div
               role="group"
-              aria-label="Filter by payment method or income"
+              aria-label="Filter Ledger entries"
               {...dragScroll}
               className="-mx-0.5 flex items-center gap-1.5 overflow-x-auto px-0.5 pt-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <ListFilter size={16} aria-hidden className="flex-none text-muted" />
-              {[["", "All"] as const, ...PAYMENT_METHODS, ["none", NOT_SET] as const, ...INCOME_FILTERS].map(
-                ([k, label]) => {
-                  const on = k ? filter.includes(k) : !filtering;
-                  const count = k ? entries.filter((t) => filterKeyOf(t) === k).length : 0;
-                  return (
-                    <button
-                      key={k || "all"}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() =>
-                        pick(!k ? [] : on ? filter.filter((x) => x !== k) : parseMethodFilter([...filter, k].join(",")))
-                      }
-                      className="flex h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[250ms] active:scale-95 max-[720px]:h-10"
-                      style={{
-                        borderColor: on ? "var(--lime)" : "var(--line)",
-                        background: on ? "var(--lime-soft)" : "transparent",
-                        color: on ? "var(--ink)" : "var(--ink-2)",
-                      }}
+              {[["", "All"] as const, ...PAYMENT_METHODS, ...INCOME_FILTERS, REIMBURSEMENT_FILTER].map(([k, label]) => {
+                const on = k ? filter.includes(k) : !filtering;
+                const count = k ? entries.filter((t) => matchesLedgerFilter(t, k)).length : 0;
+                return (
+                  <button
+                    key={k || "all"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      pick(!k ? [] : on ? filter.filter((x) => x !== k) : parseMethodFilter([...filter, k].join(",")))
+                    }
+                    className="flex h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[250ms] active:scale-95 max-[720px]:h-10"
+                    style={{
+                      borderColor: on ? "var(--lime)" : "var(--line)",
+                      background: on ? "var(--lime-soft)" : "transparent",
+                      color: on ? "var(--ink)" : "var(--ink-2)",
+                    }}
+                  >
+                    <span
+                      aria-hidden
+                      className="flex overflow-hidden transition-[width,opacity] duration-200"
+                      // Hidden, it also takes back the 6px gap, so the label stays centred.
+                      style={{ width: on && k ? 12 : 0, marginRight: on && k ? 0 : -6, opacity: on && k ? 1 : 0 }}
                     >
-                      <span
-                        aria-hidden
-                        className="flex overflow-hidden transition-[width,opacity] duration-200"
-                        // Hidden, it also takes back the 6px gap, so the label stays centred.
-                        style={{ width: on && k ? 12 : 0, marginRight: on && k ? 0 : -6, opacity: on && k ? 1 : 0 }}
-                      >
-                        <Check size={12} className="flex-none" />
+                      <Check size={12} className="flex-none" />
+                    </span>
+                    {label}
+                    {k && (
+                      <span className="tabular font-medium" style={{ color: on ? "var(--ink-2)" : "var(--muted)" }}>
+                        {count}
                       </span>
-                      {label}
-                      {k && (
-                        <span className="tabular font-medium" style={{ color: on ? "var(--ink-2)" : "var(--muted)" }}>
-                          {count}
-                        </span>
-                      )}
-                    </button>
-                  );
-                },
-              )}
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
           {/* Re-keyed on each filter change, so the rows fade in afresh. */}
@@ -1005,6 +1012,9 @@ export default function Ledger({
                           <div data-day className="flex min-w-0 flex-[1_1_260px] flex-col">
                             {[...fixed, ...moving].map((t) => {
                               const r = row(t);
+                              const method =
+                                t.payment_method ??
+                                (t.type === "expense" && !t.paid_by ? DEFAULT_PAYMENT_METHOD : null);
                               const note = ("title" in r && r.title) || t.note || r.cat;
                               const on = selecting && sel.includes(t.id);
                               const mv = movable(t);
@@ -1114,10 +1124,11 @@ export default function Ledger({
                                           Closed cycle
                                         </span>
                                       )}
-                                      {t.payment_method && t.payment_method !== "offset" && (
+                                      {method && method !== "offset" && (
                                         <MethodChip
-                                          method={t.payment_method}
+                                          method={method}
                                           card={namedCards ? cardName.get(t.card_id ?? "") : undefined}
+                                          recorded={!!t.payment_method}
                                         />
                                       )}
                                       {/* The base amount leads; what was paid sits under it, with the rate on hover. */}
@@ -1366,11 +1377,19 @@ export default function Ledger({
  * Outlined chip after the category chip: icon and short name (UPI, Debit, Credit, Cash, Other),
  * or the card's name on card spend when there are two or more cards.
  */
-function MethodChip({ method, card }: { method: keyof typeof METHOD_ICON; card?: string }) {
+function MethodChip({
+  method,
+  card,
+  recorded,
+}: {
+  method: keyof typeof METHOD_ICON;
+  card?: string;
+  recorded: boolean;
+}) {
   const Icon = METHOD_ICON[method];
   return (
     <span
-      title={`Paid with ${card ?? methodLabel(method)}`}
+      title={recorded ? `Paid with ${card ?? methodLabel(method)}` : "Payment method was not recorded"}
       className="inline-flex items-center gap-1 rounded-full border border-line-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted"
     >
       <Icon size={11} aria-hidden />

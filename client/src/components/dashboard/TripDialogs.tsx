@@ -11,7 +11,7 @@ import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/mon
 import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras } from "@/lib/trips.mjs";
 import { useExtraChoice } from "./ExtraChoice";
 import { tripCharge } from "@/lib/cycleModel.mjs";
-import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
+import { DEFAULT_PAYMENT_METHOD, type PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
 import DatePicker from "../ui/DatePicker";
 import CardBox from "./popups/CardBox";
@@ -605,7 +605,7 @@ export function TripExpenseDialog({
     note: tx?.note ?? "",
     payee: tx?.payee ?? "",
     date: tx?.date ?? (today < min ? min : today > trip.end_date ? trip.end_date : today),
-    method: (tx?.payment_method ?? null) as PaymentMethod | null,
+    method: (tx?.payment_method ?? DEFAULT_PAYMENT_METHOD) as PaymentMethod | null,
     cardId: tx?.card_id ?? liveCards[0]?.id ?? null,
     splitOn: picked0.length > 0,
     who: (tx?.paid_by ? "other" : "me") as "me" | "other",
@@ -860,7 +860,7 @@ export function TripExpenseDialog({
           />
         ) : (
           <>
-            <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />
+            <MethodPicker id="tx-method" value={form.method} required onChange={(method) => set({ method })} />
             {form.method === "credit_card" && (
               <CardBox
                 ctx={ctx}

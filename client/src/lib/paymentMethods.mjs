@@ -20,8 +20,8 @@ const SHORT = new Map([
   ["cash", "Cash"],
   ["other", "Other"],
 ]);
-/** An expense with no method (older entries, or cleared). */
-export const NOT_SET = "Not set";
+/** Catch-all for expenses without a more specific payment method. */
+export const DEFAULT_PAYMENT_METHOD = "other";
 
 /** "Debit" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
 export const methodShort = (key) => (key && SHORT.get(key)) || "";
@@ -31,6 +31,7 @@ export const INCOME_FILTERS = /** @type {const} */ ([
   ["in:salary", "Salary"],
   ["in:other", "Other income"],
 ]);
+export const REIMBURSEMENT_FILTER = /** @type {const} */ (["reimbursement", "Reimbursement"]);
 
 /**
  * A ledger filter from the URL (?method=cash,in:salary): known keys in chip order. Old keys
@@ -39,11 +40,14 @@ export const INCOME_FILTERS = /** @type {const} */ ([
  */
 export const parseMethodFilter = (param) => {
   const want = new Set((param ?? "").split(",").map((s) => s.trim()));
-  return [...PAYMENT_METHODS.map(([k]) => k), "none", ...INCOME_FILTERS.map(([k]) => k)].filter((k) => want.has(k));
+  if (want.has("none")) want.add(DEFAULT_PAYMENT_METHOD);
+  return [...PAYMENT_METHODS.map(([k]) => k), ...INCOME_FILTERS.map(([k]) => k), REIMBURSEMENT_FILTER[0]].filter((k) =>
+    want.has(k),
+  );
 };
 
 /**
- * The ledger filter key an entry matches: its payment method ("none" when unset) for an expense,
+ * The ledger filter key an entry matches: its payment method (Other when unset) for an expense,
  * in:salary / in:other for income (from its income_sources row; none = other), cash for a cash
  * withdrawal (v6 §3). Null otherwise.
  * @param {{ type: string, payment_method?: string | null, income?: Array<{ type: string }> | null }} t
@@ -51,7 +55,7 @@ export const parseMethodFilter = (param) => {
  */
 export const filterKeyOf = (t) =>
   t.type === "expense"
-    ? (t.payment_method ?? "none")
+    ? (t.payment_method ?? DEFAULT_PAYMENT_METHOD)
     : t.type === "income"
       ? t.income?.[0]?.type === "salary"
         ? "in:salary"
@@ -59,6 +63,14 @@ export const filterKeyOf = (t) =>
       : t.type === "cash_withdrawal" || (t.type === "repayment" && t.payment_method === "cash")
         ? "cash"
         : null;
+
+/** A reimbursement can also match an existing payment-method chip.
+ * @param {Parameters<typeof filterKeyOf>[0]} entry @param {string} key
+ */
+export const matchesLedgerFilter = (entry, key) =>
+  key === REIMBURSEMENT_FILTER[0]
+    ? entry.type === "repayment" || entry.type === "settlement"
+    : filterKeyOf(entry) === key;
 
 /** "Debit card" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
 export const methodLabel = (key) => (key && LABELS.get(/** @type {PaymentMethod} */ (key))) || "";
@@ -77,21 +89,21 @@ export function parseMethod(text) {
 }
 
 /**
- * Expense totals per method, biggest first; entries without one are grouped as "Not set", always last.
+ * Expense totals per method, biggest first. Entries without a method belong to Other.
  * @template {{ type: string, amount: number | string, payment_method?: string | null }} T
  * @param {T[]} entries
  */
 export function spendByMethod(entries) {
-  /** @type {Map<string, { key: string | null, label: string, amount: number, count: number, entries: T[] }>} */
+  /** @type {Map<string, { key: string, label: string, amount: number, count: number, entries: T[] }>} */
   const g = new Map();
   for (const t of entries) {
     if (t.type !== "expense") continue;
-    const key = t.payment_method || null;
-    const row = g.get(key ?? "") ?? { key, label: methodLabel(key) || NOT_SET, amount: 0, count: 0, entries: [] };
+    const key = t.payment_method ?? DEFAULT_PAYMENT_METHOD;
+    const row = g.get(key) ?? { key, label: methodLabel(key), amount: 0, count: 0, entries: [] };
     row.amount += Number(t.amount);
     row.count++;
     row.entries.push(t);
-    g.set(key ?? "", row);
+    g.set(key, row);
   }
-  return [...g.values()].sort((a, b) => Number(!a.key) - Number(!b.key) || b.amount - a.amount);
+  return [...g.values()].sort((a, b) => b.amount - a.amount);
 }

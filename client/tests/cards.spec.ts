@@ -89,7 +89,7 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   const row = page.getByRole("button", { name: /^Edit Card bill paid/ });
   await expect(row).toContainText("HDFC Regalia · Transfer · Paid from savings account");
   await expect(row).toContainText("⇄");
-  const chips = page.getByRole("group", { name: "Filter by payment method or income" });
+  const chips = page.getByRole("group", { name: "Filter Ledger entries" });
   await expect(chips.getByRole("button", { name: /^Card payments/ })).toHaveCount(0);
 
   // A second card: Log expense asks which card.

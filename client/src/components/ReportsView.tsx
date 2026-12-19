@@ -43,14 +43,13 @@ import { withCycleLimits } from "@/lib/cycleLimits.mjs";
 import { hiddenKeys } from "@/lib/forecast.mjs";
 import CountUp from "@/components/ui/CountUp";
 
-/** Spend by payment method colours (design handoff v3): Not set is striped and always last. */
+/** Spend by payment method colours (design handoff v3). */
 const METHOD_COLOR: Record<string, string> = {
   upi: "var(--lime)",
   debit_card: "var(--flex)",
   credit_card: "var(--ink-2)",
   cash: "var(--fixed)",
   other: "var(--muted)",
-  none: "repeating-linear-gradient(135deg, var(--line-2) 0 3px, transparent 3px 6px)",
 };
 
 type Cycle = ReturnType<typeof cycleHistory>[number];
@@ -941,7 +940,7 @@ export default function ReportsView({
             title="Spend by payment method"
             sub={`${cur.partial ? `${cur.labelLong} so far` : cur.labelLong} · every expense, bills included · ${inr(methodTotal)}`}
           />
-          {methods.some((m) => m.key) ? (
+          {methods.length > 0 ? (
             <>
               <div
                 role="img"
@@ -955,7 +954,7 @@ export default function ReportsView({
                     className="rounded-md"
                     style={{
                       width: `${((m.amount / methodTotal) * 100).toFixed(2)}%`,
-                      background: METHOD_COLOR[m.key ?? "none"],
+                      background: METHOD_COLOR[m.key],
                     }}
                   />
                 ))}
@@ -973,17 +972,13 @@ export default function ReportsView({
                     >
                       <span
                         aria-hidden
-                        className="h-2.5 w-2.5 flex-none rounded-full border"
-                        style={{
-                          background: METHOD_COLOR[m.key ?? "none"],
-                          borderColor: m.key ? "transparent" : "var(--line-2)",
-                        }}
+                        className="h-2.5 w-2.5 flex-none rounded-full"
+                        style={{ background: METHOD_COLOR[m.key] }}
                       />
                       <span className="flex min-w-0 flex-auto flex-col">
                         <span className="font-semibold">{m.label}</span>
                         <span className="text-xs text-muted">
                           {m.count} {m.count === 1 ? "entry" : "entries"}
-                          {m.key ? "" : " · edit an entry to add one"}
                         </span>
                       </span>
                       <span className="tabular font-serif text-2xl leading-none whitespace-nowrap">
@@ -1008,10 +1003,9 @@ export default function ReportsView({
                   <span key={w} className="rounded-md bg-track" style={{ width: `${w}%` }} />
                 ))}
               </div>
-              <p className="m-0 mt-1.5 font-serif text-xl text-pretty text-ink-2 italic">No payment methods yet.</p>
+              <p className="m-0 mt-1.5 font-serif text-xl text-pretty text-ink-2 italic">No expenses yet.</p>
               <span className="text-sm text-pretty text-ink-2">
-                Pick UPI, card or cash when you log an expense and this fills in. Older entries stay “Not set” until you
-                edit them.
+                Your expenses will appear here grouped by payment method.
               </span>
             </>
           )}

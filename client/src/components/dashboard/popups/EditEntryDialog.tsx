@@ -10,6 +10,7 @@ import { createClient } from "@/utils/supabase/client";
 import { baseCurrency, cleanTyped, formatExact, inr, showTyped, toMajor, toMinor } from "@/lib/money.mjs";
 import { convert } from "@/lib/fx.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { DEFAULT_PAYMENT_METHOD } from "@/lib/paymentMethods.mjs";
 import Dialog from "../../ui/Dialog";
 import type { Trip, Tx } from "../types";
 import { backByTx, deleteArgs, EVERYDAY, owedBy, tiedExtras } from "@/lib/trips.mjs";
@@ -73,7 +74,8 @@ export default function EditEntryDialog({
     date: entry.date,
     note: entry.note ?? "",
     payee: entry.payee ?? "",
-    method: entry.payment_method === "offset" ? null : (entry.payment_method ?? null),
+    method:
+      entry.payment_method === "offset" ? null : (entry.payment_method ?? (isExpense ? DEFAULT_PAYMENT_METHOD : null)),
     cardId: entry.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
     owe: !!entry.shares && Object.keys(entry.shares).length > 0,
     other: !!entry.paid_by,
@@ -439,6 +441,7 @@ export default function EditEntryDialog({
           <MethodPicker
             id="ed-method"
             value={form.method}
+            required
             onChange={(method) => set({ method })}
             hint="Tracking only: it doesn’t change any numbers."
           />

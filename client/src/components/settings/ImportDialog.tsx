@@ -10,7 +10,7 @@ import { createClient } from "@/utils/supabase/client";
 import { cardGroups, checkImport, needsCard, withCards } from "@/lib/csvImport.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { inr } from "@/lib/money.mjs";
-import { methodLabel } from "@/lib/paymentMethods.mjs";
+import { DEFAULT_PAYMENT_METHOD, methodLabel } from "@/lib/paymentMethods.mjs";
 import { fetchAllTransactions, importEntries } from "@/lib/settings.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import Dialog from "../ui/Dialog";
@@ -312,7 +312,7 @@ export default function ImportDialog({
                         : r.type === "card_payment"
                           ? "Card bill paid"
                           : (catName(r.category) ?? "Uncategorised"),
-                      r.type === "expense" ? (r.payment_method ? methodLabel(r.payment_method) : "Not set") : "",
+                      r.type === "expense" ? methodLabel(r.payment_method ?? DEFAULT_PAYMENT_METHOD) : "",
                       r.card ?? "",
                     ]
                       .filter(Boolean)

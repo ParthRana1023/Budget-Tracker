@@ -15,7 +15,7 @@ import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
 import { CashBox } from "../CashInHand";
 import { cycleKeyFor } from "@/lib/cycle.mjs";
-import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
+import { DEFAULT_PAYMENT_METHOD, type PaymentMethod } from "@/lib/paymentMethods.mjs";
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 import { useKeyboardInset } from "../../ui/useKeyboardInset";
 import { useDragScroll } from "../../ui/useDragScroll";
@@ -128,10 +128,10 @@ export default function ExpenseDialog({
     method: (itemThem
       ? null
       : item
-        ? (item.payment_method ?? null)
+        ? (item.payment_method ?? DEFAULT_PAYMENT_METHOD)
         : prefill.method !== undefined
-          ? prefill.method
-          : lastMethod(ctx.transactions)) as PaymentMethod | null,
+          ? (prefill.method ?? DEFAULT_PAYMENT_METHOD)
+          : (lastMethod(ctx.transactions) ?? DEFAULT_PAYMENT_METHOD)) as PaymentMethod | null,
     goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
@@ -754,8 +754,9 @@ export default function ExpenseDialog({
         <MethodPicker
           id="ex-method"
           value={form.method}
+          required
           onChange={(method) => set({ method })}
-          hint="Defaults to the last one you used. Tracking only: it doesn’t change any numbers."
+          hint="Defaults to your last method, or Other."
         />
       )}
       {!form.other && form.method === "credit_card" && (

@@ -335,12 +335,14 @@ export function MethodPicker({
   onChange,
   label = "Paid with",
   hint,
+  required = false,
 }: {
   id: string;
   value: PaymentMethod | null | undefined;
   onChange: (v: PaymentMethod | null) => void;
   label?: string;
   hint?: string;
+  required?: boolean;
 }) {
   const idx = PAYMENT_METHODS.findIndex(([k]) => k === value);
   // Cleared: the indicator fades where it was, so the next pick slides from there.
@@ -351,20 +353,21 @@ export function MethodPicker({
     <div className="flex flex-col gap-2.5">
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span id={`${id}-l`} className="eyebrow">
-          {label} <span className="font-normal tracking-normal normal-case">· optional</span>
+          {label} {!required && <span className="font-normal tracking-normal normal-case">· optional</span>}
         </span>
-        {value ? (
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            aria-label="Clear payment method"
-            className="relative cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-ink-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-ink"
-          >
-            Clear
-          </button>
-        ) : (
-          <span className="text-[13px] text-muted">Not set</span>
-        )}
+        {!required &&
+          (value ? (
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              aria-label="Clear payment method"
+              className="relative cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-ink-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-ink"
+            >
+              Clear
+            </button>
+          ) : (
+            <span className="text-[13px] text-muted">Not set</span>
+          ))}
       </div>
       <div
         role="radiogroup"

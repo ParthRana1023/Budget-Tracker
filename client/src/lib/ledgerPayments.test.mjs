@@ -68,3 +68,19 @@ test("allocations from People display as one outgoing payment", () => {
   assert.equal(payment.amount, 35000);
   assert.deepEqual(payment.paymentRows, rows);
 });
+
+test("a reimbursement uses the earliest saved position of its allocations on that day", () => {
+  const payment = { pay_group: "group", type: "repayment", payee: "Riya", amount: 100 };
+  const visible = groupLedgerPayments([
+    { ...payment, id: "b", date: "2026-12-19", day_pos: 2 },
+    { ...payment, id: "a", date: "2026-12-19", day_pos: 3 },
+    { ...payment, id: "c", date: "2026-12-20", day_pos: 1 },
+  ]);
+  assert.deepEqual(
+    visible.map(({ id, amount, day_pos }) => ({ id, amount, day_pos })),
+    [
+      { id: "a", amount: 200, day_pos: 2 },
+      { id: "c", amount: 100, day_pos: 1 },
+    ],
+  );
+});
