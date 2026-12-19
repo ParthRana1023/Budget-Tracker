@@ -192,7 +192,9 @@ export default function ReimburseDialog({
     const r = reimburse(trip, entries, opts);
     if (r.error !== undefined) return setErr(r.error);
     const note = (p: string) => (out ? `Paid ${p} back` : `${p} paid you back`);
+    const reimbursementId = crypto.randomUUID();
     const rows = r.rows.map((x) => ({
+      reimbursement_id: reimbursementId,
       user_id: ctx.userId,
       trip_id: trip.id,
       date,

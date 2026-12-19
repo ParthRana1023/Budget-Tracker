@@ -1173,6 +1173,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   };
 
   const popupCtx: PopupContext = {
+    people,
     userId,
     today,
     period,

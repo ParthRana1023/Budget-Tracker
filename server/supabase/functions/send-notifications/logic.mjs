@@ -110,7 +110,7 @@ const digitsOf = (/** @type {string} */ currency) =>
  * straddle a base switch: entries from an older base convert at today's rate, which bills, limits
  * and goals set in that base carry (re-priced each cycle). Entries in a base with no known rate
  * are left out rather than mixed in.
- * @template {{ amount: number, base_currency?: string | null }} T
+ * @template {{ amount: number, base_currency?: string | null, my_share?: number | null }} T
  * @param {T[]} entries @param {string} base
  * @param {Array<{ original_currency?: string | null, fx_rate?: number | null, fx_date?: string | null }>} rateRows
  * @returns {T[]}
@@ -128,9 +128,9 @@ export function inTodaysBase(entries, base, rateRows) {
     const c = t.base_currency ?? base;
     if (c === base) return [t];
     const r = rates.get(c);
-    return r
-      ? [{ ...t, amount: Math.round((Number(t.amount) / 10 ** digitsOf(c)) * r.rate * 10 ** digitsOf(base)) }]
-      : [];
+    if (!r) return [];
+    const minor = (amount) => Math.round((Number(amount) / 10 ** digitsOf(c)) * r.rate * 10 ** digitsOf(base));
+    return [{ ...t, amount: minor(t.amount), ...(t.my_share != null && { my_share: minor(t.my_share) }) }];
   });
 }
 

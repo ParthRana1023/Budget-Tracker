@@ -42,7 +42,7 @@ import {
 } from "./parts";
 import { setPref } from "@/lib/consent.mjs";
 import { EVERYDAY, owedBy } from "@/lib/trips.mjs";
-import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
+import PeopleSplit, { PaidBySplit, WhoPaid, payerSplitDetails, splitFrom, splitState } from "../PeopleSplit";
 import type { Trip } from "../types";
 
 export type ExpensePrefill = {
@@ -142,8 +142,12 @@ export default function ExpenseDialog({
     split: null as Array<{ categoryId: string; amount: string }> | null,
     /** Others owe me part of this (handoff update): chips start with everyone who owes you now. */
     owe: itemSplit?.dir === "me",
+    other: false,
+    payer: "",
+    payerSplit: splitFrom(),
     people: [
       ...new Set([
+        ...(ctx.people ?? []).map((p) => p.name),
         ...(itemSplit?.dir === "me" ? itemSplit.people : []),
         ...owedBy(EVERYDAY as unknown as Trip, ctx.transactions)
           .filter((p) => p.left > 0)
@@ -165,17 +169,18 @@ export default function ExpenseDialog({
   const typed = fx.toBase(form.amount);
   const amount = typed.amount;
   // Cash with an INR base is whole rupees: Log stays off while the amount has paise.
-  const cashPaise = form.method === "cash" && notWhole(amount);
+  const cashPaise = !form.other && form.method === "cash" && notWhole(amount);
   const cat = form.categoryId ? model.byId.get(form.categoryId) : undefined;
   // Not for repeating entries: those keep one category.
-  const canSplit = !form.itemId && !form.repeat;
+  const canSplit = !form.itemId && !form.repeat && !form.other;
   const goal = form.goal;
   // A category split and a people split don't mix (the database keeps one per entry).
-  const oweOn = form.owe && !goal && !form.split;
+  const oweOn = form.owe && !goal && !form.split && !form.other;
+  const external = payerSplitDetails(form.payerSplit, amount);
   const owed = splitState(form.owed, amount);
   const shares = oweOn ? owed.sp.shares : null;
   // Only your share counts toward safe to spend and the category (decision H).
-  const counted = oweOn ? Math.max(0, owed.sp.mine) : amount;
+  const counted = form.other ? external.mine : oweOn ? Math.max(0, owed.sp.mine) : amount;
   const splitOn = canSplit && !!form.split;
   const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
   const splitLeft = amount - parts.reduce((t, x) => t + x.amount, 0);
@@ -203,6 +208,7 @@ export default function ExpenseDialog({
         category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
         split: splitOn && splitLeft === 0 ? parts : null,
         shares,
+        ...(form.other && { paid_by: form.payer, my_share: external.mine }),
       },
     ]);
     preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this");
@@ -239,7 +245,9 @@ export default function ExpenseDialog({
   const submit = () => {
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
+    if (form.other && (!form.payer || external.problem))
+      return setError(!form.payer ? "Pick who paid." : external.problem);
+    if (cashPaise) return setError(CASH_WHOLE);
     if (splitOn) {
       const problem = splitProblem(parts, amount, inr);
       if (problem) return setError(problem);
@@ -277,10 +285,26 @@ export default function ExpenseDialog({
     const draft = prefill.draft;
     // Card spend always names its card (handoff v5 §2; the database refuses it otherwise).
     const card_id = form.method === "credit_card" ? form.cardId : null;
-    if (form.method === "credit_card" && !card_id) return setCardMissing(true);
+    if (!form.other && form.method === "credit_card" && !card_id) return setCardMissing(true);
 
     save(
       async () => {
+        if (form.other)
+          return supabase.rpc("save_payer_expense", {
+            p_id: null,
+            p_trip: null,
+            p: {
+              amount,
+              date: form.date,
+              category_id: form.categoryId,
+              note,
+              payee,
+              paid_by: form.payer,
+              my_share: external.mine,
+              payer_split: external.details,
+              ...typed.original,
+            },
+          });
         if (goal) {
           // One commit: the expense and the goal giving up the money.
           return supabase.rpc("use_goal", {
@@ -377,6 +401,10 @@ export default function ExpenseDialog({
           } catch {}
         onClose();
         onSaved?.();
+        if (form.other)
+          return ctx.saved(`Logged your ${inr(external.mine)} share · you owe ${form.payer}`, () =>
+            supabase.rpc("bulk_delete", { p_ids: [txId as string] }),
+          );
         const madeRule = form.repeat && !form.itemId;
         if (goal)
           return ctx.saved(`Paid ${inr(amount)} from ${goal.name} · safe to spend unchanged`, () =>
@@ -700,7 +728,29 @@ export default function ExpenseDialog({
         </div>
       )}
 
-      {!itemThem && (
+      {!form.itemId && !goal && !prefill.draft && !prefill.repeat && (
+        <WhoPaid
+          other={form.other}
+          onChange={(other) => set({ other, ...(other && { repeat: false, split: null }) })}
+        />
+      )}
+      {form.other && (
+        <PaidBySplit
+          id="ex-external"
+          amount={amount}
+          payer={form.payer}
+          value={form.payerSplit}
+          people={form.people}
+          onChange={(p) =>
+            set({
+              ...(p.payer && { payer: p.payer }),
+              ...(p.people && { people: p.people }),
+              ...(p.value && { payerSplit: p.value }),
+            })
+          }
+        />
+      )}
+      {!itemThem && !form.other && (
         <MethodPicker
           id="ex-method"
           value={form.method}
@@ -708,7 +758,7 @@ export default function ExpenseDialog({
           hint="Defaults to the last one you used. Tracking only: it doesn’t change any numbers."
         />
       )}
-      {form.method === "credit_card" && (
+      {!form.other && form.method === "credit_card" && (
         <CardBox
           ctx={ctx}
           id="ex-card"
@@ -718,7 +768,9 @@ export default function ExpenseDialog({
           missing={cardMissing}
         />
       )}
-      {form.method === "cash" && ctx.cash && <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />}
+      {!form.other && form.method === "cash" && ctx.cash && (
+        <CashBox now={ctx.cash.now} low={ctx.cash.low} amount={amount} />
+      )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3.5">
         <DateField ctx={ctx} id="ex-date" label="Date" value={form.date} onChange={(date) => set({ date })} />
@@ -745,7 +797,7 @@ export default function ExpenseDialog({
         </Labeled>
       </div>
 
-      {!goal && !splitOn && !itemThem && (
+      {!goal && !splitOn && !itemThem && !form.other && (
         <SwitchRow
           title="Others owe me part of this"
           sub="Only your share counts toward your budget"
@@ -761,7 +813,7 @@ export default function ExpenseDialog({
           />
         </SwitchRow>
       )}
-      {!form.itemId && !goal && (
+      {!form.itemId && !goal && !form.other && (
         <SwitchRow
           title="Repeat every month"
           sub="Rent, subscriptions, EMIs"

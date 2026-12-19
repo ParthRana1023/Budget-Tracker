@@ -290,7 +290,6 @@ test("trips: someone else paid, then pay them back (rounded, then past it); Repo
   await ex.getByRole("radio", { name: "Someone else paid" }).click();
   await ex.getByLabel("Add a person").fill("Kabir");
   await ex.getByRole("button", { name: "Add", exact: true }).click();
-  await ex.getByRole("button", { name: "Half" }).click();
   await expect(ex).toContainText("You owe Kabir ₹1,000.");
   await ex.getByRole("button", { name: "Add ₹2,000" }).click();
   await expect(
@@ -322,7 +321,6 @@ test("trips: someone else paid, then pay them back (rounded, then past it); Repo
   await cab.getByRole("radio", { name: "Someone else paid" }).click();
   await cab.getByLabel("Add a person").fill("Kabir");
   await cab.getByRole("button", { name: "Add", exact: true }).click();
-  await cab.getByRole("button", { name: "Half" }).click();
   await cab.getByRole("button", { name: "Add ₹600" }).click();
   await expect(page.getByRole("status").filter({ hasText: "you owe Kabir ₹300" })).toBeVisible();
   await page.getByTestId("owe-row").filter({ hasText: "Kabir" }).getByRole("button", { name: "Pay back" }).click();

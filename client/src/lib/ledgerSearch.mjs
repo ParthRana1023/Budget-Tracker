@@ -14,6 +14,8 @@ export function ledgerMatch(t, query, catName) {
   const hay = [
     t.note,
     t.payee,
+    t.paid_by,
+    t.via,
     catName(t.category_id),
     t.type === "income" && "income",
     t.type === "card_payment" && "card bill paid",

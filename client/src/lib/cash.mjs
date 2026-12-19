@@ -49,6 +49,12 @@ export function bankEntries(entries, s) {
   if (!from) return entries;
   return entries.filter(
     (t) =>
-      !(t.date >= from && (t.type === "expense" || t.type === "income" || t.type === "repayment") && cashSign(t) !== 0),
+      !(
+        t.date >= from &&
+        t.payment_method === "cash" &&
+        cashSign(t) !== 0 &&
+        t.type !== "cash_withdrawal" &&
+        t.type !== "cash_correction"
+      ),
   );
 }

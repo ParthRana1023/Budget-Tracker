@@ -1,6 +1,6 @@
 {
   "name": "budget-tracker-client",
-  "version": "0.152.0",
+  "version": "0.153.0",
   "description": "Frontend web client for Personal Budget Tracker, built with Next.js 16.4.4, Tailwind CSS, and Supabase SSR.",
   "private": true,
   "license": "MIT",
@@ -17,28 +17,28 @@
     "build:auth-emails": "node scripts/build-auth-emails.mjs"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.5.2",
-    "@supabase/supabase-js": "^2.49.1",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
     "@vercel/analytics": "^2.0.1",
-    "@vercel/speed-insights": "^2.1.0",
+    "@vercel/speed-insights": "^2.1.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.16.0",
-    "motion": "^15.0.2",
-    "next": "^16.4.6",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.0.2",
-    "web-push": "3.6.7"
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "web-push": "4.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.51.0",
-    "@tailwindcss/postcss": "^4.0.12",
-    "@types/node": "^22.13.10",
-    "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.4",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
-    "postcss": "^8.5.3",
-    "tailwindcss": "^4.0.12",
-    "typescript": "^5.8.2"
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
   }
 }

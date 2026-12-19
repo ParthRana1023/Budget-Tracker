@@ -8,8 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { peopleShares, YOU } from "@/lib/trips.mjs";
 import { isSelf } from "@/lib/people.mjs";
+import { shareOut } from "@/lib/goalSplit.mjs";
 import { check, init, plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
 import { cleanAmount, FIELD, toField } from "./popups/parts";
+import type { Tx } from "./types";
 
 export const pill = (on: boolean) => ({
   borderColor: on ? "var(--lime)" : "var(--line-2)",
@@ -84,6 +86,144 @@ export function AddName({
 /** The split's rows: the people picked, then you. */
 const withYou = (picked: string[]) => [...picked, YOU];
 
+export function payerSplitFrom(tx?: Tx) {
+  if (!tx?.paid_by) return splitFrom();
+  const details = tx.payer_split;
+  const rest = Number(tx.amount) - Number(tx.my_share);
+  const stored = Object.entries(details?.shares ?? {});
+  const storedTotal = stored.reduce((sum, [, amount]) => sum + amount, 0);
+  // Rounding off a balance changes my_share. Reopen the actual allocation as custom amounts.
+  const changed = details && rest !== storedTotal;
+  const scaled =
+    changed && storedTotal > 0
+      ? shareOut(
+          rest,
+          stored.map(([, amount]) => amount),
+        )
+      : [];
+  const shares = changed
+    ? scaled.length
+      ? Object.fromEntries(stored.map(([name], i) => [name, scaled[i]]))
+      : { [tx.paid_by]: rest }
+    : (details?.shares ?? (rest > 0 ? { [tx.paid_by]: rest } : {}));
+  return splitFrom({
+    amount: tx.amount,
+    shares,
+    split_mode: changed ? "custom" : (details?.mode ?? "custom"),
+    split_ratios: changed ? null : details?.ratios,
+  });
+}
+
+export function payerSplitDetails(value: SplitValue, amount: number) {
+  const { shares, mine } = peopleShares(value, amount);
+  const ratios =
+    value.smode === "ratio" ? Object.fromEntries(value.dests.map((k) => [k, Number(value.ratios[k] ?? 1)])) : null;
+  const sum = Object.values(plan(value, amount)).reduce((a, b) => a + b, 0);
+  const problem =
+    value.smode === "custom" && sum !== amount
+      ? "Shares must add up to the full bill."
+      : ratios && Object.values(ratios).some((n) => !Number.isFinite(n) || n <= 0)
+        ? "Enter a positive ratio for everyone."
+        : mine <= 0
+          ? "Your share must be above zero."
+          : value.dests.length > 1
+            ? check(value, amount)
+            : "";
+  return {
+    mine,
+    problem,
+    details: {
+      mode: value.smode,
+      shares,
+      ratios,
+    },
+  };
+}
+
+export function WhoPaid({ other, onChange }: { other: boolean; onChange: (other: boolean) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="eyebrow">Who paid</span>
+      <div
+        role="radiogroup"
+        aria-label="Who paid"
+        className="flex min-h-10 gap-1 rounded-xl border border-line-2 bg-tile-2 p-1"
+      >
+        {[false, true].map((option) => (
+          <button
+            key={String(option)}
+            type="button"
+            role="radio"
+            aria-checked={other === option}
+            onClick={() => onChange(option)}
+            className="flex-1 cursor-pointer rounded-lg px-2 text-sm font-semibold"
+            style={other === option ? { background: "var(--ink)", color: "var(--bg)" } : undefined}
+          >
+            {option ? "Someone else paid" : "I paid"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PaidBySplit({
+  id,
+  amount,
+  payer,
+  people,
+  value,
+  onChange,
+}: {
+  id: string;
+  amount: number;
+  payer: string;
+  people: string[];
+  value: SplitValue;
+  onChange: (patch: { payer?: string; people?: string[]; value?: SplitValue }) => void;
+}) {
+  const choose = (input: string) => {
+    const name = people.find((p) => p.toLowerCase() === input.toLowerCase()) ?? input;
+    let next = value;
+    if (!value.dests.includes(name)) {
+      next = { ...value, dests: withYou([...value.dests.filter((p) => p !== YOU), name]) };
+      if (next.smode === "custom") next = rebalance(next, amount);
+    }
+    onChange({ payer: name, people: [...new Set([...people, name])], value: next });
+  };
+  const { mine } = payerSplitDetails(value, amount);
+  return (
+    <div className="flex flex-col gap-3 rounded-[14px] border border-line-2 p-4">
+      <div role="group" aria-label="Who paid for it?" className="flex flex-col gap-2">
+        <span className="text-sm font-semibold">Who paid for it?</span>
+        <div className="flex flex-wrap gap-1.5">
+          {people.map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={payer === p}
+              onClick={() => choose(p)}
+              className={CHIP}
+              style={pill(payer === p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        <AddName id={`${id}-payer`} small self="Choose I paid if you paid the bill." onAdd={choose} />
+      </div>
+      {payer && (
+        <>
+          <PeopleSplit id={id} amount={amount} people={people} value={value} onChange={onChange} payer={payer} />
+          <p className="m-0 text-sm text-ink-2">
+            You owe {payer} {inr(mine)}. Only your share counts as spending.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** A saved expense's split, ready to edit (custom amounts are prefilled as saved). */
 export function splitFrom(tx?: {
   amount: number | string;
@@ -140,6 +280,7 @@ export default function PeopleSplit({
   backOf,
   sub,
   self = "You’re already included. Your share is the You row.",
+  payer,
 }: {
   id: string;
   /** Why yourself can't be added (you're the You row). */
@@ -153,6 +294,7 @@ export default function PeopleSplit({
   value: SplitValue;
   onChange: (next: { people?: string[]; value?: SplitValue }) => void;
   backOf?: (p: string) => number;
+  payer?: string;
 }) {
   const { picked, sp, status, bad } = splitState(v, amount, backOf);
   const custom = v.smode === "custom";
@@ -165,7 +307,16 @@ export default function PeopleSplit({
   }, [amount]);
   return (
     <div className="flex flex-col gap-3 pt-3.5">
-      <div className="flex flex-wrap gap-1.5">
+      {payer && (
+        <span id={`${id}-participants`} className="text-sm font-semibold">
+          Who did {payer} pay for apart from you?
+        </span>
+      )}
+      <div
+        role={payer ? "group" : undefined}
+        aria-labelledby={payer ? `${id}-participants` : undefined}
+        className="flex flex-wrap gap-1.5"
+      >
         {people.map((p) => {
           const on = picked.includes(p);
           return (
@@ -237,7 +388,7 @@ export default function PeopleSplit({
           );
         })}
       </div>
-      {picked.length > 0 && (
+      {(picked.length > 0 || payer) && (
         <div className="flex flex-col border-t border-line">
           {[YOU, ...picked].map((k, i) => {
             const rid = `${id}-r${i}`;
@@ -301,7 +452,7 @@ export default function PeopleSplit({
         className="tabular text-[13px] font-semibold text-pretty"
         style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
       >
-        {status}
+        {payer && !picked.length ? `Your share ${inr(sp.mine)}` : status}
       </span>
     </div>
   );

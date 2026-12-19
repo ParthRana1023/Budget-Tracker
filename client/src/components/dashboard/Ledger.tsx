@@ -7,8 +7,7 @@
 // Payment-method filter (design handoff v3, Payment): multi-select chips with counts across all
 // entries, kept in the URL (?method=cash,none) so it survives a refresh and can be shared.
 // Money others owe you (handoff update): a shared everyday expense lists each person's share under
-// it; their repayments live there only (not rows, not searched or selected) but still move the
-// balance on their day.
+// it. Payment groups also appear on the day money moved.
 
 import { monthName } from "./popups/ReviewDialog";
 import {
@@ -41,6 +40,8 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, formatTrimmed, inr } from "@/lib/money.mjs";
 import { ledgerMatch } from "@/lib/ledgerSearch.mjs";
+import { groupLedgerPayments } from "@/lib/ledgerPayments.mjs";
+import Dialog from "../ui/Dialog";
 import { backByTx, deleteArgs, EVERYDAY, iOwe, owedBy, tiedExtras } from "@/lib/trips.mjs";
 import { useExtraChoice } from "./ExtraChoice";
 import type { ReimburseOpen } from "./TripReimburse";
@@ -162,12 +163,8 @@ export default function Ledger({
   alwaysOpen?: boolean;
 }) {
   const bb = useMemo(() => backByTx(EVERYDAY, all), [all]);
-  // An everyday repayment shows under the expenses it paid for; one that paid for none (extra paid
-  // past what was owed, or paying back such an extra) is a row of its own.
-  const entries = useMemo(
-    () => all.filter((t) => !(t.type === "repayment" && !t.trip_id && !t.extra && bb.uses[t.id])),
-    [all, bb],
-  );
+  const entries = useMemo(() => groupLedgerPayments(all), [all]);
+  const [paymentDetails, setPaymentDetails] = useState<Tx[] | null>(null);
   const owed = useMemo(() => owedBy(EVERYDAY, all), [all]);
   const oweLeft = useMemo(() => iOwe(EVERYDAY, all).reduce((s, p) => s + p.left, 0), [all]);
   const owedLeft = owed.reduce((s, p) => s + p.left, 0);
@@ -209,9 +206,12 @@ export default function Ledger({
   const shown = entries.filter(
     (t) =>
       (!filtering || filter.includes(filterKeyOf(t) ?? "")) &&
-      ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)),
+      (ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)) ||
+        t.paymentRows?.some((part) => ledgerMatch(part, query, catName))),
   );
-  const spent = shown.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
+  const spent = shown
+    .filter((t) => t.type === "expense")
+    .reduce((s, t) => s + Number(t.paid_by ? t.my_share : t.amount), 0);
   const earned = shown.filter((t) => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
   const n = shown.length;
   // A newly logged entry rises into its day (v9 §2).
@@ -285,7 +285,7 @@ export default function Ledger({
   const { choose, prompt } = useExtraChoice();
   const sel = picked.filter((id) => entries.some((t) => t.id === id));
   const selExpenses = entries.filter((t) => sel.includes(t.id) && t.type === "expense");
-  const selectable = shown.filter((t) => !locked(t));
+  const selectable = shown.filter((t) => !locked(t) && !t.paymentRows);
   const allOn = selectable.length > 0 && selectable.every((t) => sel.includes(t.id));
   const entriesWord = (k: number) => `${k} ${k === 1 ? "entry" : "entries"}`;
   const stopSelecting = () => {
@@ -356,7 +356,7 @@ export default function Ledger({
   const eat = useRef(false);
   const after = useRef<After | null>(null);
   const canMove = !!act && !selecting && !searching;
-  const movable = (t: Tx) => !locked(t) && t.source !== "rollover";
+  const movable = (t: Tx) => !locked(t) && !t.reimbursement_id && !t.pay_group && t.source !== "rollover";
   useEffect(
     () => () => {
       off.current?.();
@@ -554,14 +554,18 @@ export default function Ledger({
     if (saveOrder(key, date, order, ids)) after.current = { box, snap, flash: id, focus: id };
   };
 
-  const row = (t: Tx) => {
+  const row = (t: Tx & { paymentRows?: Tx[] }) => {
     const cat = t.category_id ? byId.get(t.category_id) : undefined;
     if (t.type === "expense") {
       const others = Object.values(t.shares ?? {}).reduce((s, v) => s + Number(v), 0);
       return {
         cat: t.category?.name ?? cat?.name ?? "Uncategorised",
-        amt: `− ${exact(t.amount)}`,
-        yours: others > 0 ? `Yours ${exact(t.amount - others)}` : "",
+        amt: `− ${exact(t.paid_by ? Number(t.my_share) : t.amount)}`,
+        yours: t.paid_by
+          ? `Paid by ${t.paid_by} · Bill ${exact(t.amount)}`
+          : others > 0
+            ? `Yours ${exact(t.amount - others)}`
+            : "",
         color: "var(--ink)",
       };
     }
@@ -593,14 +597,18 @@ export default function Ledger({
       return { cat: "Bank → Cash · Transfer", amt: `⇄ ${exact(t.amount)}`, color: "var(--ink-2)" };
     if (t.type === "cash_correction")
       return { cat: "Cash count · not counted in safe to spend", amt: `+ ${exact(t.amount)}`, color: "var(--muted)" };
-    // A trip friend paying you back (handoff v6 §7): not income.
+    if (t.paymentRows && t.payment_method === "offset")
+      return { title: `Netted out with ${t.payee}`, cat: "No money moved", amt: "—", color: "var(--ink-2)" };
+    const extra = t.paymentRows?.find((part) => part.extra)?.extra ?? t.extra;
+    const onlyExtra = extra && (!t.paymentRows || t.paymentRows.every((part) => part.extra));
+    // A friend paying you back: not income.
     if (t.type === "repayment")
       return {
-        title: t.extra ? `${t.payee} paid you extra` : `${t.payee} paid you back`,
+        title: onlyExtra ? `${t.payee} paid you extra` : `${t.payee} paid you back`,
         cat: [
           t.trip_id && "Trip",
-          t.extra === "owe" && "you owe it back",
-          t.extra === "keep" && "kept",
+          extra === "owe" && "you owe it back",
+          extra === "keep" && "kept",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
           t.payment_method === "offset" ? "netted out, no money moved" : "not income",
@@ -613,10 +621,10 @@ export default function Ledger({
     // You paying back someone who paid for you on a trip (handoff v7 §8): not spending.
     if (t.type === "settlement")
       return {
-        title: t.extra ? `You paid ${t.payee} extra` : `You paid ${t.payee} back`,
+        title: onlyExtra ? `You paid ${t.payee} extra` : `You paid ${t.payee} back`,
         cat: [
           t.trip_id && "Trip",
-          t.extra && "they owe it back",
+          extra && "they owe it back",
           t.via && `via ${t.via}`,
           t.payment_method === "cash" && "Cash",
           t.payment_method === "offset" ? "netted out, no money moved" : "not spending",
@@ -1026,27 +1034,32 @@ export default function Ledger({
                                     <button
                                       key={t.id}
                                       type="button"
-                                      {...(locked(t)
+                                      {...(t.paymentRows
                                         ? {
-                                            "aria-label": `${note}, ${r.amt}. Read-only, from a closed cycle. Show why`,
-                                            "aria-expanded": roOpen === t.id,
-                                            onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
+                                            "aria-label": `${note}, ${r.amt}`,
+                                            onClick: () => setPaymentDetails(t.paymentRows ?? null),
                                           }
-                                        : selecting
+                                        : locked(t)
                                           ? {
-                                              role: "checkbox",
-                                              "aria-checked": on,
-                                              "aria-label": `${note}, ${r.amt}`,
-                                              onClick: () =>
-                                                setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                              "aria-label": `${note}, ${r.amt}. Read-only, from a closed cycle. Show why`,
+                                              "aria-expanded": roOpen === t.id,
+                                              onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
                                             }
-                                          : t.type === "carry_over" || t.type === "money_move"
-                                            ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
-                                            : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
+                                          : selecting
+                                            ? {
+                                                role: "checkbox",
+                                                "aria-checked": on,
+                                                "aria-label": `${note}, ${r.amt}`,
+                                                onClick: () =>
+                                                  setPicked(on ? sel.filter((x) => x !== t.id) : [...sel, t.id]),
+                                              }
+                                            : t.type === "carry_over" || t.type === "money_move"
+                                              ? { "aria-label": `${note}, ${r.amt}`, onClick: () => {} }
+                                              : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
                                       className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
                                       style={on ? { background: "var(--lime-soft)" } : undefined}
                                     >
-                                      {selecting && !locked(t) && (
+                                      {selecting && !locked(t) && !t.paymentRows && (
                                         <span
                                           aria-hidden
                                           className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
@@ -1128,7 +1141,7 @@ export default function Ledger({
                                             {r.yours}
                                           </span>
                                         )}
-                                        {!t.original_currency && t.recorded_currency && (
+                                        {!t.paymentRows && !t.original_currency && t.recorded_currency && (
                                           <span className="tabular text-xs whitespace-nowrap text-muted">
                                             {formatExact(Number(t.recorded_amount), t.recorded_currency)}
                                           </span>
@@ -1301,6 +1314,49 @@ export default function Ledger({
             </div>
           )}
         </div>
+      )}
+      {paymentDetails && (
+        <Dialog
+          open
+          onClose={() => setPaymentDetails(null)}
+          eyebrow="Ledger"
+          title="Reimbursement details"
+          size="sm"
+          onSubmit={() => setPaymentDetails(null)}
+          submitLabel="Done"
+          showCancel={false}
+        >
+          <ul className="m-0 list-none space-y-2 p-0 text-sm">
+            {paymentDetails.map((part) => (
+              <li key={part.id} className="flex justify-between gap-3 border-b border-line pb-2">
+                <span>
+                  {part.payee}
+                  {part.payment_method === "offset" ? " · Netted out" : part.extra ? " · Extra" : ""}
+                </span>
+                <strong>{exact(part.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+          {act && paymentDetails.every((part) => !locked(part)) && (
+            <button
+              type="button"
+              className="mt-4 min-h-10 cursor-pointer rounded-full border border-line-2 px-4 text-sm font-semibold text-danger"
+              onClick={() => {
+                const db = createClient();
+                const ids = paymentDetails.map((part) => part.id);
+                setPaymentDetails(null);
+                void act(
+                  () => db.rpc("bulk_delete", { p_ids: ids }),
+                  "Removed reimbursement",
+                  "Couldn’t remove the reimbursement. Check your connection and try again.",
+                  (snap) => db.rpc("restore_rows", { p_rows: snap }),
+                );
+              }}
+            >
+              Remove reimbursement
+            </button>
+          )}
+        </Dialog>
       )}
     </Frame>
   );

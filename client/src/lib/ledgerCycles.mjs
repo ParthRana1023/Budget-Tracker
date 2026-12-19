@@ -53,7 +53,7 @@ export function ledgerCycles({ transactions, schedule, today, lockedThrough = nu
     .map(({ c, entries }) => {
       entries.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
       const sum = (/** @type {string} */ type) =>
-        entries.filter((t) => t.type === type).reduce((s, t) => s + Number(t.amount), 0);
+        entries.filter((t) => t.type === type).reduce((s, t) => s + Number(t.paid_by ? t.my_share : t.amount), 0);
       const when = c.startStr === current.startStr ? "current" : c.startStr === last ? "last" : "older";
       return {
         key: c.startStr,

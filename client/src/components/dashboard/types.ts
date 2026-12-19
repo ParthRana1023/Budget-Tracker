@@ -64,6 +64,13 @@ export interface Tx {
   /** Someone else paid this trip expense (v7); your share of it is my_share. */
   paid_by?: string | null;
   my_share?: number | null;
+  payer_split?: {
+    mode: "equal" | "custom" | "ratio";
+    shares: Record<string, number>;
+    ratios: Record<string, number> | null;
+  } | null;
+  reimbursement_id?: string | null;
+  pay_group?: string | null;
   /** repayment / settlement: the expense it's for. */
   repays?: string | null;
   /** repayment / settlement: who handed the money over, when it isn't the payee. */

@@ -16,7 +16,8 @@ import { inr } from "./money.mjs";
  *   category_id?: string | null, payee?: string | null, shares?: Record<string, number> | null,
  *   goal_cover?: number | null, from_goal?: string | null, from_reserve?: boolean | null,
  *   source?: string | null, created_at?: string, paid_by?: string | null, my_share?: number | null,
- *   repays?: string | null, via?: string | null, payment_method?: string | null, extra?: string | null }} Entry
+ *   repays?: string | null, via?: string | null, payment_method?: string | null, extra?: string | null,
+ *   reimbursement_id?: string | null }} Entry
  */
 
 /** The split row for you; the others are names. */
@@ -237,6 +238,8 @@ export function paymentsFor(ids, entries) {
         t.id !== pid &&
         !cut.has(t.id) &&
         t.payment_method === "offset" &&
+        (t.reimbursement_id ?? null) === (r.reimbursement_id ?? null) &&
+        (t.trip_id ?? null) === (r.trip_id ?? null) &&
         t.type === (r.type === "repayment" ? "settlement" : "repayment") &&
         t.payee === r.payee &&
         t.date === r.date &&

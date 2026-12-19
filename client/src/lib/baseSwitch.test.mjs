@@ -5,6 +5,12 @@ import { buildCycleModel } from "./cycleModel.mjs";
 import { cycleHistory } from "./reports.mjs";
 import { cycleFor, parseLocalDate } from "./periods.mjs";
 
+test("a bill someone else paid converts both the bill and my share", () => {
+  const [entry] = inTodaysBase([{ amount: 120000, my_share: 40000 }], () => "INR", new Map([["INR", 0.01]]), "USD");
+  assert.equal(entry.amount, 1200);
+  assert.equal(entry.my_share, 400);
+});
+
 // INR until 30 Nov, USD from 1 Dec; a pending switch back to INR from 1 Jan was cancelled.
 const settings = {
   currency: "USD",

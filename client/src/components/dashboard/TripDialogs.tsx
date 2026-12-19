@@ -15,7 +15,17 @@ import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
 import DatePicker from "../ui/DatePicker";
 import CardBox from "./popups/CardBox";
-import PeopleSplit, { AddName, CHIP, pill, splitFrom, splitState } from "./PeopleSplit";
+import PeopleSplit, {
+  AddName,
+  CHIP,
+  PaidBySplit,
+  WhoPaid,
+  payerSplitDetails,
+  payerSplitFrom,
+  pill,
+  splitFrom,
+  splitState,
+} from "./PeopleSplit";
 import { CashBox } from "./CashInHand";
 import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
 import {
@@ -598,13 +608,17 @@ export function TripExpenseDialog({
     method: (tx?.payment_method ?? null) as PaymentMethod | null,
     cardId: tx?.card_id ?? liveCards[0]?.id ?? null,
     splitOn: picked0.length > 0,
-    // Who paid (§10): someone else paid → no method or split; your share is myShare.
     who: (tx?.paid_by ? "other" : "me") as "me" | "other",
     paidBy: tx?.paid_by ?? "",
-    myShare: tx?.paid_by
-      ? toField(foreignRow ? Math.round(Number(tx.my_share) / foreignRow.rate) : Number(tx.my_share))
-      : "",
-    people: [...new Set([...trip.people, ...picked0, ...(tx?.paid_by ? [tx.paid_by] : [])])],
+    payerSplit: payerSplitFrom(tx ?? undefined),
+    people: [
+      ...new Set([
+        ...trip.people,
+        ...picked0,
+        ...Object.keys(tx?.payer_split?.shares ?? {}),
+        ...(tx?.paid_by ? [tx.paid_by] : []),
+      ]),
+    ],
     split: splitFrom(tx ?? undefined),
   });
   const [cardMissing, setCardMissing] = useState(false);
@@ -616,7 +630,8 @@ export function TripExpenseDialog({
   const sst = splitState(v, amount, (p) => back[p] ?? 0);
   const sp = sst.sp;
   const other = form.who === "other";
-  const myShare = fx.toBase(form.myShare).amount;
+  const external = payerSplitDetails(form.payerSplit, amount);
+  const myShare = external.mine;
 
   // Trip categories first (made as flexible ones when missing), then the other flexible ones.
   const flex = model.flex;
@@ -644,6 +659,7 @@ export function TripExpenseDialog({
     const paidBy = form.paidBy.trim();
     if (other) {
       if (!paidBy) return setError("Pick who paid.");
+      if (external.problem) return setError(external.problem);
       if (!(myShare > 0)) return setError("Enter your share of it.");
       if (myShare > amount) return setError(`Your share can’t be more than ${inr(amount)}.`);
     } else if (form.splitOn) {
@@ -667,7 +683,7 @@ export function TripExpenseDialog({
           if (c.error) return c;
           category_id = c.data.id;
         }
-        return db.rpc("save_trip_expense", {
+        return db.rpc(other || tx?.paid_by ? "save_payer_expense" : "save_trip_expense", {
           p_id: tx?.id ?? null,
           p_trip: trip.id,
           p: {
@@ -680,6 +696,7 @@ export function TripExpenseDialog({
             card_id,
             paid_by: other ? paidBy : null,
             my_share: other ? myShare : null,
+            ...(other && { payer_split: external.details }),
             ...fx.toBase(form.amount).original,
             shares,
             split_mode: shares ? v.smode : null,
@@ -825,110 +842,22 @@ export function TripExpenseDialog({
           </span>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span id="tx-who" className="eyebrow">
-            Who paid
-          </span>
-          <div role="radiogroup" aria-labelledby="tx-who" className={SEG}>
-            {(
-              [
-                ["me", "I paid"],
-                ["other", "Someone else paid"],
-              ] as const
-            ).map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={form.who === k}
-                onClick={() => set({ who: k })}
-                className="min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 text-sm font-semibold transition-[background,color] duration-200"
-                style={segBtn(form.who === k)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
+        <WhoPaid other={other} onChange={(other) => set({ who: other ? "other" : "me" })} />
         {other ? (
-          <div className="flex flex-col gap-3.5 rounded-[14px] border border-line-2 p-4">
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-semibold">Who paid for it?</span>
-              <div className="flex flex-wrap gap-1.5">
-                {form.people.map((p) => {
-                  const on = form.paidBy === p;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => set({ paidBy: p })}
-                      className={CHIP}
-                      style={pill(on)}
-                    >
-                      {on ? "✓ " : ""}
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-              <AddName
-                id="tx-payer"
-                small
-                self="Pick who paid. If you paid, switch Who paid to Me."
-                onAdd={(n) => {
-                  const known = form.people.find((p) => p.toLowerCase() === n.toLowerCase()) ?? n;
-                  set({ paidBy: known, people: form.people.includes(known) ? form.people : [...form.people, known] });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="tx-share" className="text-sm font-semibold">
-                Your share
-              </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ["Half", 2],
-                    ["A third", 3],
-                    ["All of it", 1],
-                  ] as const
-                ).map(([l, n]) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() =>
-                      set({ myShare: String(Math.round(((parseFloat(form.amount) || 0) / n) * 100) / 100) })
-                    }
-                    className="h-8 cursor-pointer rounded-full border border-line-2 bg-transparent px-3 text-[13px] font-semibold text-ink hover:border-ink-2"
-                  >
-                    {l}
-                  </button>
-                ))}
-                <span className="flex h-10 w-[130px] items-center gap-1 rounded-xl border border-line-2 bg-tile-2 px-3 focus-within:border-lime">
-                  <span className="text-muted">{currencySymbol(fx.currency)}</span>
-                  <input
-                    id="tx-share"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={showTyped(form.myShare)}
-                    onChange={(e) => set({ myShare: cleanAmount(e.target.value) })}
-                    placeholder="0"
-                    className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
-                  />
-                </span>
-              </div>
-              {form.paidBy && myShare > 0 && (
-                <span
-                  className="tabular text-[13px] text-pretty"
-                  style={{ color: myShare > amount ? "var(--danger)" : "var(--ink-2)" }}
-                >
-                  You owe {form.paidBy} {inr(myShare)}. Only your share counts toward the trip; paying it back later
-                  doesn’t count again.
-                </span>
-              )}
-            </div>
-          </div>
+          <PaidBySplit
+            id="tx-external"
+            amount={amount}
+            payer={form.paidBy}
+            people={form.people}
+            value={form.payerSplit}
+            onChange={(p) =>
+              set({
+                ...(p.payer && { paidBy: p.payer }),
+                ...(p.people && { people: p.people }),
+                ...(p.value && { payerSplit: p.value }),
+              })
+            }
+          />
         ) : (
           <>
             <MethodPicker id="tx-method" value={form.method} onChange={(method) => set({ method })} />

@@ -70,7 +70,7 @@ export const otherBases = (list, baseOf, base = baseCurrency()) => [
 /**
  * Rows made in another base, converted into today's base at `rates`. Rows without a rate yet
  * are left as they are until it loads.
- * @template {{ amount: number }} T
+ * @template {{ amount: number, my_share?: number | null }} T
  * @param {T[]} list @param {(row: T) => string | null | undefined} baseOf @param {Map<string, number>} rates
  * @param {string} [base]
  * @returns {Array<T & { recorded_amount?: number, recorded_currency?: string }>}
@@ -83,6 +83,7 @@ export function inTodaysBase(list, baseOf, rates, base = baseCurrency()) {
     return {
       ...row,
       amount: convert(Number(row.amount), c, /** @type {number} */ (rate), base),
+      ...(row.my_share != null && { my_share: convert(Number(row.my_share), c, /** @type {number} */ (rate), base) }),
       recorded_amount: Number(row.amount),
       recorded_currency: c,
     };

@@ -14,7 +14,14 @@ import Dialog from "../../ui/Dialog";
 import type { Trip, Tx } from "../types";
 import { backByTx, deleteArgs, EVERYDAY, owedBy, tiedExtras } from "@/lib/trips.mjs";
 import { useExtraChoice } from "../ExtraChoice";
-import PeopleSplit, { splitFrom, splitState } from "../PeopleSplit";
+import PeopleSplit, {
+  PaidBySplit,
+  WhoPaid,
+  payerSplitDetails,
+  payerSplitFrom,
+  splitFrom,
+  splitState,
+} from "../PeopleSplit";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
 import {
@@ -69,8 +76,14 @@ export default function EditEntryDialog({
     method: entry.payment_method === "offset" ? null : (entry.payment_method ?? null),
     cardId: entry.card_id ?? ctx.cards.find((c) => !c.archived_at)?.id ?? null,
     owe: !!entry.shares && Object.keys(entry.shares).length > 0,
+    other: !!entry.paid_by,
+    payer: entry.paid_by ?? "",
+    payerSplit: payerSplitFrom(entry),
     people: [
       ...new Set([
+        ...(ctx.people ?? []).map((p) => p.name),
+        ...Object.keys(entry.payer_split?.shares ?? {}),
+        ...(entry.paid_by ? [entry.paid_by] : []),
         ...Object.keys(entry.shares ?? {}),
         ...owedBy(EVERYDAY as unknown as Trip, ctx.transactions)
           .filter((p) => p.left > 0)
@@ -92,8 +105,17 @@ export default function EditEntryDialog({
   // A split keeps its parts (rescaled to a new amount) until another category is picked.
   const keepsSplit = !!entry.split?.length && form.categoryId === (entry.category_id ?? "");
   // Not for trip expenses (the trip's own dialog), goal or reserve payments, or category splits.
+  const canChoosePayer =
+    isExpense &&
+    !entry.trip_id &&
+    !entry.from_goal &&
+    !entry.from_reserve &&
+    !entry.split?.length &&
+    !entry.external_id?.startsWith("recurring:");
   const canOwe =
-    isExpense && !entry.trip_id && !entry.from_goal && !entry.from_reserve && !entry.paid_by && !entry.split?.length;
+    !form.other && isExpense && !entry.trip_id && !entry.from_goal && !entry.from_reserve && !entry.split?.length;
+  const payerWrite = canChoosePayer && (form.other || !!entry.paid_by);
+  const external = payerSplitDetails(form.payerSplit, amount);
   const back = canOwe ? (backByTx(EVERYDAY as unknown as Trip, ctx.transactions).back[entry.id] ?? {}) : {};
   const owed = splitState(form.owed, amount, (p) => back[p] ?? 0);
   const shares = canOwe && form.owe ? owed.sp.shares : null;
@@ -106,6 +128,11 @@ export default function EditEntryDialog({
         category_id: isExpense ? form.categoryId || null : entry.category_id,
         split: keepsSplit && amount > 0 ? rescaleSplit(entry.split!, amount) : null,
         ...(canOwe && { shares }),
+        ...(payerWrite && {
+          paid_by: form.other ? form.payer : null,
+          my_share: form.other ? external.mine : null,
+          shares,
+        }),
       },
     ],
     entry.id,
@@ -113,6 +140,49 @@ export default function EditEntryDialog({
 
   const restore = async () => {
     const db = createClient();
+    if (payerWrite) {
+      const {
+        amount,
+        date,
+        category_id,
+        note,
+        payee,
+        paid_by,
+        my_share,
+        payer_split,
+        payment_method,
+        card_id,
+        original_amount,
+        original_currency,
+        fx_date,
+        fx_rate,
+        shares,
+        split_mode,
+        split_ratios,
+      } = entry;
+      return db
+        .from("transactions")
+        .update({
+          amount,
+          date,
+          category_id,
+          note,
+          payee,
+          paid_by,
+          my_share,
+          payer_split,
+          payment_method,
+          card_id,
+          original_amount,
+          original_currency,
+          fx_date,
+          fx_rate,
+          shares,
+          split_mode,
+          split_ratios,
+        })
+        .eq("id", entry.id);
+    }
     // Shares first, as in submit: the amount check reads them.
     if (canOwe) {
       const u = await db
@@ -147,10 +217,12 @@ export default function EditEntryDialog({
 
   const submit = () => {
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
-    if (form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
+    if (!form.other && form.method === "cash" && notWhole(amount)) return setError(CASH_WHOLE);
     if (form.date < ctx.earliest || form.date > today)
       return setError("Pick a date from last cycle’s first day up to today.");
-    if (isExpense && form.method === "credit_card" && !cardId) return setCardMissing(true);
+    if (!form.other && isExpense && form.method === "credit_card" && !cardId) return setCardMissing(true);
+    if (payerWrite && form.other && (!form.payer || external.problem))
+      return setError(!form.payer ? "Pick who paid." : external.problem);
     if (canOwe && form.owe && owed.problem) return setError(owed.problem);
     const paidBack = Object.keys(back).find((p) => back[p] > 0);
     if (canOwe && !form.owe && paidBack)
@@ -168,6 +240,28 @@ export default function EditEntryDialog({
     const supabase = createClient();
     save(
       async () => {
+        if (payerWrite)
+          return supabase.rpc("save_payer_expense", {
+            p_id: entry.id,
+            p_trip: null,
+            p: {
+              amount,
+              date: form.date,
+              category_id: form.categoryId || null,
+              note: form.note.trim() || entry.note,
+              payee: form.payee.trim() || null,
+              payment_method: form.other ? null : form.method,
+              card_id: form.other ? null : cardId,
+              paid_by: form.other ? form.payer : null,
+              my_share: form.other ? external.mine : null,
+              payer_split: form.other ? external.details : null,
+              original_amount: originalMinor,
+              original_currency: cur,
+              fx_rate: entry.fx_rate,
+              fx_date: entry.fx_date,
+              ...owedCols,
+            },
+          });
         // Shares first: the amount check below reads them.
         if (owedCols) {
           const u = await supabase.from("transactions").update(owedCols).eq("id", entry.id);
@@ -307,6 +401,23 @@ export default function EditEntryDialog({
             </Labeled>
           )}
         </div>
+        {canChoosePayer && <WhoPaid other={form.other} onChange={(other) => set({ other })} />}
+        {canChoosePayer && form.other && (
+          <PaidBySplit
+            id="ed-external"
+            amount={amount}
+            payer={form.payer}
+            people={form.people}
+            value={form.payerSplit}
+            onChange={(p) =>
+              set({
+                ...(p.payer && { payer: p.payer }),
+                ...(p.people && { people: p.people }),
+                ...(p.value && { payerSplit: p.value }),
+              })
+            }
+          />
+        )}
         {canOwe && (
           <SwitchRow
             title="Others owe me part of this"
@@ -324,7 +435,7 @@ export default function EditEntryDialog({
             />
           </SwitchRow>
         )}
-        {isExpense && (
+        {isExpense && !form.other && (
           <MethodPicker
             id="ed-method"
             value={form.method}
@@ -332,7 +443,7 @@ export default function EditEntryDialog({
             hint="Tracking only: it doesn’t change any numbers."
           />
         )}
-        {isExpense && form.method === "credit_card" && (
+        {isExpense && !form.other && form.method === "credit_card" && (
           <CardBox
             ctx={ctx}
             id="ed-card"

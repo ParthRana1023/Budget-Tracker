@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { groupLedgerPayments } from "./ledgerPayments.mjs";
+import { bankEntries, cashSign } from "./cash.mjs";
+
+test("one reimbursement row shows the actual payment, excluding offsets", () => {
+  const rows = [
+    { id: "a", reimbursement_id: "payment", type: "repayment", payee: "Riya", amount: 80000, payment_method: "upi" },
+    {
+      id: "b",
+      reimbursement_id: "payment",
+      type: "repayment",
+      payee: "Arjun",
+      via: "Riya",
+      amount: 20000,
+      payment_method: "upi",
+    },
+    { id: "c", reimbursement_id: "payment", type: "settlement", payee: "Riya", amount: 5000, payment_method: "offset" },
+    { id: "d", type: "repayment", payee: "Riya", amount: 15000 },
+  ];
+  const visible = groupLedgerPayments(rows);
+  assert.equal(visible.length, 2);
+  assert.equal(visible[0].amount, 100000);
+  assert.equal(visible[0].payee, "Riya");
+  assert.equal(visible[0].paymentRows.length, 3);
+  assert.equal(visible[1].id, "d");
+});
+
+test("cash settlements move the wallet only when cash tracking is active", () => {
+  const payment = { id: "s", date: "2026-12-19", type: "settlement", amount: 40000, payment_method: "cash" };
+  assert.equal(cashSign(payment), -1);
+  assert.deepEqual(bankEntries([payment], { cash_from: "2026-12-18" }), []);
+});
+
+test("allocations from People display as one outgoing payment", () => {
+  const rows = [
+    { id: "a", pay_group: "people", type: "settlement", payee: "Riya", amount: 15000 },
+    { id: "b", pay_group: "people", type: "settlement", payee: "Riya", amount: 20000 },
+  ];
+  const [payment] = groupLedgerPayments(rows);
+  assert.equal(payment.amount, 35000);
+  assert.deepEqual(payment.paymentRows, rows);
+});

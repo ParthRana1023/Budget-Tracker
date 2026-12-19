@@ -14,6 +14,7 @@ export type PopupContext = {
   model: ReturnType<typeof buildCycleModel>;
   categories: Category[];
   transactions: Tx[];
+  people?: { name: string }[];
   recurringItems: RecurringItem[];
   /** Credit cards, archived ones included (their entries keep pointing at them). */
   cards: CreditCard[];
