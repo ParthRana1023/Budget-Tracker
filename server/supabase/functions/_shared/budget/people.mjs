@@ -15,7 +15,7 @@ import { cycleFor } from "./periods.mjs";
  *   people: string[], shares: Record<string, number>, mine: number, start: string, end?: string | null,
  *   paused?: string[] | null, changes?: Array<{ from: string, shares: Record<string, number>, mine: number }> | null }} RecSplit
  * @typedef {import("./trips.mjs").Entry & { note?: string | null, external_id?: string | null,
- *   pay_group?: string | null }} Tx
+ *   pay_group?: string | null, recorded_currency?: string, updated_at?: string }} Tx
  * @typedef {{ id: string, tx: Tx, name: string, ctx: string, rule: string | null, cycle: string | null,
  *   date: string, note: string, total: number, kind: "owed" | "owe", amount: number, left: number }} Item
  * @typedef {{ id: string, name: string, dir: "in" | "out", date: string, amount: number, pm: string,
@@ -362,6 +362,27 @@ export function settleRows(items, f, money) {
     });
   }
   return { rows, total: rows.reduce((s, r) => s + Number(r.amount), 0) };
+}
+
+/** Remainders on the selected, editable expenses only. A waiver changes the share, never the payment.
+ * @param {Item[]} items @param {Array<{ item: string, amount: number }>} picks @param {string} from
+ */
+export function settlementRemainder(items, picks, from) {
+  /** @type {Map<string, { id: string, expected_updated_at?: string, shares?: Record<string, number>, my_share?: number }>} */
+  const changes = new Map();
+  let amount = 0;
+  for (const { item, amount: paid } of picks) {
+    const i = items.find((x) => x.id === item);
+    if (!i || i.tx.type !== "expense" || i.date < from || i.tx.recorded_currency || paid <= 0 || paid >= i.left)
+      continue;
+    const remainder = i.left - paid;
+    const change = changes.get(i.tx.id) ?? { id: i.tx.id, expected_updated_at: i.tx.updated_at };
+    if (i.kind === "owe") change.my_share = i.amount - remainder;
+    else change.shares = { ...(change.shares ?? i.tx.shares), [i.name]: i.amount - remainder };
+    changes.set(i.tx.id, change);
+    amount += remainder;
+  }
+  return { amount, changes: [...changes.values()] };
 }
 
 const dateOf = (/** @type {string} */ d) =>

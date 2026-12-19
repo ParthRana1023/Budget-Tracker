@@ -16,6 +16,7 @@ import {
   isSelf,
   setSelfName,
   settleRows,
+  settlementRemainder,
   cycleShift,
   cycleMonth,
   editSplit,
@@ -25,6 +26,31 @@ import {
 const ELEC = "11111111-1111-4111-8111-111111111111";
 const NET = "22222222-2222-4222-8222-222222222222";
 const money = (/** @type {number} */ n) => `₹${n}`;
+
+test("waiving a remainder changes only the selected editable shares, in either direction", () => {
+  const date = "2026-12-19";
+  const charges = [
+    { id: "in", type: "expense", amount: 20040, date, shares: { Riya: 10020, Meera: 5000 } },
+    { id: "out", type: "expense", amount: 10005, date, paid_by: "Riya", my_share: 5005 },
+    { id: "closed", type: "expense", amount: 2000, date: "2026-11-15", shares: { Riya: 500 } },
+    { id: "old-base", type: "expense", amount: 2000, date, shares: { Riya: 500 }, recorded_currency: "USD" },
+  ];
+  const items = peopleItems(charges);
+  const round = (id, amount, name = "Riya") => ({ item: `${id}|${name}`, amount });
+  const result = settlementRemainder(
+    items,
+    [round("in", 10000), round("out", 5000), round("closed", 490), round("old-base", 490)],
+    "2026-12-01",
+  );
+  assert.equal(result.amount, 25);
+  assert.deepEqual(
+    result.changes.map(({ expected_updated_at, ...change }) => change),
+    [
+      { id: "in", shares: { Riya: 10000, Meera: 5000 } },
+      { id: "out", my_share: 5000 },
+    ],
+  );
+});
 
 // Rohan: Goa trip (he owes 3200 for the Airbnb, paid back; you owe 2000 for parasailing), an
 // everyday concert (owes 1900, paid 900), Electricity split every month (Oct open), and ACT

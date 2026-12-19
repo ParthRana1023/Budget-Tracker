@@ -74,6 +74,27 @@ test("People: balances, settle up, add, keep apart and notes", async ({ page }) 
   await expect(person.locator(".eyebrow").first()).toHaveText("Colleague");
 });
 
+test("People can waive a fractional remainder and undo the whole settlement", async ({ page }) => {
+  await setUpAccount(page);
+  await splitExpense(page, "200.40", "Dinner", "Riya");
+  await page.goto("/people?p=Riya");
+  const person = page.getByTestId("person");
+  await person.getByRole("button", { name: "Settle up" }).click();
+  const settle = page.getByRole("dialog", { name: "Settle up with Riya" });
+  await settle.getByRole("checkbox", { name: /Dinner.*₹100\.20/ }).click();
+  await settle.getByLabel("Amount for Dinner").fill("100");
+  await expect(settle).toContainText("₹0.20 stays open");
+  const waive = settle.getByRole("switch", { name: "Waive the remaining ₹0.20" });
+  await expect(waive).toHaveAttribute("aria-checked", "false");
+  await waive.click();
+  await settle.getByRole("button", { name: "Record ₹100" }).click();
+  const saved = toast(page, "Got ₹100 from Riya · ₹0.20 waived");
+  await expect(saved).toBeVisible();
+  await expect(person.getByRole("button", { name: "All settled" })).toBeDisabled();
+  await saved.getByRole("button", { name: "Undo" }).click();
+  await expect(person.getByRole("button", { name: "Settle up" })).toBeEnabled();
+});
+
 test("People: a recurring split's months, one-tap settle and Pause a month", async ({ page }) => {
   await setUpAccount(page);
   await splitExpense(page, "1500", "Gym", "Rohan", true);

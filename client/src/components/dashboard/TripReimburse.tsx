@@ -7,9 +7,12 @@
 // payment settles them, their share dropping to what they paid (lib/trips.mjs forgiveShares). With trip EVERYDAY
 // (lib/trips.mjs) it's the Ledger's: money others owe you on everyday expenses, paid back to you only.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
+import { currencySymbol, formatTrimmed, inr, showTyped } from "@/lib/money.mjs";
+import { shortDate } from "@/lib/cycle.mjs";
+import { peopleItems } from "@/lib/people.mjs";
 import { backByTx, forgiveMine, forgiveShares, outByTx, reimburse, tripPeople } from "@/lib/trips.mjs";
 import Dialog from "../ui/Dialog";
 import DatePicker from "../ui/DatePicker";
@@ -82,6 +85,7 @@ export default function ReimburseDialog({
   const [dir, setDir] = useState<Dir>("in");
   const [person, setPerson] = useState("");
   const [amt, setAmt] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [offset, setOffset] = useState(true);
   const [forgive, setForgive] = useState(false);
   const [extra, setExtra] = useState<Extra>("others");
@@ -95,6 +99,11 @@ export default function ReimburseDialog({
 
   const trip = state?.trip;
   const tx = state?.tx;
+  const ledgerOpen = !!state && !trip?.id;
+  const openItems = useMemo(
+    () => (ledgerOpen ? peopleItems(entries.filter((entry) => !entry.trip_id)).filter((item) => item.left > 0) : []),
+    [entries, ledgerOpen],
+  );
   const single = !!tx;
   const ps = trip ? tripPeople(trip, entries) : [];
   const me = ps.find((p) => p.name === person);
@@ -120,6 +129,7 @@ export default function ReimburseDialog({
         : (ps.find((q) => q.name === p) ?? ps.find((q) => q.left > 0) ?? ps[0]);
     setDir(d);
     setPerson(x?.name ?? "");
+    setSelectedIds([]);
     setAmt(x ? fill(d, x.name, true) : "");
     setOffset(true);
     setForgive(false);
@@ -139,11 +149,13 @@ export default function ReimburseDialog({
 
   const a = paise(amt);
   const out = dir === "out";
+  const selected = openItems.filter((item) => selectedIds.includes(item.id) && item.name === person);
+  const selectedTotal = selected.reduce((sum, item) => sum + item.left, 0);
   const base = out ? (single ? onTx("out", person) : (me?.oLeft ?? 0)) : 0;
   const netOn = out && !!me && me.left > 0 && base > 0;
   const off = netOn && offset ? Math.min(me.left, base) : 0;
   // Paid past all that's owed between you and them (either way).
-  const over = !me ? 0 : out ? Math.max(0, a + off - me.oLeft) : Math.max(0, a - me.left);
+  const over = !me || selectedIds.length ? 0 : out ? Math.max(0, a + off - me.oLeft) : Math.max(0, a - me.left);
   // Who else the extra can cover: others who owe you (in), or others you owe (out, header only).
   const othersOwe = ps.filter((p) => p.name !== person && (out ? !single && p.oLeft > 0 : p.left > 0));
   const modes: Extra[] = [
@@ -167,7 +179,22 @@ export default function ReimburseDialog({
     extra: mode,
     cover: coverPaise,
   };
-  const plan = person && (a > 0 || off > 0) ? reimburse(trip, entries, opts) : null;
+  const planPayment = (): ReturnType<typeof reimburse> => {
+    if (!selectedIds.length) return reimburse(trip, entries, opts);
+    if (selected.length !== selectedIds.length) return { error: "An expense has changed. Pick the expenses again." };
+    if (a <= 0) return { error: "Enter an amount above zero." };
+    if (a > selectedTotal) return { error: `Only ${formatTrimmed(selectedTotal)} is owed on the selected expenses.` };
+    let remaining = a;
+    const rows = selected.flatMap((item) => {
+      const amount = Math.min(item.left, remaining);
+      remaining -= amount;
+      return amount > 0
+        ? [{ type: "repayment" as const, payee: person, amount, payment_method: how, repays: item.tx.id }]
+        : [];
+    });
+    return { rows, parts: [[person, a]], netted: 0, rest: (me?.left ?? 0) - a, over: 0 };
+  };
+  const plan = person && (a > 0 || off > 0) ? planPayment() : null;
   const got = new Map<string, number>(plan && plan.error === undefined ? plan.parts : []);
   const list = out ? ps.filter((p) => p.owe > 0) : trip.id ? ps : ps.filter((p) => p.owed > 0);
   const totalLeft = ps.reduce((s, p) => s + (out ? p.oLeft : p.left), 0);
@@ -182,14 +209,17 @@ export default function ReimburseDialog({
     plan && plan.error === undefined && a > 0
       ? out
         ? forgiveMine(trip, entries, rowsOf(plan.rows), person, fzOpts)
-        : forgiveShares(trip, entries, rowsOf(plan.rows), person, fzOpts)
+        : forgiveShares(trip, entries, rowsOf(plan.rows), person, {
+            ...fzOpts,
+            txIds: selected.length ? selected.map((item) => item.tx.id) : undefined,
+          })
       : null;
   const canForgive = !!fz && fz.amount > 0;
 
   const save = async () => {
     if (!person) return setErr(out ? "Pick who you paid." : "Pick who paid you back.");
     if (a > 0 && how === "cash" && notWhole(a)) return setErr(CASH_WHOLE);
-    const r = reimburse(trip, entries, opts);
+    const r = planPayment();
     if (r.error !== undefined) return setErr(r.error);
     const note = (p: string) => (out ? `Paid ${p} back` : `${p} paid you back`);
     const reimbursementId = crypto.randomUUID();
@@ -210,58 +240,56 @@ export default function ReimburseDialog({
     }));
     const fzNow = forgive && canForgive ? fz : null;
     const msg = out
-      ? `${a ? `Paid ${r.parts.length > 1 ? inr(a) : `${person} ${inr(a)}`}` : `Netted out with ${person}`}${r.parts.length > 1 ? ` · covers ${r.parts.map(([p, v]) => `${p} ${inr(v)}`).join(", ")}` : ""}${r.netted ? ` · ${inr(r.netted)} netted` : ""}${r.rest - (fzNow?.amount ?? 0) > 0 ? ` · ${inr(r.rest - (fzNow?.amount ?? 0))} still to pay` : " · all square"}${fzNow ? ` · ${inr(fzNow.amount)} rounded off` : ""}${r.over > 0 && mode === "owe" ? ` · ${person} owes you ${inr(r.over)} back` : ""}`
+      ? `${a ? `Paid ${r.parts.length > 1 ? formatTrimmed(a) : `${person} ${formatTrimmed(a)}`}` : `Netted out with ${person}`}${r.parts.length > 1 ? ` · covers ${r.parts.map(([p, v]) => `${p} ${formatTrimmed(v)}`).join(", ")}` : ""}${r.netted ? ` · ${formatTrimmed(r.netted)} netted` : ""}${r.rest - (fzNow?.amount ?? 0) > 0 ? ` · ${formatTrimmed(r.rest - (fzNow?.amount ?? 0))} still to pay` : " · all square"}${fzNow ? ` · ${formatTrimmed(fzNow.amount)} rounded off` : ""}${r.over > 0 && mode === "owe" ? ` · ${person} owes you ${formatTrimmed(r.over)} back` : ""}`
       : r.parts.length === 1 && r.parts[0][0] === person
         ? r.rest > 0
-          ? `Got ${inr(a)} from ${person}${tx ? ` for ${tx.note || "it"}` : ""} · ${inr(r.rest)} to go`
+          ? `Got ${formatTrimmed(a)} from ${person}${tx && !selected.length ? ` for ${tx.note || "it"}` : ""} · ${formatTrimmed(r.rest)} to go`
           : `${person} is settled`
-        : `Got ${inr(a)} from ${person} · covers ${r.parts.map(([p, v]) => `${p === person ? "their own " : `${p} `}${inr(v)}`).join(", ")}`;
+        : `Got ${formatTrimmed(a)} from ${person} · covers ${r.parts.map(([p, v]) => `${p === person ? "their own " : `${p} `}${formatTrimmed(v)}`).join(", ")}`;
     const kept = !out && r.over > 0 && mode !== "others";
     const msgAll =
       fzNow && !out
         ? r.parts.length === 1 && r.parts[0][0] === person
-          ? `${person} is settled · ${inr(fzNow.amount)} forgiven`
-          : `${msg} · ${inr(fzNow.amount)} forgiven`
+          ? selected.length && r.rest > fzNow.amount
+            ? `Got ${formatTrimmed(a)} from ${person} · ${formatTrimmed(fzNow.amount)} forgiven`
+            : `${person} is settled · ${formatTrimmed(fzNow.amount)} forgiven`
+          : `${msg} · ${formatTrimmed(fzNow.amount)} forgiven`
         : kept
-          ? `${r.parts.length ? `${person} is settled` : `Got ${inr(a)} from ${person}`} · ${mode === "owe" ? `you owe them ${inr(r.over)} back` : `${inr(r.over)} extra kept`}`
+          ? `${r.parts.length ? `${person} is settled` : `Got ${formatTrimmed(a)} from ${person}`} · ${mode === "owe" ? `you owe them ${formatTrimmed(r.over)} back` : `${formatTrimmed(r.over)} extra kept`}`
           : msg;
     setBusy(true);
     const db = createClient();
-    await act(
+    const saved = await act(
       async () => {
-        const res = await db.from("transactions").insert(rows).select("id");
-        if (res.error) return { error: res.error };
-        const ids = (res.data ?? []).map((x) => x.id as string);
-        if (!fzNow) return { error: null, data: { ids } };
-        // Their shares drop to what's paid; if that fails, the payment goes too.
-        const f = await db.rpc("set_shares", { p: fzNow.changes });
-        if (f.error) {
-          await db.from("transactions").delete().in("id", ids);
-          return { error: f.error };
+        if (fzNow) {
+          const changes = fzNow.changes.map((change) => ({
+            ...change,
+            expected_updated_at: entries.find((entry) => entry.id === change.id)?.updated_at,
+          }));
+          return db.rpc("save_rounded_reimbursement", { p_rows: rows, p_shares: changes });
         }
-        return { error: null, data: { ids, old: f.data } };
+        const res = await db.from("transactions").insert(rows).select("id");
+        return { error: res.error, data: { ids: (res.data ?? []).map((entry) => entry.id as string) } };
       },
       msgAll,
       FAIL,
       async (d) => {
         const { ids, old } = d as { ids: string[]; old?: unknown };
-        if (old) {
-          const u = await db.rpc("set_shares", { p: old });
-          if (u.error) return u;
-        }
+        if (old) return db.rpc("save_rounded_reimbursement", { p_rows: [], p_shares: old, p_remove: ids });
         return db.from("transactions").delete().in("id", ids);
       },
     );
     setBusy(false);
-    onClose();
+    if (saved) onClose();
   };
 
   // Under the amount, linked to an expense (Dashboard handoff: "For Dinner. Anything more goes to…").
-  const linkNote = single
-    ? out
-      ? `For ${tx.note || "this expense"}. Anything more goes to what you owe ${person} on other expenses.`
-      : `For ${tx.note || "this expense"}. Anything more goes to ${person}’s other shares, then to others who owe you.`
-    : "";
+  const linkNote =
+    single && !selectedIds.length
+      ? out
+        ? `For ${tx.note || "this expense"}. Anything more goes to what you owe ${person} on other expenses.`
+        : `For ${tx.note || "this expense"}. Anything more goes to ${person}’s other shares, then to others who owe you.`
+      : "";
   const safe = ctx.model.safe;
   const days = ctx.period.daysRemaining;
 
@@ -307,7 +335,15 @@ export default function ReimburseDialog({
       }
       title={single ? (out ? `Pay back ${person}` : `From ${person}`) : "Record reimbursement"}
       onSubmit={() => void save()}
-      submitLabel={out ? (a > 0 ? `Record ${inr(a)} paid` : "Net it out") : a > 0 ? `Record ${inr(a)}` : "Record"}
+      submitLabel={
+        out
+          ? a > 0
+            ? `Record ${formatTrimmed(a)} paid`
+            : "Net it out"
+          : a > 0
+            ? `Record ${formatTrimmed(a)}`
+            : "Record"
+      }
       busy={busy}
     >
       {!single && trip.id && (
@@ -327,6 +363,7 @@ export default function ReimburseDialog({
         value={amt}
         onChange={(v) => {
           setAmt(v);
+          setForgive(false);
           setCover(null);
           setErr("");
         }}
@@ -341,23 +378,25 @@ export default function ReimburseDialog({
       {canForgive &&
         toggle(
           "reimb-forgive",
-          out ? `${person} let the other ${inr(fz!.amount)} go` : `Forgive the other ${inr(fz!.amount)}`,
+          out
+            ? `${person} let the other ${formatTrimmed(fz!.amount)} go`
+            : `Forgive the other ${formatTrimmed(fz!.amount)}`,
           out
             ? forgive
               ? `You’re settled with ${person}. Your share drops to what you paid.`
-              : `Off: you still owe ${person} ${inr(fz!.amount)}.`
+              : `Off: you still owe ${person} ${formatTrimmed(fz!.amount)}.`
             : forgive
-              ? `${person} is settled. Their share drops to what they paid; the ${inr(fz!.amount)} counts as yours.`
-              : `Off: ${person} still owes ${inr(fz!.amount)}.`,
+              ? `${person} is settled. Their share drops to what they paid; the ${formatTrimmed(fz!.amount)} counts as yours.`
+              : `Off: ${person} still owes ${formatTrimmed(fz!.amount)}.`,
           forgive,
           () => setForgive(!forgive),
         )}
       {over > 0 && (
         <div className="flex flex-col gap-2.5">
-          <span className="eyebrow">The extra {inr(over)}</span>
+          <span className="eyebrow">The extra {formatTrimmed(over)}</span>
           {modes.length > 1 && (
             <Segmented
-              label={`The extra ${inr(over)}`}
+              label={`The extra ${formatTrimmed(over)}`}
               value={mode}
               options={modes.map(
                 (m) =>
@@ -390,7 +429,7 @@ export default function ReimburseDialog({
                         {p.name}
                       </label>
                       <span className="tabular text-xs text-muted">
-                        {out ? `you owe ${inr(p.oLeft)}` : `owes ${inr(p.left)}`}
+                        {out ? `you owe ${formatTrimmed(p.oLeft)}` : `owes ${formatTrimmed(p.left)}`}
                       </span>
                     </span>
                     <span className="flex h-10 w-[130px] items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 focus-within:border-lime">
@@ -419,12 +458,12 @@ export default function ReimburseDialog({
             {out
               ? mode === "others"
                 ? `${person} passes it on: what you owe them drops by what it covers.`
-                : `${person} will owe you ${inr(over)}. Record it when they pay you back.`
+                : `${person} will owe you ${formatTrimmed(over)}. Record it when they pay you back.`
               : mode === "others"
                 ? `Their shares drop by what it covers. Who owes ${person} for it isn’t tracked here.`
                 : mode === "owe"
-                  ? `You’ll owe ${person} ${inr(over)}. Pay it back with ${trip.id ? "I paid back" : "Pay back"}, or net it out against what they owe you next.`
-                  : `${inr(over)} is yours: the balance goes up, safe to spend doesn’t change, and nobody owes anything for it.`}
+                  ? `You’ll owe ${person} ${formatTrimmed(over)}. Pay it back with ${trip.id ? "I paid back" : "Pay back"}, or net it out against what they owe you next.`
+                  : `${formatTrimmed(over)} is yours: the balance goes up, safe to spend doesn’t change, and nobody owes anything for it.`}
           </span>
         </div>
       )}
@@ -432,12 +471,12 @@ export default function ReimburseDialog({
         <span className="flex flex-col gap-1">
           <span className="eyebrow">{out ? "You owe in total" : "Owed to you in total"}</span>
           <span className="tabular font-serif text-[34px] leading-none">
-            <CountUp text={inr(totalLeft)} />
+            <CountUp text={formatTrimmed(totalLeft)} />
           </span>
         </span>
         <span className="tabular text-right text-[13px] text-ink-2">
           {totalLeft > 0
-            ? `${out ? "to" : "from"} ${owing} ${owing === 1 ? "person" : "people"}${totalDone ? ` · ${inr(totalDone)} ${out ? "paid" : "back"} so far` : ""}`
+            ? `${out ? "to" : "from"} ${owing} ${owing === 1 ? "person" : "people"}${totalDone ? ` · ${formatTrimmed(totalDone)} ${out ? "paid" : "back"} so far` : ""}`
             : out
               ? "You’re all square"
               : "Nobody owes you right now"}
@@ -455,10 +494,10 @@ export default function ReimburseDialog({
               const rest = (out ? p.oLeft : p.left) - d;
               const st = out
                 ? rest > 0
-                  ? [`you owe ${inr(rest)}`, "var(--warn)"]
+                  ? [`you owe ${formatTrimmed(rest)}`, "var(--warn)"]
                   : ["settled", "var(--lime-text)"]
                 : rest > 0
-                  ? [`owes ${inr(rest)}`, "var(--muted)"]
+                  ? [`owes ${formatTrimmed(rest)}`, "var(--muted)"]
                   : p.owed > 0
                     ? ["settled", "var(--lime-text)"]
                     : ["owes nothing", "var(--muted)"];
@@ -471,6 +510,7 @@ export default function ReimburseDialog({
                   onClick={() => {
                     if (single && out) return;
                     setPerson(p.name);
+                    setSelectedIds([]);
                     setForgive(false);
                     setAmt(fill(dir, p.name, offset));
                     setErr("");
@@ -483,7 +523,7 @@ export default function ReimburseDialog({
                 >
                   <span className="flex items-baseline gap-1.5 text-sm font-semibold">
                     {p.name}
-                    {d > 0 && <span className="tabular text-xs font-bold text-lime-text">−{inr(d)}</span>}
+                    {d > 0 && <span className="tabular text-xs font-bold text-lime-text">−{formatTrimmed(d)}</span>}
                   </span>
                   <span className="tabular text-xs" style={{ color: st[1] }}>
                     {st[0]}
@@ -494,12 +534,80 @@ export default function ReimburseDialog({
           )}
         </div>
       </div>
+      {(["owed", "owe"] as const).map((kind) => {
+        const items = openItems.filter((item) => item.name === person && item.kind === kind);
+        if (!items.length) return null;
+        const heading = kind === "owed" ? `${person} owes you` : `You owe ${person}`;
+        return (
+          <section key={kind} aria-label={heading} className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="eyebrow m-0">{heading}</h3>
+              {!out && kind === "owed" && (
+                <span aria-live="polite" className="tabular text-xs text-muted">
+                  {selected.length ? `${formatTrimmed(selectedTotal)} selected` : ""}
+                </span>
+              )}
+            </div>
+            <ul className="m-0 list-none divide-y divide-line rounded-[14px] border border-line p-0">
+              {items.map((item) => {
+                const checked = selectedIds.includes(item.id);
+                const content = (
+                  <>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-sm font-semibold wrap-break-word">{item.note || "Shared expense"}</span>
+                      <span className="text-xs text-muted">
+                        {shortDate(item.date)}
+                        {item.tx.id === tx?.id ? " · This expense" : ""}
+                      </span>
+                    </span>
+                    <span className="tabular shrink-0 text-sm">{formatTrimmed(item.left)}</span>
+                  </>
+                );
+                return (
+                  <li key={item.id}>
+                    {!out && kind === "owed" && item.tx.type === "expense" ? (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2.5 text-left text-ink hover:bg-tile-2"
+                        onClick={() => {
+                          const next = checked ? selectedIds.filter((id) => id !== item.id) : [...selectedIds, item.id];
+                          const total = openItems.reduce((sum, row) => sum + (next.includes(row.id) ? row.left : 0), 0);
+                          setSelectedIds(next);
+                          setAmt(total ? toField(total) : "");
+                          setForgive(false);
+                          setCover(null);
+                          setErr("");
+                        }}
+                      >
+                        <span
+                          aria-hidden
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${checked ? "border-lime bg-lime" : "border-line-2"}`}
+                        >
+                          {checked && <Check size={14} className="text-lime-ink" />}
+                        </span>
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3 px-3 py-2.5">{content}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
         <DatePicker
           id="reimb-date"
           label={out ? "Paid on" : "Received on"}
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setForgive(false);
+          }}
           today={ctx.today}
           min={ctx.earliest}
           max={ctx.today}
@@ -515,10 +623,11 @@ export default function ReimburseDialog({
         toggle(
           "reimb-net",
           `Net out what ${person} owes you`,
-          `${person} owes you ${inr(me.left)}${trip.id ? " for this trip" : ""}. ${inr(Math.min(me.left, base))} of it cancels against what you owe, so you only pay the rest.`,
+          `${person} owes you ${formatTrimmed(me.left)}${trip.id ? " for this trip" : ""}. ${formatTrimmed(Math.min(me.left, base))} of it cancels against what you owe, so you only pay the rest.`,
           offset,
           () => {
             setOffset(!offset);
+            setForgive(false);
             setAmt(fill(dir, person, !offset));
           },
         )}

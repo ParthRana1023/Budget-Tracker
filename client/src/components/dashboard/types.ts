@@ -153,11 +153,13 @@ export interface Settings {
   bank_date?: string | null;
   /** When the bank figure was entered: entries logged after it aren't part of the check. */
   bank_checked_at?: string | null;
+  bank_check_payments?: import("@/lib/ledgerPayments.mjs").CheckedPayment[] | null;
   /** Cash in hand (v6 §4): the last count, its day, that day's entries it includes, the day tracking
    * started, and the low-cash reminder (lib/cash.mjs). */
   cash_amount?: number | null;
   cash_as_of?: string | null;
   cash_seen?: string[] | null;
+  cash_check_payments?: import("@/lib/ledgerPayments.mjs").CheckedPayment[] | null;
   cash_from?: string | null;
   cash_low?: number | null;
   onboarded_at?: string | null;
@@ -240,6 +242,7 @@ export type Investment = {
   start_date: string;
   maturity_date: string | null;
   closed_on: string | null;
+  closed_logged_at?: string | null;
   closed_amount: number | null;
   closed_gain: number;
   /** At maturity: pay out, or renew for the same term (v8). */

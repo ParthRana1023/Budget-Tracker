@@ -34,7 +34,7 @@ import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
 import CashInHand from "./dashboard/CashInHand";
 import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
-import { trackedBalance } from "@/lib/accountBalance.mjs";
+import { seenBy, trackedBalance } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import Trips, { TripsCard } from "./dashboard/Trips";
 import { goalHeld, openTrips, summarize } from "@/lib/trips.mjs";
@@ -800,7 +800,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         supabase
           .from("user_settings")
           .select(
-            "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, cash_amount, cash_as_of, cash_seen, cash_from, cash_low, payoff_extra, payoff_method",
+            "balance_amount, balance_as_of, bank_amount, bank_date, bank_checked_at, bank_check_payments, cash_amount, cash_as_of, cash_seen, cash_check_payments, cash_from, cash_low, payoff_extra, payoff_method",
           )
           .eq("user_id", userId)
           .maybeSingle(),
@@ -1191,7 +1191,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     bankBalance: (extra = []) =>
       trackedBalance(
         settings,
-        bankEntries([...txs, ...(extra as Tx[])], settings),
+        bankEntries(seenBy([...txs, ...(extra as Tx[])], today), settings),
         settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, today) : 0,
       ),
     previewSafe: (extra, removeId) => {

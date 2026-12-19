@@ -10271,4 +10271,119 @@ end;
 $$;
 grant execute on function public.undo_merge_people(jsonb) to authenticated;
 
+-- ================================================================ 20270111000000_rounded_reimbursements.sql
+-- A rounded payment and its share changes commit together. Undo uses the same operation
+-- with the payment IDs and the previous shares, guarded by the versions saved below.
+create or replace function public.save_rounded_reimbursement(p_rows jsonb, p_shares jsonb, p_remove uuid[] default '{}')
+returns jsonb language plpgsql security invoker set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  ids uuid[] := '{}';
+  previous jsonb;
+  affected integer;
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_typeof(p_shares) is distinct from 'array' then
+    raise exception 'Choose payments and shares';
+  end if;
+
+  perform 1 from transactions t
+    where t.user_id = me and t.id in (select (s->>'id')::uuid from jsonb_array_elements(p_shares) s)
+    order by t.id for update;
+  if exists (
+    select 1 from jsonb_to_recordset(p_shares) as s(id uuid, expected_updated_at timestamptz)
+    left join transactions t on t.id = s.id and t.user_id = me
+    where t.id is null or t.updated_at is distinct from s.expected_updated_at
+  ) then raise exception 'An expense has changed. Refresh and try again.'; end if;
+
+  if cardinality(p_remove) > 0 then
+    delete from transactions where user_id = me and id = any(p_remove) and type in ('settlement', 'repayment');
+    get diagnostics affected = row_count;
+    if affected <> cardinality(p_remove) then raise exception 'A payment has already changed'; end if;
+  end if;
+
+  if exists (select 1 from jsonb_array_elements(p_rows) p
+             where coalesce(p->>'type', '') not in ('settlement', 'repayment')) then
+    raise exception 'Choose reimbursements';
+  end if;
+  with added as (
+    insert into transactions (user_id, type, amount, date, payee, payment_method, trip_id, repays, via, extra,
+                              pay_group, reimbursement_id, note)
+    select me, r.type, r.amount, r.date, r.payee, r.payment_method, r.trip_id, r.repays, r.via, r.extra,
+           r.pay_group, r.reimbursement_id, r.note
+    from jsonb_to_recordset(p_rows) as r(type text, amount bigint, date date, payee text, payment_method text,
+      trip_id uuid, repays uuid, via text, extra text, pay_group uuid, reimbursement_id uuid, note text)
+    returning id
+  ) select coalesce(array_agg(id), '{}') into ids from added;
+
+  previous := public.set_shares(p_shares);
+  return jsonb_build_object('ids', ids, 'old', coalesce((
+    select jsonb_agg(s || jsonb_build_object('expected_updated_at', t.updated_at))
+    from jsonb_array_elements(previous) s join transactions t on t.id = (s->>'id')::uuid and t.user_id = me
+  ), '[]'::jsonb));
+end;
+$$;
+
+revoke execute on function public.save_rounded_reimbursement(jsonb, jsonb, uuid[]) from public, anon;
+grant execute on function public.save_rounded_reimbursement(jsonb, jsonb, uuid[]) to authenticated;
+
+-- ================================================================ 20270112000000_reconcile_balance_checks.sql
+-- Keep same-day payments that were present at each check, so a replacement can
+-- be recognized even if it has new transaction and group IDs.
+alter table public.user_settings add column if not exists bank_check_payments jsonb;
+alter table public.user_settings add column if not exists cash_check_payments jsonb;
+
+create or replace function public.snapshot_balance_payments()
+returns trigger language plpgsql security invoker set search_path = public as $$
+declare
+  bank_changed boolean := (new.bank_date, new.bank_checked_at) is distinct from (old.bank_date, old.bank_checked_at);
+  cash_changed boolean := (new.cash_as_of, new.cash_seen) is distinct from (old.cash_as_of, old.cash_seen)
+    or (new.cash_as_of is not null and new.cash_check_payments is null);
+  bank_snapshot jsonb;
+  cash_snapshot jsonb;
+begin
+  if not bank_changed and not cash_changed then return new; end if;
+
+  select coalesce(jsonb_agg(to_jsonb(p) - 'for_bank' - 'for_cash') filter (where p.for_bank), '[]'),
+         coalesce(jsonb_agg(to_jsonb(p) - 'for_bank' - 'for_cash') filter (where p.for_cash), '[]')
+    into bank_snapshot, cash_snapshot
+    from (
+      select t.id, t.type, t.amount, t.payee, t.via, t.payment_method, t.trip_id, t.base_currency,
+             t.reimbursement_id, t.pay_group,
+             bank_changed and t.date = new.bank_date and t.created_at <= new.bank_checked_at
+               and not (t.payment_method is not distinct from 'cash' and new.cash_from is not null and t.date >= new.cash_from) as for_bank,
+             cash_changed and t.date = new.cash_as_of and t.payment_method = 'cash' and t.id = any(new.cash_seen) as for_cash
+      from transactions t
+      where t.user_id = new.user_id and t.date in (new.bank_date, new.cash_as_of)
+        and t.type in ('repayment', 'settlement') and t.payment_method is distinct from 'offset'
+    ) p;
+
+  if bank_changed then new.bank_check_payments := bank_snapshot; end if;
+  if cash_changed then new.cash_check_payments := cash_snapshot; end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists user_settings_snapshot_balance_payments on public.user_settings;
+create trigger user_settings_snapshot_balance_payments
+before update of bank_date, bank_checked_at, cash_as_of, cash_seen on public.user_settings
+for each row execute function public.snapshot_balance_payments();
+
+-- A close's timestamp is distinct from updated_at, which also changes on edits and base switches.
+alter table public.investments add column if not exists closed_logged_at timestamptz;
+
+create or replace function public.stamp_investment_close()
+returns trigger language plpgsql security invoker set search_path = public as $$
+begin
+  if tg_op = 'INSERT' or new.closed_on is distinct from old.closed_on then
+    new.closed_logged_at := case when new.closed_on is not null then now() end;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists investments_stamp_close on public.investments;
+create trigger investments_stamp_close before insert or update of closed_on on public.investments
+for each row execute function public.stamp_investment_close();
+
 commit;

@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
-import { inr } from "@/lib/money.mjs";
+import { formatTrimmed, inr } from "@/lib/money.mjs";
 import {
   DAY,
   LATE_DAYS,
@@ -32,6 +32,7 @@ import {
   peopleItems,
   peopleList,
   same,
+  settlementRemainder,
   settleRows,
   shareFor,
   type Item,
@@ -174,16 +175,25 @@ export default function People({
     msg: (total: number) => string,
     /** Settle up saved (v9 §2): a confetti burst once it's saved. */
     celebrate = false,
+    waive = false,
   ) => {
     const group = crypto.randomUUID();
-    const r = settleRows(its, { dir, picks, how, date: today, group }, inr);
+    const r = settleRows(its, { dir, picks, how, date: today, group }, formatTrimmed);
     if (r.error !== undefined) return r.error;
     const rows = r.rows.map((x) => ({ user_id: ctx.userId, note: noteOf(dir === "in", name), ...x }));
+    const remainder = waive ? settlementRemainder(its, picks, ctx.earliest) : null;
     void act(
-      () => db.from("transactions").insert(rows),
-      msg(r.total),
+      () =>
+        remainder
+          ? db.rpc("save_rounded_reimbursement", { p_rows: rows, p_shares: remainder.changes })
+          : db.from("transactions").insert(rows),
+      remainder ? `${msg(r.total)} · ${formatTrimmed(remainder.amount)} waived` : msg(r.total),
       FAIL,
-      () => db.from("transactions").delete().eq("pay_group", group),
+      (data) => {
+        if (!remainder) return db.from("transactions").delete().eq("pay_group", group);
+        const { ids, old } = data as { ids: string[]; old: unknown };
+        return db.rpc("save_rounded_reimbursement", { p_rows: [], p_shares: old, p_remove: ids });
+      },
     ).then((ok) => ok && celebrate && confetti());
     return null;
   };
@@ -375,17 +385,20 @@ export default function People({
         <SettleUp
           name={dlg.name}
           items={items.filter((i) => same(i.name, dlg.name) && i.left > 0)}
+          earliest={ctx.earliest}
           ctxName={(i) => ctxName(i, trips, rules).name}
           onClose={() => setDlg(null)}
-          onSave={(dir, picks, how) => {
+          onSave={(dir, picks, how, waive) => {
             const err = record(
               dir,
               dlg.name,
               items.filter((i) => same(i.name, dlg.name)),
               picks,
               how,
-              (t) => (dir === "in" ? `Got ${inr(t)} from ${dlg.name}` : `Paid ${dlg.name} ${inr(t)}`),
+              (t) =>
+                dir === "in" ? `Got ${formatTrimmed(t)} from ${dlg.name}` : `Paid ${dlg.name} ${formatTrimmed(t)}`,
               true,
+              waive,
             );
             if (!err) setDlg(null);
             return err;

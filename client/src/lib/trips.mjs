@@ -17,7 +17,7 @@ import { inr } from "./money.mjs";
  *   goal_cover?: number | null, from_goal?: string | null, from_reserve?: boolean | null,
  *   source?: string | null, created_at?: string, paid_by?: string | null, my_share?: number | null,
  *   repays?: string | null, via?: string | null, payment_method?: string | null, extra?: string | null,
- *   reimbursement_id?: string | null }} Entry
+ *   reimbursement_id?: string | null, recorded_currency?: string }} Entry
  */
 
 /** The split row for you; the others are names. */
@@ -502,12 +502,12 @@ export function reimburse(trip, entries, f) {
 /**
  * Forgive the rest: after `rows` (Record reimbursement's), what `person` still owes is let go. Each
  * open share of theirs drops to what's paid back on it (gone at 0), so the rest counts as yours.
- * Only the linked expense with `txId`, else all of theirs; none dated before `from` (closed cycles).
+ * Only the linked or selected expenses when specified; none dated before `from` (closed cycles).
  * @param {Trip} trip @param {Entry[]} entries @param {Array<Partial<Entry> & { date: string }>} rows
- * @param {string} person @param {{ txId?: string | null, from?: string }} [opts]
+ * @param {string} person @param {{ txId?: string | null, txIds?: string[], from?: string }} [opts]
  * @returns {{ changes: Array<{ id: string, shares: Record<string, number> }>, amount: number }}
  */
-export function forgiveShares(trip, entries, rows, person, { txId = null, from = "" } = {}) {
+export function forgiveShares(trip, entries, rows, person, { txId = null, txIds, from = "" } = {}) {
   const now = new Date().toISOString();
   const sim = [
     ...entries,
@@ -526,7 +526,7 @@ export function forgiveShares(trip, entries, rows, person, { txId = null, from =
       x.shares[person] == null
     )
       continue;
-    if ((txId && x.id !== txId) || x.date < from) continue;
+    if ((txIds ? !txIds.includes(x.id) : txId && x.id !== txId) || x.date < from || x.recorded_currency) continue;
     const got = back[x.id]?.[person] ?? 0,
       sh = Number(x.shares[person]);
     if (got >= sh) continue;
@@ -561,7 +561,7 @@ export function forgiveMine(trip, entries, rows, person, { txId = null, from = "
   let amount = 0;
   for (const x of entries) {
     if (!on(x, trip) || x.type !== "expense" || x.paid_by !== person) continue;
-    if ((txId && x.id !== txId) || x.date < from) continue;
+    if ((txId && x.id !== txId) || x.date < from || x.recorded_currency) continue;
     const paid = back[x.id]?.[person] ?? 0,
       sh = Number(x.my_share ?? 0);
     if (paid <= 0 || paid >= sh) continue;

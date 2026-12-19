@@ -102,19 +102,28 @@ export const interestTotal = (/** @type {Interest[]} */ interest, /** @type {str
  * Money that left or came back to the bank between `from` and `to` (both included) through
  * investments: − each lump sum on its start day, − each monthly instalment on its day, + what a
  * close brought back apart from any gain (the gain is recorded as income).
- * @param {Investment[]} list @param {string} from @param {string} to
+ * @param {Array<Investment & { created_at?: string, closed_logged_at?: string | null }>} list
+ * @param {string} from @param {string} to @param {string | null} [checkedAt] cutoff for moves logged on `to`
  */
-export function bankMoves(list, from, to) {
+export function bankMoves(list, from, to, checkedAt) {
+  const cutoff = checkedAt ? Date.parse(checkedAt) : Infinity;
+  const afterCheck = (/** @type {string | null | undefined} */ at) => !!at && Date.parse(at) > cutoff;
   let net = 0;
   for (const v of list) {
+    const loggedLater = v.start_date === to && afterCheck(v.created_at);
     if (isMonthly(v.kind)) {
       const n = instalments(v, to);
       for (let k = 0; k < n; k++) {
         const d = addMonths(v.start_date, k);
-        if (d >= from && d <= to) net -= Number(v.amount);
+        if (d >= from && d <= to && !loggedLater) net -= Number(v.amount);
       }
-    } else if (v.start_date >= from && v.start_date <= to) net -= Number(v.amount);
-    if (v.closed_on && v.closed_on >= from && v.closed_on <= to)
+    } else if (v.start_date >= from && v.start_date <= to && !loggedLater) net -= Number(v.amount);
+    if (
+      v.closed_on &&
+      v.closed_on >= from &&
+      v.closed_on <= to &&
+      (v.closed_on !== to || !afterCheck(v.closed_logged_at))
+    )
       net += Number(v.closed_amount ?? 0) - Number(v.closed_gain ?? 0);
   }
   return net;

@@ -119,7 +119,7 @@ Deno.serve(async (req) => {
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, cash_check_payments, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [

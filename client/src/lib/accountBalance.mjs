@@ -2,12 +2,14 @@
 // in today's base (baseSwitch.mjs inTodaysBase). SaveFirst never adds a correction entry: a gap
 // with the bank is closed by fixing amounts already logged (fix_entries) or logging a missed one.
 import { dayLabel } from "./cycle.mjs";
+import { replacementPaymentIds } from "./ledgerPayments.mjs";
 
 /**
  * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null,
  *   recorded_currency?: string, created_at?: string, paid_by?: string | null }} Entry
  * @typedef {{ balance_amount?: number | null, balance_as_of?: string | null, bank_amount?: number | null,
- *   bank_date?: string | null, bank_checked_at?: string | null }} BalanceSettings
+ *   bank_date?: string | null, bank_checked_at?: string | null,
+ *   bank_check_payments?: import("./ledgerPayments.mjs").CheckedPayment[] | null }} BalanceSettings
  */
 
 /**
@@ -69,6 +71,19 @@ export const seenBy = (entries, date, at) =>
     (t) => t.date < date || (t.date === date && !(at && t.created_at && Date.parse(t.created_at) > Date.parse(at))),
   );
 
+/** Entries represented by the bank check, including a re-entered same-day reimbursement.
+ * @template {Entry} T @param {BalanceSettings} s @param {T[]} entries @returns {T[]}
+ */
+export function bankCheckEntries(s, entries) {
+  if (!s.bank_date) return entries;
+  const checked = seenBy(entries, s.bank_date, s.bank_checked_at);
+  if (!s.bank_check_payments?.length) return checked;
+  const dateRows = entries.filter((row) => row.date === s.bank_date);
+  const seen = new Set(checked.map((row) => row.id));
+  const replaced = replacementPaymentIds(s.bank_check_payments, dateRows, seen);
+  return [...checked, ...dateRows.filter((row) => replaced.has(row.id))];
+}
+
 /**
  * Bank figure − tracked balance at the check; null without both. Negative: more left the account
  * than logged.
@@ -76,8 +91,8 @@ export const seenBy = (entries, date, at) =>
  * @param {number} [extra] as trackedBalance, from balance_as_of up to bank_date
  */
 export function bankGap(s, entries, extra = 0) {
-  if (s?.bank_amount == null || !s.bank_date) return null;
-  const tracked = trackedBalance(s, seenBy(entries, s.bank_date, s.bank_checked_at), extra);
+  if (s?.bank_amount == null || !s.bank_date || (s.balance_as_of && s.bank_date < s.balance_as_of)) return null;
+  const tracked = trackedBalance(s, bankCheckEntries(s, entries), extra);
   return tracked === null ? null : Number(s.bank_amount) - tracked;
 }
 

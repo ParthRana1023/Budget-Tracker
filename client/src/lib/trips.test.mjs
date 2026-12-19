@@ -644,6 +644,10 @@ test("forgiveShares: what's left after a rounded payment drops off their share, 
     changes: [{ id: "e1", shares: { Arjun: 100000, Riya: 100000 } }],
     amount: 50,
   });
+  assert.deepEqual(forgiveShares(EVERYDAY, entries, [row], "Riya", { txIds: ["e1"] }), {
+    changes: [{ id: "e1", shares: { Arjun: 100000, Riya: 100000 } }],
+    amount: 50,
+  });
   // Unlinked, it fills the oldest share first (old ₹300, then ₹700 on e1). The rest of Riya's open
   // shares go, but not a closed cycle's; nothing paid on e2, so she's off it.
   const r = forgiveShares(EVERYDAY, entries, [{ ...row, repays: null }], "Riya", { from: "2026-11-01" });

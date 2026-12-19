@@ -130,7 +130,14 @@ export function inTodaysBase(entries, base, rateRows) {
     const r = rates.get(c);
     if (!r) return [];
     const minor = (amount) => Math.round((Number(amount) / 10 ** digitsOf(c)) * r.rate * 10 ** digitsOf(base));
-    return [{ ...t, amount: minor(t.amount), ...(t.my_share != null && { my_share: minor(t.my_share) }) }];
+    return [
+      {
+        ...t,
+        amount: minor(t.amount),
+        recorded_amount: Number(t.amount),
+        ...(t.my_share != null && { my_share: minor(t.my_share) }),
+      },
+    ];
   });
 }
 

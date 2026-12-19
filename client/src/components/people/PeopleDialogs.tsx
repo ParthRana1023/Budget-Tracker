@@ -6,20 +6,21 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { shortDate } from "@/lib/cycle.mjs";
-import { inr, showTyped } from "@/lib/money.mjs";
+import { formatTrimmed, inr, showTyped } from "@/lib/money.mjs";
 import {
   SETTLE_METHODS,
   editSplit,
   isSelf,
   label,
   nameClash,
+  settlementRemainder,
   shareFor,
   type Item,
   type RecSplit,
 } from "@/lib/people.mjs";
 import type { RecurringItem } from "@/lib/recurringTypes";
 import Dialog from "../ui/Dialog";
-import { CASH_WHOLE, FIELD, Labeled, cleanAmount, notWhole, paise, toField } from "../dashboard/popups/parts";
+import { CASH_WHOLE, FIELD, Labeled, Switch, cleanAmount, notWhole, paise, toField } from "../dashboard/popups/parts";
 
 export type RuleOp = "change" | "pause" | "end";
 
@@ -32,6 +33,7 @@ const chipStyle = (on: boolean) => ({
 export function SettleUp({
   name,
   items,
+  earliest,
   ctxName,
   onClose,
   onSave,
@@ -39,22 +41,37 @@ export function SettleUp({
   name: string;
   /** This person's open items. */
   items: Item[];
+  earliest: string;
   ctxName: (i: Item) => string;
   onClose: () => void;
   /** Records the payment; returns what's wrong, or null. */
-  onSave: (dir: "in" | "out", picks: Array<{ item: string; amount: number }>, how: string) => string | null;
+  onSave: (
+    dir: "in" | "out",
+    picks: Array<{ item: string; amount: number }>,
+    how: string,
+    waive: boolean,
+  ) => string | null;
 }) {
   const hasIn = items.some((i) => i.kind === "owed");
   const hasOut = items.some((i) => i.kind === "owe");
   const [dir, setDir] = useState<"in" | "out">(hasIn ? "in" : "out");
   const [sel, setSel] = useState<Record<string, string>>({});
   const [how, setHow] = useState("upi");
+  const [waive, setWaive] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const open = items
     .filter((i) => i.kind === (dir === "in" ? "owed" : "owe"))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   const picks = Object.entries(sel).map(([item, v]) => ({ item, amount: paise(v) }));
   const total = picks.reduce((s, p) => s + p.amount, 0);
+  const { amount: remainder, changes } = settlementRemainder(open, picks, earliest);
+  const waiveLabel =
+    dir === "in" ? `Waive the remaining ${formatTrimmed(remainder)}` : `${name} waived ${formatTrimmed(remainder)}`;
+  const select = (next: Record<string, string>) => {
+    setSel(next);
+    setWaive(false);
+    setErr(null);
+  };
 
   return (
     <Dialog
@@ -64,12 +81,12 @@ export function SettleUp({
       title={`Settle up with ${name}`}
       dirty={Object.keys(sel).length > 0}
       error={err}
-      submitLabel={total ? `Record ${inr(total)}` : "Record payment"}
-      hint={total ? `Total ${inr(total)}` : "Nothing picked yet"}
+      submitLabel={total ? `Record ${formatTrimmed(total)}` : "Record payment"}
+      hint={total ? `Total ${formatTrimmed(total)}` : "Nothing picked yet"}
       onSubmit={(e) => {
         e.preventDefault();
         if (how === "cash" && notWhole(total)) return setErr(CASH_WHOLE);
-        setErr(onSave(dir, picks, how));
+        setErr(onSave(dir, picks, how, waive && remainder > 0));
       }}
     >
       {hasIn && hasOut && (
@@ -87,7 +104,7 @@ export function SettleUp({
               aria-checked={dir === k}
               onClick={() => {
                 setDir(k);
-                setSel({});
+                select({});
               }}
               className="min-h-9 flex-1 cursor-pointer rounded-full border-0 px-2 text-[13px] font-semibold"
               style={{
@@ -119,7 +136,7 @@ export function SettleUp({
                   const next = { ...sel };
                   if (on) delete next[i.id];
                   else next[i.id] = toField(i.left);
-                  setSel(next);
+                  select(next);
                 }}
                 className="flex cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left text-ink"
               >
@@ -139,7 +156,7 @@ export function SettleUp({
                     {ctxName(i)} · {shortDate(i.date)}
                   </span>
                 </span>
-                <span className="tabular text-sm">{inr(i.left)}</span>
+                <span className="tabular text-sm">{formatTrimmed(i.left)}</span>
               </button>
               {on && (
                 <div className="flex flex-col gap-1 pl-8">
@@ -147,16 +164,30 @@ export function SettleUp({
                     aria-label={`Amount for ${label(i)}`}
                     inputMode="decimal"
                     value={showTyped(sel[i.id])}
-                    onChange={(e) => setSel({ ...sel, [i.id]: cleanAmount(e.target.value) })}
+                    onChange={(e) => select({ ...sel, [i.id]: cleanAmount(e.target.value) })}
                     className={`${FIELD} tabular h-11`}
                   />
-                  {v > 0 && v < i.left && <span className="text-xs text-muted">{inr(i.left - v)} stays open</span>}
+                  {v > 0 && v < i.left && (
+                    <span className="text-xs text-muted">
+                      {formatTrimmed(i.left - v)}{" "}
+                      {waive && changes.some((change) => change.id === i.tx.id) ? "waived" : "stays open"}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
           );
         })}
       </fieldset>
+      {remainder > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-[14px] border border-line px-4 py-3.5">
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="text-sm font-semibold">{waiveLabel}</span>
+            <span className="text-xs text-muted">Close the remaining balance on the selected expenses.</span>
+          </span>
+          <Switch label={waiveLabel} on={waive} onToggle={() => setWaive(!waive)} />
+        </div>
+      )}
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="eyebrow mb-2">Paid with</legend>
         <div role="radiogroup" aria-label="Paid with" className="flex flex-wrap gap-2">

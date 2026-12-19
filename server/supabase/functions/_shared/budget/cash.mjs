@@ -2,10 +2,13 @@
 // entries in today's base. Cash in hand = the last count + what moved the wallet since: withdrawals,
 // cash income, trip repayments in cash and corrections in, cash spending out.
 
+import { replacementPaymentIds } from "./ledgerPayments.mjs";
+
 /**
  * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null }} Entry
  * @typedef {{ cash_amount?: number | null, cash_as_of?: string | null, cash_from?: string | null,
- *   cash_seen?: string[] | null, cash_low?: number | null }} CashSettings
+ *   cash_seen?: string[] | null, cash_low?: number | null,
+ *   cash_check_payments?: import("./ledgerPayments.mjs").CheckedPayment[] | null }} CashSettings
  */
 
 /** What an entry does to the wallet. @param {Entry} t @returns {-1 | 0 | 1} */
@@ -25,6 +28,10 @@ export const cashTracked = (s) => s?.cash_amount != null && !!s.cash_as_of;
 export function sinceCount(s, entries) {
   const seen = new Set(s.cash_seen ?? []);
   const asOf = s.cash_as_of ?? "";
+  if (s.cash_check_payments?.length) {
+    const counted = entries.filter((row) => row.date === asOf && row.payment_method === "cash");
+    for (const id of replacementPaymentIds(s.cash_check_payments, counted, seen)) seen.add(id);
+  }
   return entries.filter((t) => t.date > asOf || (t.date === asOf && !seen.has(t.id)));
 }
 

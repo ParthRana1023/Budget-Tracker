@@ -38,6 +38,21 @@ test("cashInHand: the count plus what moved since, skipping what the count alrea
   assert.equal(cashTracked({ cash_amount: 0, cash_as_of: "2026-11-01" }), true, "₹0 is tracked");
 });
 
+test("a replaced cash reimbursement already in the count does not move the wallet twice", () => {
+  const original = {
+    id: "old",
+    type: "settlement",
+    amount: 12345,
+    date: s.cash_as_of,
+    payment_method: "cash",
+    payee: "Riya",
+  };
+  const counted = { ...s, cash_seen: [original.id], cash_check_payments: [original] };
+  const replacement = { ...original, id: "new" };
+  assert.equal(cashInHand(counted, [replacement]), s.cash_amount);
+  assert.equal(cashInHand(counted, [original, replacement]), s.cash_amount - replacement.amount);
+});
+
 test("bankEntries: from cash_from on, cash spending and income leave the bank alone; withdrawals hit it", () => {
   const ids = bankEntries(entries, s).map((t) => t.id);
   assert.deepEqual(ids, ["old", "w", "c", "u", "b"]);

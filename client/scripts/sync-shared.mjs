@@ -38,6 +38,7 @@ export const SHARED = [
   "debts.mjs",
   "netWorth.mjs",
   "accountBalance.mjs",
+  "ledgerPayments.mjs",
   "cash.mjs",
   "investments.mjs",
   "invChart.mjs",

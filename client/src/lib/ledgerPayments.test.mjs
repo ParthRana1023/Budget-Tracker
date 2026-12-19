@@ -1,7 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupLedgerPayments } from "./ledgerPayments.mjs";
+import { groupLedgerPayments, replacementPaymentIds } from "./ledgerPayments.mjs";
 import { bankEntries, cashSign } from "./cash.mjs";
+
+test("a replacement matches a payment even if its allocation rows were split differently", () => {
+  const checked = [
+    {
+      id: "a1",
+      reimbursement_id: "old",
+      type: "settlement",
+      payee: "Riya",
+      amount: 10000,
+      payment_method: "upi",
+      base_currency: "INR",
+    },
+    {
+      id: "a2",
+      reimbursement_id: "old",
+      type: "settlement",
+      payee: "Arjun",
+      via: "Riya",
+      amount: 5000,
+      payment_method: "upi",
+      base_currency: "INR",
+    },
+  ];
+  const replacement = { ...checked[0], id: "b1", reimbursement_id: "new", amount: 200, recorded_amount: 15000 };
+  assert.deepEqual(replacementPaymentIds(checked, [replacement], new Set()), new Set(["b1"]));
+  assert.deepEqual(replacementPaymentIds(checked, [checked[0], replacement], new Set(["a1"])), new Set());
+});
 
 test("one reimbursement row shows the actual payment, excluding offsets", () => {
   const rows = [

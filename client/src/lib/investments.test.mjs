@@ -84,6 +84,23 @@ test("bank moves: lump sums on their day, each instalment, a close brings back a
   assert.equal(bankMoves([closed], "2026-12-01", "2026-12-31"), 20000000);
 });
 
+test("a bank check excludes investment starts and closes logged later that day", () => {
+  const date = "2026-12-01";
+  const loggedAt = `${date}T11:00:00Z`;
+  const laterStart = { ...fd, start_date: date, created_at: loggedAt };
+  const laterClose = {
+    ...fd,
+    closed_on: date,
+    closed_amount: fd.amount + 1000,
+    closed_gain: 1000,
+    closed_logged_at: loggedAt,
+  };
+  assert.equal(bankMoves([laterStart], date, date, `${date}T10:00:00Z`), 0);
+  assert.equal(bankMoves([laterClose], date, date, `${date}T10:00:00Z`), 0);
+  assert.equal(bankMoves([laterStart], date, date), -fd.amount);
+  assert.equal(bankMoves([laterClose], date, date), fd.amount);
+});
+
 test("dueBetween: instalments and lump sums due in a period, open investments only", () => {
   assert.deepEqual(
     dueBetween([sip, fd], "2026-12-01", "2026-12-31").map((x) => [x.inv, x.amount]),

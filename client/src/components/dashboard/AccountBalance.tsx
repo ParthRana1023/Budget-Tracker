@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { BellRing, Check, Plus, Scale } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
+  bankCheckEntries,
   bankGap,
   fixCandidates,
   fixEffect,
@@ -74,25 +75,32 @@ export default function AccountBalance({
   // While cash is tracked, cash spending and income stay in the wallet (v6 D5).
   const entries = bankEntries(all, settings);
   // Money put into (or back from) investments moves the bank too (D1).
-  const movesTo = (to: string) => (settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to) : 0);
-  const tracked = trackedBalance(settings, entries, movesTo(today));
+  const movesTo = (to: string, checkedAt?: string | null) =>
+    settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to, checkedAt) : 0;
+  const currentEntries = seenBy(entries, today);
+  const tracked = trackedBalance(settings, currentEntries, movesTo(today));
   // Net money into investments since the "as of" day, named in the line under the figure (v6 §2).
   const investedOut = Math.max(0, -movesTo(today));
   // The bank figure against the entries it had seen: later entries move the balance, not the gap.
-  const gap = settings?.bank_date ? bankGap(settings, entries, movesTo(settings.bank_date)) : null;
-  const seen = settings?.bank_date ? seenBy(entries, settings.bank_date, settings.bank_checked_at) : entries;
+  const gap = settings?.bank_date
+    ? bankGap(settings, entries, movesTo(settings.bank_date, settings.bank_checked_at))
+    : null;
+  const seen = settings ? bankCheckEntries(settings, entries) : entries;
   /** What the entries say the bank had on a day (all of that day's entries logged so far). */
   const trackedOn = (date: string) => trackedBalance(settings, seenBy(entries, date), movesTo(date)) ?? 0;
   // Weekly nudge: a week since the last bank check (or since the starting balance, if never).
-  const lastCheck = settings?.bank_date ?? settings?.balance_as_of;
+  const lastCheck = gap === null ? settings?.balance_as_of : settings?.bank_date;
   const due = tracked !== null && !!lastCheck && lastCheck <= addDaysStr(today, -7);
-  const fromEntries = tracked === null ? netSinceLogging(entries) : null;
+  const fromEntries = tracked === null ? netSinceLogging(currentEntries) : null;
   const logged = fromEntries && {
     ...fromEntries,
     net: fromEntries.net + bankMoves(investments, fromEntries.since, today),
   };
   const [q, setQ] = useState<null | "set" | "check">(null);
   const [fixOpen, setFixOpen] = useState(false);
+  const sameDayMatch =
+    gap !== null && gap !== 0 && settings?.bank_date === today && Number(settings.bank_amount) === tracked;
+  const discrepancy = !sameDayMatch ? gap : 0;
   useEffect(() => {
     if (!ask) return;
     setQ(tracked === null ? "set" : "check");
@@ -143,13 +151,13 @@ export default function AccountBalance({
             {investedOut > 0 ? `, less ${inr(investedOut)} invested` : ""}. Credit card spends count when you pay the
             bill.
           </p>
-          {gap !== null && gap !== 0 && (
+          {discrepancy !== null && discrepancy !== 0 && (
             <div role="status" className="flex flex-col gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3">
               <div className="flex items-start gap-2">
                 <Scale size={15} aria-hidden className="mt-[3px] flex-none text-warn" />
                 <span className="tabular text-sm text-pretty text-ink">
                   Your bank showed {inr(Number(settings!.bank_amount))} {whenSaid(settings!.bank_date!, today)},{" "}
-                  {inr(Math.abs(gap))} {gap < 0 ? "less" : "more"} than your entries. Fix the amounts that are wrong.
+                  {inr(Math.abs(discrepancy))} {discrepancy < 0 ? "less" : "more"} than your entries.
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -180,17 +188,19 @@ export default function AccountBalance({
             >
               <BellRing size={15} aria-hidden className="mt-[3px] flex-none text-lime-text" />
               <span className="text-sm text-pretty text-ink">
-                {settings?.bank_date
+                {gap !== null && settings?.bank_date
                   ? `Last checked against your bank ${whenSaid(settings.bank_date, today)}.`
                   : "You haven’t checked this against your bank yet."}{" "}
                 A weekly check catches anything you missed logging.
               </span>
             </div>
           )}
-          {gap === 0 && !due && (
+          {discrepancy === 0 && !due && (
             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-lime-text">
               <Check size={14} aria-hidden />
-              Matches your bank (checked {whenSaid(settings!.bank_date!, today).replace(/^on /, "")})
+              {sameDayMatch
+                ? "Today’s entries match your saved bank figure"
+                : `Matches your bank (checked ${whenSaid(settings!.bank_date!, today).replace(/^on /, "")})`}
             </span>
           )}
           <button
@@ -219,11 +229,11 @@ export default function AccountBalance({
           setFixOpen(true);
         }}
       />
-      {gap !== null && gap !== 0 && (
+      {discrepancy !== null && discrepancy !== 0 && (
         <FixDialog
           open={fixOpen}
           onClose={() => setFixOpen(false)}
-          gap={gap}
+          gap={discrepancy}
           candidates={fixCandidates(seen, { asOf: settings!.balance_as_of!, earliest, today })}
           byId={byId}
           today={today}

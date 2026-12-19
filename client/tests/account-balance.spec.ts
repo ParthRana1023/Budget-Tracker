@@ -98,3 +98,59 @@ test("account balance: a weekly reminder to check against the bank", async ({ pa
   await expect(card).toContainText("Matches your bank (checked today)");
   await expect(card.getByTestId("bank-reminder")).toHaveCount(0);
 });
+
+test("a reimbursement removed and entered again still matches the saved bank check", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const date = ymd(new Date());
+  const payment = { user_id: userId, type: "repayment", amount: 170300, date, payee: "Riya", payment_method: "upi" };
+  const { error: startError } = await admin
+    .from("user_settings")
+    .update({ balance_amount: 4600552, balance_as_of: date })
+    .eq("user_id", userId);
+  expect(startError).toBeNull();
+  const { error: paymentError } = await admin
+    .from("transactions")
+    .insert({ ...payment, reimbursement_id: crypto.randomUUID() });
+  expect(paymentError).toBeNull();
+  await page.reload();
+
+  const card = page.getByRole("region", { name: "Account balance" });
+  await card.getByRole("button", { name: "Check against my bank" }).click();
+  const check = page.getByRole("dialog", { name: "Check against my bank" });
+  await check.getByLabel("Balance your bank shows").fill("47708.52");
+  await check.getByRole("button", { name: "Done" }).click();
+  await expect(card).toContainText("Matches your bank (checked today)");
+
+  await page.goto("/ledger");
+  await page.getByRole("button", { name: /Riya paid you back.*1,703/ }).click();
+  await page.getByRole("button", { name: "Remove reimbursement" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Removed reimbursement" })).toBeVisible();
+
+  const { error: reenterError } = await admin
+    .from("transactions")
+    .insert({ ...payment, reimbursement_id: crypto.randomUUID() });
+  expect(reenterError).toBeNull();
+  await page.goto("/dashboard");
+  await expect(card).toContainText("₹47,708.52");
+  await expect(card).toContainText("Matches your bank (checked today)");
+
+  // A legacy check can match the current day's entries without re-saving the original check.
+  const { data: legacy, error: legacyError } = await admin
+    .from("user_settings")
+    .update({ bank_check_payments: null })
+    .eq("user_id", userId)
+    .select("bank_amount, bank_checked_at, bank_check_payments")
+    .single();
+  expect(legacyError).toBeNull();
+  await page.reload();
+  await expect(card).toContainText("Today’s entries match your saved bank figure");
+  await expect(card.getByRole("button", { name: "Fix old entries" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Include today’s entries" })).toHaveCount(0);
+  const { data: unchanged } = await admin
+    .from("user_settings")
+    .select("bank_amount, bank_checked_at, bank_check_payments")
+    .eq("user_id", userId)
+    .single();
+  expect(unchanged).toEqual(legacy);
+});

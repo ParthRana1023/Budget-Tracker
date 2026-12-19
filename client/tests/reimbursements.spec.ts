@@ -1,6 +1,45 @@
 import { test, expect } from "@playwright/test";
 import { asAdmin, openLogExpense, setUpAccount, show } from "./helpers";
 
+test("Ledger adds the checked expenses and applies the payment only to them", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const date = await page.locator("body").evaluate(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  });
+  const { data: expenses, error } = await admin
+    .from("transactions")
+    .insert(
+      [
+        { note: "Breakfast", amount: 18000, shares: { Riya: 9000 } },
+        { note: "Lunch", amount: 20040, shares: { Riya: 10020 } },
+        { note: "Dinner", amount: 30010, shares: { Riya: 15005 } },
+      ].map((entry) => ({ ...entry, user_id: userId, type: "expense", date })),
+    )
+    .select("id, note");
+  expect(error).toBeNull();
+  await page.goto("/ledger");
+  await page.getByRole("button", { name: /^Record reimbursement/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Record reimbursement" });
+  const list = dialog.getByRole("region", { name: "Riya owes you" });
+  const amount = dialog.getByLabel("Amount received");
+  await list.getByRole("checkbox", { name: /Lunch/ }).click();
+  await expect(amount).toHaveValue("100.2");
+  await list.getByRole("checkbox", { name: /Dinner/ }).click();
+  await expect(amount).toHaveValue("250.25");
+  await list.getByRole("checkbox", { name: /Dinner/ }).click();
+  await expect(amount).toHaveValue("100.2");
+  await dialog.getByRole("button", { name: "Record ₹100.20" }).click();
+  await expect(dialog).toHaveCount(0);
+  const { data: payments } = await admin
+    .from("transactions")
+    .select("repays, amount")
+    .eq("user_id", userId)
+    .eq("type", "repayment");
+  expect(payments).toEqual([{ repays: expenses?.find((entry) => entry.note === "Lunch")?.id, amount: 10020 }]);
+});
+
 test("an everyday bill someone else paid counts only my share and payback has its own row", async ({ page }) => {
   const email = await setUpAccount(page);
   const { admin, userId } = await asAdmin(email);
@@ -42,6 +81,7 @@ test("an everyday bill someone else paid counts only my share and payback has it
   await expect(page.getByRole("button", { name: /^Edit Shared dinner, − ₹400/ })).toBeVisible();
   await page.getByRole("button", { name: "Pay back ₹400 you owe" }).click();
   const payback = page.getByRole("dialog", { name: "Record reimbursement" });
+  await expect(payback.getByRole("region", { name: "You owe Riya" })).toContainText("Shared dinner");
   await payback.getByRole("button", { name: "Record ₹400 paid" }).click();
   const payment = page.getByRole("button", { name: /You paid Riya back.*400/ });
   await payment.click();

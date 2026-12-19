@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   bankGap,
+  bankCheckEntries,
   bankSign,
   netSinceLogging,
   fixCandidates,
@@ -51,6 +52,30 @@ test("entries logged after a bank check move the balance, not the gap", () => {
   // A missed entry from before the check, logged now, still counts toward the gap.
   const missed = { id: "j", type: "expense", amount: 500, date: "2026-11-24", created_at: "2026-11-25T12:00:00Z" };
   assert.equal(bankGap(s, [...later, missed]), 500);
+});
+
+test("a same-day replacement of a checked reimbursement keeps its place in the bank check", () => {
+  const date = "2026-11-25";
+  const payment = { id: "old", type: "repayment", amount: 170300, date, payment_method: "upi", payee: "Riya" };
+  const later = { ...payment, id: "replacement", created_at: `${date}T11:00:00Z` };
+  const s = {
+    balance_amount: 460552,
+    balance_as_of: date,
+    bank_amount: 630852,
+    bank_date: date,
+    bank_checked_at: `${date}T10:00:00Z`,
+    bank_check_payments: [payment],
+  };
+  assert.equal(bankGap(s, []), 170300, "a missing payment is still missing");
+  assert.equal(bankGap(s, [later]), 0);
+  assert.deepEqual(bankCheckEntries(s, [later]), [later]);
+  assert.equal(
+    bankGap(s, [payment, later]),
+    0,
+    "a second payment stays outside the check while the original is present",
+  );
+  assert.equal(bankGap(s, [later, { ...later, id: "ambiguous" }]), 170300, "ambiguous replacements are not inferred");
+  assert.equal(bankGap({ ...s, balance_as_of: "2026-11-26" }, [later]), null);
 });
 
 test("fix candidates: bank-moving entries since the later of as-of and last cycle, newest first", () => {
