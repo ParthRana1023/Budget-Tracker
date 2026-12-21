@@ -93,7 +93,7 @@ const CHART: Array<[string, number, number]> = [
 const FAQ: Array<[string, string]> = [
   [
     "Do I need to connect my bank?",
-    "No. You record income and expenses yourself, and logging takes three taps. Nothing links to your bank account.",
+    "You can log income and expenses yourself or review drafts forwarded by an iPhone Shortcut. SaveFirst never connects to your bank account.",
   ],
   [
     "What counts as safe to spend?",

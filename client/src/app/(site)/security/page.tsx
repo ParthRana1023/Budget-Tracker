@@ -52,15 +52,17 @@ export default function SecurityPage() {
       </DocSection>
       <DocSection id="s-token" n={4} title="Your bank messages token">
         <p>
-          The Shortcut on your phone sends bank messages with a token tied to your account. It can only add drafts; it
-          can’t read, change or delete anything. If you lose your phone or share the Shortcut by mistake, make a new
-          token in Settings › Notifications › Bank messages and the old one stops working.
+          The Shortcut sends matching messages with a token that can only add drafts. You review the drafts in your
+          signed-in account before they become Ledger entries. The iOS 27 setup prompt contains a placeholder. Paste
+          your token into the generated Shortcut. If you lose your phone or share the Shortcut by mistake, make a new
+          token in Settings › Notifications › Bank messages to revoke the old one.
         </p>
       </DocSection>
       <DocSection id="s-signin" n={5} title="Signing in">
         <p>
-          Sign-in links, 6-digit codes and password reset links expire after an hour. The offline copy on your device
-          holds app files only, never your entries. On a shared device, sign out from the account menu when you’re done.
+          Sign-in links, 6-digit codes and password reset links expire after an hour. The offline cache holds public app
+          files and the launch and offline screens. Dashboard entries require a signed-in connection. On a shared
+          device, sign out from the account menu when you’re done.
         </p>
         <ul>
           <li>After 5 wrong passwords or codes in 15 minutes, you wait 15 minutes or reset your password.</li>

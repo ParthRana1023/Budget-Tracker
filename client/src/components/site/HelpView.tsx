@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { searchHelp } from "@/lib/helpSearch.mjs";
 import AccordionRow from "./Accordion";
 import DocPage, { DocSection, StillStuck } from "./DocPage";
 import { HELP_TOPICS } from "./helpTopics";
+import { BANK_SMS_GUIDE } from "./docLinks";
 
 function Steps({ steps }: { steps: string[] }) {
   return (
@@ -81,6 +82,12 @@ export default function HelpView() {
       ) : (
         HELP_TOPICS.map((t, ti) => (
           <DocSection key={t.id} id={t.id} n={ti + 1} title={t.title}>
+            {t.id === "h-bank" && (
+              <Link href={BANK_SMS_GUIDE} className="inline-flex items-center gap-1 self-start">
+                <span className="underline underline-offset-4">iPhone Shortcut setup guide</span>
+                <ChevronRight size={16} className="shrink-0" aria-hidden />
+              </Link>
+            )}
             <div className="flex flex-col">
               {t.guides.map(([title, steps]) => {
                 const k = `${t.title}/${title}`;

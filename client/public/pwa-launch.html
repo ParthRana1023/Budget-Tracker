@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>SaveFirst</title>
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #0b0b0c;
+        --ink: #f2f2ee;
+        --edge: #29292d;
+        --accent: #c6f432;
+        --accent-text: #c6f432;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ecece6;
+          --ink: #181815;
+          --edge: #d2d2c9;
+          --accent-text: #446300;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, sans-serif;
+      }
+      main {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      .mark {
+        display: grid;
+        width: 112px;
+        height: 112px;
+        place-content: center;
+        justify-items: center;
+        gap: 5px;
+        border: 1px solid var(--edge);
+        border-radius: 25px;
+      }
+      .mark span {
+        width: 58px;
+        height: 17px;
+        border-radius: 99px;
+        background: var(--ink);
+      }
+      .mark span:first-child {
+        width: 40px;
+        height: 11px;
+        background: var(--accent);
+      }
+      .mark span:last-child {
+        opacity: 0.45;
+      }
+      .name {
+        position: absolute;
+        bottom: max(8%, env(safe-area-inset-bottom));
+        font:
+          32px Georgia,
+          serif;
+      }
+      .name b {
+        color: var(--accent-text);
+        font:
+          700 0.9em system-ui,
+          sans-serif;
+      }
+      noscript {
+        position: absolute;
+        top: 65%;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Opening SaveFirst">
+      <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="name">save<b>first</b></div>
+      <noscript><a href="/dashboard">Open dashboard</a></noscript>
+    </main>
+    <script>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => location.replace(navigator.onLine ? "/dashboard" : "/offline")),
+      );
+    </script>
+  </body>
+</html>

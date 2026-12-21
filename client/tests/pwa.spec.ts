@@ -10,10 +10,33 @@ test.describe("PWA", () => {
     expect(m.id).toBe("/");
     expect(m.scope).toBe("/");
     expect(m.display).toBe("standalone");
-    expect(m.start_url).toBe("/dashboard");
+    expect(m.start_url).toBe("/pwa-launch.html");
     expect(m.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(["/dashboard?add=expense", "/dashboard"]);
     expect((await request.get("/maskable-512x512.png")).ok()).toBe(true);
+  });
+
+  test.describe("uncached launch", () => {
+    test.use({ serviceWorkers: "block" });
+
+    test("the static launch screen is available before a dashboard request finishes", async ({ page }) => {
+      await setUpAccount(page);
+      await page.addInitScript(() => {
+        if (location.pathname !== "/pwa-launch.html") return;
+        addEventListener("DOMContentLoaded", () => {
+          const launch = document.querySelector('main[aria-label="Opening SaveFirst"]');
+          if (launch?.getClientRects().length) sessionStorage.setItem("saw-static-launch", "yes");
+        });
+      });
+      await page.route("**/dashboard", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await route.continue();
+      });
+      await page.goto("/pwa-launch.html", { waitUntil: "commit" });
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.locator("[data-dashboard-ready]:visible")).toHaveCount(1);
+      expect(await page.evaluate(() => sessionStorage.getItem("saw-static-launch"))).toBe("yes");
+    });
   });
 
   test("pinch-zoom stays allowed and the page draws under the notch", async ({ page }) => {
@@ -81,12 +104,13 @@ test.describe("PWA", () => {
       return urls;
     });
     expect(cached).toContain("/offline");
+    expect(cached).toContain("/pwa-launch.html");
     expect(cached.filter((p) => ["/", "/launch", "/login", "/signup", "/dashboard", "/settings"].includes(p))).toEqual(
       [],
     );
 
     await context.setOffline(true);
-    await page.goto("/launch").catch(() => {});
+    await page.goto("/pwa-launch.html").catch(() => {});
     await expect(page.getByText("offline.")).toBeVisible();
     await context.setOffline(false);
   });

@@ -5,12 +5,13 @@
 // user taps "Refresh" on the update toast (message SKIP_WAITING).
 //
 // Caching: only files that are the same for everyone. Build assets (/_next/static, hashed) and
-// icons/fonts are stale-while-revalidate. Pages, API routes and Supabase are never cached, so a
+// icons/fonts are stale-while-revalidate. Only the public launch and offline pages are cached, so a
 // shared device never shows the last person's money; offline navigation gets the cached /offline page.
 
 const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE = `savefirst-${VERSION}`;
-const PRECACHE = ["/offline", "/manifest.json", "/icon.svg", "/android-chrome-192x192.png"];
+const LAUNCH = "/pwa-launch.html";
+const PRECACHE = [LAUNCH, "/offline", "/manifest.json", "/icon.svg", "/android-chrome-192x192.png"];
 const STATIC = /^\/_next\/static\/|\.(?:png|svg|ico|webp|woff2)$/;
 
 self.addEventListener("install", (event) => {
@@ -40,7 +41,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return; // Supabase, analytics: straight to the network
 
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("/offline").then((r) => r || Response.error())));
+    event.respondWith(
+      (async () => {
+        if (url.pathname === LAUNCH || url.pathname === "/offline") {
+          const cached = await (await caches.open(CACHE)).match(url.pathname);
+          if (cached) return cached;
+        }
+        return fetch(req).catch(() => caches.match("/offline").then((r) => r || Response.error()));
+      })(),
+    );
     return;
   }
   if (!STATIC.test(url.pathname) || url.pathname.startsWith("/api/")) return;

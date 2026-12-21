@@ -2,11 +2,13 @@
 
 // Settings › Notifications › Bank messages (v10 handoff §2): the switch that makes (and revokes) the
 // token an iPhone Shortcut sends with each bank text, the last 4 digits that tie card texts to a
-// card, and the Shortcut steps. The token is shown once, when made. Only its hash is kept, and no
+// card, and the link to the setup guide. The token is shown once, when made. Only its hash is kept, and no
 // part of it is stored anywhere else: afterwards the box shows when it was made and last used.
 
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronRight, Copy } from "lucide-react";
+import { BANK_SMS_GUIDE } from "@/components/site/docLinks";
 import { createClient } from "@/utils/supabase/client";
 import type { CreditCard } from "../dashboard/types";
 import { shortDate } from "@/lib/cycle.mjs";
@@ -81,25 +83,6 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
   };
 
   const on = !!token;
-  const url = typeof window === "undefined" ? "/api/ingest/sms" : `${window.location.origin}/api/ingest/sms`;
-  const STEPS = [
-    <>Open Shortcuts, tap Automation, then New Automation › Message.</>,
-    <>
-      Select your bank’s <b>Sender</b>, leave Message Contains blank, and choose Run Immediately. If you can’t select
-      the sender, create a separate automation for each phrase your bank uses, such as <b>debited</b>, <b>paid</b>,
-      <b>sent</b>, <b>credited</b>, or <b>received</b>. Update any existing debit-only automation to receive credits.
-    </>,
-    <>
-      Add the action Get Contents of URL with <code className="break-all">{url}</code>, method POST.
-    </>,
-    <>
-      Add a header <b>Authorization</b> with the value <b>Bearer</b>, a space, then your token.
-    </>,
-    <>
-      Set Request Body to JSON with a field <b>text</b> set to Shortcut Input. Tap Done.
-    </>,
-  ];
-
   return (
     <section id="bank-msgs" tabIndex={-1} data-testid="bank-sms-settings" className="flex scroll-mt-24 flex-col gap-3">
       <h3 className="m-0 pt-2.5 text-xs font-semibold tracking-[.09em] text-muted uppercase">Bank messages</h3>
@@ -164,9 +147,9 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
               </button>
               <span className="flex-[1_1_200px] text-[13px] text-pretty text-muted">
                 {note === "first"
-                  ? "Paste it into step 4."
+                  ? "Paste it into the Shortcut’s Authorization header."
                   : note === "replaced"
-                    ? "The old token has stopped working. Paste this one into step 4."
+                    ? "The old token has stopped working. Replace it in the Shortcut’s Authorization header."
                     : "Lost it? A new token stops the old one working."}
               </span>
             </div>
@@ -212,17 +195,21 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
         </div>
 
         <div className={ROW}>
-          <span className="text-sm font-semibold">Set up the iPhone Shortcut</span>
-          <ol className="m-0 flex list-none flex-col gap-2.5 p-0 text-[13px] text-ink-2">
-            {STEPS.map((s, i) => (
-              <li key={i} className="flex items-start gap-3">
-                <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-line-2 bg-tile-2 text-xs font-semibold text-ink">
-                  {i + 1}
-                </span>
-                <span className="min-w-0 pt-[3px] text-pretty">{s}</span>
-              </li>
-            ))}
-          </ol>
+          {on && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-sm font-semibold">Shortcut URL</span>
+              <code className="text-[13px] break-all text-ink-2">{window.location.origin}/api/ingest/sms</code>
+            </div>
+          )}
+          <Link
+            href={BANK_SMS_GUIDE}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-1 self-start text-sm font-semibold"
+          >
+            <span className="underline underline-offset-4">iPhone Shortcut setup guide (opens in a new tab)</span>
+            <ChevronRight size={16} className="shrink-0" aria-hidden />
+          </Link>
         </div>
       </div>
     </section>

@@ -82,6 +82,52 @@ test.describe("Site pages", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Getting started" })).toBeVisible();
   });
 
+  test("the public bank message guide explains keyword triggers for different banks", async ({ page }) => {
+    await page.goto("/help");
+    const guide = page.getByRole("link", { name: "iPhone Shortcut setup guide" });
+    await expect(guide.locator("span")).toHaveCSS("text-decoration-line", "underline");
+    await expect(guide.locator("svg")).toBeVisible();
+    await guide.click();
+    await expect(page).toHaveURL(/\/help\/bank-messages$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Set up bank messages on iPhone" })).toBeVisible();
+    const triggers = page.locator("section").filter({ has: page.getByRole("heading", { name: /Choose your bank/ }) });
+    await expect(triggers).toContainText("Message Contains");
+    await expect(triggers.getByText("paid from HSBC", { exact: true })).toBeVisible();
+    await expect(triggers.getByText("credited for", { exact: true })).toBeVisible();
+    await expect(triggers).toContainText("Sent Rs.");
+    await expect(triggers).toContainText("Other bank or format");
+    await expect(triggers).not.toContainText("Sender");
+  });
+
+  test("the iOS 27 guide copies a bank-specific prompt with the current URL and a token placeholder", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/help/bank-messages");
+    const bank = page.getByRole("combobox", { name: "Bank", exact: true });
+    const prompt = page.getByRole("textbox", { name: "Shortcuts prompt", exact: true });
+    await expect(prompt).toHaveCount(0);
+    await bank.selectOption("hsbc");
+    await expect(prompt).toHaveValue(/SaveFirst HSBC SMS[\s\S]*"paid from HSBC"[\s\S]*"credited for"/);
+    await bank.selectOption("hdfc");
+    await expect(prompt).toHaveValue(/SaveFirst HDFC Bank SMS[\s\S]*Sent Rs\.[\s\S]*credited to HDFC Bank/);
+    await bank.selectOption("other");
+    await expect(page.getByText(/Open a transaction alert in Messages/)).toBeVisible();
+    await expect(page.getByLabel("Outgoing payment phrase")).toHaveValue("");
+    await expect(page.getByLabel("Incoming credit phrase")).toHaveValue("");
+    await expect(prompt).toHaveValue(/YOUR_BANK_KEYWORD/);
+    await expect(page.getByRole("button", { name: "Copy prompt" })).toBeDisabled();
+    await page.getByLabel("Incoming credit phrase").fill("deposit credited");
+    await page.getByRole("button", { name: "Copy prompt" }).click();
+    await expect(page.getByText("Prompt copied.")).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.replace(/\r\n/g, "\n")).toBe(await prompt.inputValue());
+    expect(copied).toContain('phrases: "deposit credited"');
+    expect(copied).toContain(`${new URL(page.url()).origin}/api/ingest/sms`);
+    expect(copied).toContain("Bearer REPLACE_WITH_SAVEFIRST_TOKEN");
+  });
+
   test("What's new lists releases by date, newest marked Latest", async ({ page }) => {
     await page.goto("/whats-new");
     const first = page

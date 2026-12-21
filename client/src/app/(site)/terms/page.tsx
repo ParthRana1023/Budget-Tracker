@@ -57,7 +57,7 @@ export default function TermsPage() {
         </p>
         <p>
           Safe to spend, reports, recaps and warnings are worked out from what you enter, so they’re only as accurate as
-          your entries. Bank messages are read automatically and can be wrong; check each draft before you log it.
+          your entries. Review the amount, payee and transaction type on each bank message draft before saving it.
           Exchange rates are European Central Bank rates and can be a day or more behind.
         </p>
       </DocSection>

@@ -25,14 +25,19 @@ test("ledger: split an expense, search, bulk move / method / delete with Undo", 
   await dialog.getByLabel("Amount").fill("1000");
   await dialog.getByRole("button", { name: /^Groceries/ }).click();
   await dialog.getByRole("button", { name: "Split across categories" }).click();
-  await expect(dialog.getByRole("status").filter({ hasText: "₹1,000 left to assign" })).toBeVisible();
-  await dialog.getByLabel("Part 1 amount").fill("600");
-  await dialog.getByLabel("Part 2 category").selectOption({ label: "Dining out" });
-  await dialog.getByLabel("Part 2 amount").fill("300");
-  await dialog.getByRole("button", { name: /^Log ₹/ }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Assign the last ₹100 to a category.");
-  await dialog.getByLabel("Part 2 amount").fill("400");
-  await expect(dialog.getByText("Adds up to the total")).toBeVisible();
+  const allocation = dialog.getByRole("group", { name: "Split this expense" });
+  await expect(allocation.getByRole("status")).toHaveText("Choose at least two categories.");
+  await allocation.getByRole("button", { name: "Dining out", exact: true }).click();
+  await expect(allocation.getByRole("radio", { name: "Equally" })).toHaveAttribute("aria-checked", "true");
+  await expect(allocation.getByText("₹500", { exact: true })).toHaveCount(2);
+  await allocation.getByRole("radio", { name: "By ratio" }).click();
+  await allocation.getByLabel("Groceries", { exact: true }).fill("3");
+  await allocation.getByLabel("Dining out", { exact: true }).fill("2");
+  await expect(allocation.getByText("₹600", { exact: true })).toBeVisible();
+  await expect(allocation.getByText("₹400", { exact: true })).toBeVisible();
+  await allocation.getByRole("radio", { name: "Custom amounts" }).click();
+  await allocation.getByLabel("Groceries", { exact: true }).fill("600");
+  await expect(allocation.getByLabel("Dining out", { exact: true })).toHaveValue("400");
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
   await expect(toast(page, "Logged ₹1,000 across 2 categories")).toBeVisible();
 

@@ -5,11 +5,13 @@ import { useState } from "react";
 // Log expense (design handoff, Popups).
 
 import { createClient } from "@/utils/supabase/client";
-import { Split, Target, X } from "lucide-react";
-import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
+import { Split, Target } from "lucide-react";
+import { formatTrimmed, inr, showTyped } from "@/lib/money.mjs";
+import { init, plan, type SplitValue } from "@/lib/moneySplit.mjs";
 import { splitProblem } from "@/lib/split.mjs";
 import { splitFor, type RecSplit } from "@/lib/people.mjs";
 import Dialog from "../../ui/Dialog";
+import { SplitAllocation } from "../../MoneySplit";
 import type { Category } from "../types";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
@@ -22,7 +24,6 @@ import { useDragScroll } from "../../ui/useDragScroll";
 import {
   AddTabs,
   AmountField,
-  cleanAmount,
   DateField,
   DueDayField,
   FIELD,
@@ -139,8 +140,7 @@ export default function ExpenseDialog({
     itemId: (item?.id ?? null) as string | null,
     cardId:
       (liveCards.some((c) => c.id === prefill.cardId) ? prefill.cardId : null) ?? startCard ?? liveCards[0]?.id ?? null,
-    /** Split across categories (handoff v4 §7): rows of category and typed amount; null = one category. */
-    split: null as Array<{ categoryId: string; amount: string }> | null,
+    split: null as SplitValue | null,
     /** Others owe me part of this (handoff update): chips start with everyone who owes you now. */
     owe: itemSplit?.dir === "me",
     other: false,
@@ -183,10 +183,16 @@ export default function ExpenseDialog({
   // Only your share counts toward safe to spend and the category (decision H).
   const counted = form.other ? external.mine : oweOn ? Math.max(0, owed.sp.mine) : amount;
   const splitOn = canSplit && !!form.split;
-  const parts = splitOn ? form.split!.map((r) => ({ category_id: r.categoryId, amount: paise(r.amount) })) : [];
-  const splitLeft = amount - parts.reduce((t, x) => t + x.amount, 0);
-  const putPart = (i: number, p: Partial<{ categoryId: string; amount: string }>) =>
-    set({ split: form.split!.map((r, j) => (j === i ? { ...r, ...p } : r)) });
+  const parts = splitOn
+    ? Object.entries(plan(form.split, amount)).map(([category_id, amount]) => ({ category_id, amount }))
+    : [];
+  const categorySplitError = !splitOn
+    ? null
+    : (form.split?.dests.length ?? 0) < 2
+      ? "Choose at least two categories."
+      : form.split?.smode === "ratio" && form.split.dests.some((id) => !(Number(form.split?.ratios[id] ?? 1) > 0))
+        ? "Enter a positive ratio for each category."
+        : splitProblem(parts, amount, formatTrimmed);
   const spent = (c: Category) => model.spentByCat.get(c.id) ?? 0;
 
   // Preview of the result.
@@ -207,7 +213,7 @@ export default function ExpenseDialog({
         amount,
         date: form.date,
         category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
-        split: splitOn && splitLeft === 0 ? parts : null,
+        split: splitOn && !categorySplitError ? parts : null,
         shares,
         ...(form.other && { paid_by: form.payer, my_share: external.mine }),
       },
@@ -250,8 +256,7 @@ export default function ExpenseDialog({
       return setError(!form.payer ? "Pick who paid." : external.problem);
     if (cashPaise) return setError(CASH_WHOLE);
     if (splitOn) {
-      const problem = splitProblem(parts, amount, inr);
-      if (problem) return setError(problem);
+      if (categorySplitError) return setError(categorySplitError);
     } else if (!form.categoryId) return setError("Pick a category.");
     if (oweOn && owed.problem) return setError(owed.problem);
     const owedCols = {
@@ -618,14 +623,7 @@ export default function ExpenseDialog({
         {canSplit && !splitOn && !oweOn && (
           <button
             type="button"
-            onClick={() =>
-              set({
-                split: [
-                  { categoryId: form.categoryId, amount: "" },
-                  { categoryId: "", amount: "" },
-                ],
-              })
-            }
+            onClick={() => set({ split: init("split", form.categoryId ? [form.categoryId] : []) })}
             className="flex h-10 cursor-pointer items-center gap-2 self-start rounded-full border border-dashed border-line-2 bg-transparent px-4 text-[13px] font-semibold hover:border-ink-2"
           >
             <Split size={14} aria-hidden />
@@ -651,81 +649,17 @@ export default function ExpenseDialog({
               Don’t split
             </button>
           </div>
-          {form.split!.map((r, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={`Part ${i + 1} category`}
-                value={r.categoryId}
-                onChange={(e) => putPart(i, { categoryId: e.target.value })}
-                className={`${FIELD} h-11 min-w-0 flex-[2_1_160px]`}
-              >
-                <option value="">Pick a category</option>
-                {[...model.flex, ...model.fixed]
-                  .filter((c) => c.id === r.categoryId || !form.split!.some((x) => x.categoryId === c.id))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-              <span className="flex h-11 min-w-0 flex-[1_1_120px] items-center gap-1 rounded-xl border border-line-2 bg-tile px-3 focus-within:border-lime">
-                <span className="text-muted">{currencySymbol()}</span>
-                <input
-                  inputMode="decimal"
-                  aria-label={`Part ${i + 1} amount`}
-                  placeholder="0"
-                  value={showTyped(r.amount)}
-                  onChange={(e) => putPart(i, { amount: cleanAmount(e.target.value) })}
-                  className="tabular min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
-                />
-              </span>
-              <button
-                type="button"
-                onClick={() => set({ split: form.split!.filter((_, j) => j !== i) })}
-                disabled={form.split!.length <= 2}
-                aria-label={`Remove part ${i + 1}`}
-                className="flex h-9 w-9 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-2 hover:bg-tile disabled:cursor-default disabled:opacity-35"
-              >
-                <X size={14} aria-hidden />
-              </button>
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-            {form.split!.length < 5 ? (
-              <button
-                type="button"
-                onClick={() => set({ split: [...form.split!, { categoryId: "", amount: "" }] })}
-                className="h-9 cursor-pointer rounded-full border border-dashed border-line-2 bg-transparent px-3.5 text-[13px] font-semibold hover:border-ink-2"
-              >
-                + Add category
-              </button>
-            ) : (
-              <span />
-            )}
-            <span
-              role="status"
-              aria-live="polite"
-              className="tabular text-[13px] font-semibold"
-              style={{
-                color:
-                  amount <= 0
-                    ? "var(--muted)"
-                    : splitLeft === 0
-                      ? "var(--lime-text)"
-                      : splitLeft > 0
-                        ? "var(--ink-2)"
-                        : "var(--danger)",
-              }}
-            >
-              {amount <= 0
-                ? "Enter the total first"
-                : splitLeft === 0
-                  ? "Adds up to the total"
-                  : splitLeft > 0
-                    ? `${inr(splitLeft)} left to assign`
-                    : `${inr(-splitLeft)} over the total`}
-            </span>
-          </div>
+          <SplitAllocation
+            total={amount}
+            options={[...model.flex, ...model.fixed].map(({ id, name }) => ({ key: id, label: name }))}
+            value={form.split!}
+            onChange={(split) => set({ split })}
+            heading="Pick up to five categories"
+            max={5}
+            formatAmount={formatTrimmed}
+            status={amount > 0 ? (categorySplitError ?? "Adds up to the total") : "Enter the total first"}
+            invalid={amount > 0 && !!categorySplitError}
+          />
         </div>
       )}
 

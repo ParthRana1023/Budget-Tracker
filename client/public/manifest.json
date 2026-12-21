@@ -3,7 +3,7 @@
   "name": "SaveFirst",
   "short_name": "SaveFirst",
   "description": "Savings-first budgeting web app with live Safe-to-Spend tracking and variable pay isolation",
-  "start_url": "/dashboard",
+  "start_url": "/pwa-launch.html",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0b0b0c",

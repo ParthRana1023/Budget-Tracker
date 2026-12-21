@@ -14,18 +14,18 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 ### Budgeting
 
 - **Save first**: on payday your savings (a % of salary or a fixed amount) and bills are set aside before anything else.
-- **Safe to spend**: a live daily allowance for the rest of your pay cycle, with this week compared to your usual week and **Log again** chips for frequent expenses.
+- **Safe to spend** gives you a daily allowance for the rest of your pay cycle and compares this week with your usual week. **Log again** prefills the original payee, note, amount and category.
 - **Pay cycles**: any payday (1st–28th or month end). Salary, payday and savings changes apply this cycle or next, with history and a 15-minute undo.
 - **Income**: counted once it reaches your bank. Income arriving up to 5 days early can count toward the next cycle.
 - **Cycle review**: near payday, place the leftover in the next cycle, savings or goals. A payday job applies it.
-- **Money Split**: one control to split an amount across savings, safe to spend and goals, by amount, % or ratio.
+- **Money Split** lets you divide money equally, enter custom amounts or use a ratio. Expense category splits use the same controls.
 - **What if**: try a raise, saving more, a category cut, a big purchase or extra loan payments, and see safe to spend, goal dates, the debt-free date and net worth in 12 months move before applying anything.
 
 ### Money
 
 - **Account balance**: worked out from your entries, to the paisa. Check it against your bank and fix old entries in one go.
 - **Cash in hand** (optional): withdrawals, cash spending and a quick recount, kept off the bank balance.
-- **Credit cards**: statement and due days, what you owe and reminders. Card spend counts when you spend, never twice.
+- **Credit cards** track statement and due dates and the unpaid balance. Push reminders can arrive three days before and on the due date, with an optional extra monthly reminder while the statement is unpaid.
 - **Payment methods**: tag how you paid, with defaults per bill, a Ledger filter and a Reports breakdown.
 - **Multiple currencies**: 30 base currencies (ECB rates). Entries keep the rate from the day the cycle started; a new base starts next cycle.
 - **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Interest and maturity reminders, value charts with projections, and close with a gain or loss.
@@ -43,8 +43,8 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ### Tracking and insights
 
-- **Ledger tools**: search, bulk edit or delete with one Undo, split an expense across up to 5 categories, and reorder a day's entries.
-- **Bank message drafts**: an iOS Shortcut sends bank texts in as drafts (never entries) to review and log. Duplicates are dropped.
+- **Ledger tools** include search, bulk editing and deletion with Undo, and same-day reordering. In **Log expense**, split one transaction across two to five categories using **Equally**, **Custom amounts** or **By ratio**.
+- **Bank message drafts** turn incoming and outgoing bank SMS alerts into items to review on the Dashboard. The parser handles formats such as HSBC’s Paid and HDFC’s Sent and skips unsupported alerts and duplicates. Payee is filled when available and Note starts blank. For a credit, choose **Record income** or **Link reimbursement**.
 - **Until payday**: see what you might have left after upcoming bills. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
 - **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap and top payees. Plan ahead ranks limit suggestions from up to ten finished cycles. Apply a suggestion for the next pay cycle only or change the regular limit.
 - **Dashboard insights**: turn a detected monthly payment into a recurring bill, or use a seasonal spending heads-up to start a savings goal.
@@ -54,7 +54,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 ### App
 
 - **One app shell**: Dashboard, Reports, Trips, Investments, Debts and People switch in place, with Back and Forward working.
-- **Phone-first PWA**: bottom navigation and sheets, installable, offline-safe (no amounts while offline), with optional push reminders.
+- **Phone-first PWA** opens from your Home Screen with a lightweight branded launch page, followed by the Dashboard. The app caches the launch and offline pages and public assets. Budget entries require a connection.
 - **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
 - **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them.
 - **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
@@ -157,6 +157,13 @@ All financial figures are stored as `bigint` **minor units** of your base curren
    pnpm --filter budget-tracker-client run dev
    ```
 
+### Set up bank messages on iPhone
+
+1. In **Settings → Notifications → Bank messages**, turn on **Turn bank texts into drafts** and keep that screen open for the Shortcut URL and one-time token display.
+2. Open the **iPhone Shortcut setup guide** from Settings or **Help → Bank messages** (`/help/bank-messages`). Choose your bank and check the suggested outgoing and incoming phrases against the alerts you receive. **Other bank or format** shows a prompt preview and enables copying once you enter a keyword or phrase from your own SMS.
+3. With Apple Intelligence on iOS 27, copy the prompt into the Shortcuts editor. Replace the token placeholder in the generated action after creation. For manual setup, the guide walks through a **Message Contains** automation per phrase with the same request settings.
+4. Use **Review** in the Dashboard’s Bank messages notice. An SMS only changes the budget when you save the reviewed entry. A linked reimbursement reduces the outstanding shared-expense balance without counting as income.
+
 ---
 
 ## Environment Variables
@@ -221,12 +228,18 @@ To update a project that already has data, run only the migrations it doesn't ha
 
 1. Apply any pending migrations through [`20270109000000_cycle_limit_base_switch.sql`](server/supabase/migrations/20270109000000_cycle_limit_base_switch.sql). The forecast migrations add saved dismissals and one-cycle limits, include them in data export, and convert one-cycle limits when the base currency changes.
 2. Deploy the `send-notifications` Edge Function and the client after the migrations. The notification job reads the new tables, and the client handles the forecast notification links and actions.
-3. On an existing installed app, activate the new service worker when prompted. Check that Ledger stays visible, the app opens with one loading screen, and notification actions open the matching insight. If the rollout needs to be reversed, redeploy the last working client and function while retaining the additive schema and saved forecast data.
+3. On an existing installed app, activate the new service worker when prompted. Check that Ledger stays visible and notification actions open the matching insight. If the rollout needs to be reversed, redeploy the last working client and function while retaining the additive schema and saved forecast data.
 
 ### Shared expense rollout
 
 1. Apply pending migrations through [`20270110000000_expense_payers.sql`](server/supabase/migrations/20270110000000_expense_payers.sql) before deploying the updated client. It adds split details for expenses someone else paid and groups the Ledger allocations for each reimbursement.
 2. Deploy the updated client and `send-notifications` Edge Function. Check that an expense someone else paid counts only your share, and that paying it back shows a separate Ledger entry without counting the spending twice.
+
+### Bank message credits, card reminders and Home Screen launch
+
+1. Apply pending migrations through [`20270115000000_card_monthly_reminder.sql`](server/supabase/migrations/20270115000000_card_monthly_reminder.sql). The [credit confirmation migration](server/supabase/migrations/20270114000000_confirm_bank_credits.sql) saves an income or linked repayment with its draft status in one transaction and retains the key needed to reject duplicate credits.
+2. Deploy the client and the `send-notifications` Edge Function after the database update. The job reads the extra reminder day per card. Days beyond the end of a month use that month’s last day, and an extra reminder that overlaps the existing schedule sends once.
+3. Open the installed app from the Home Screen and check the branded launch page, Dashboard handoff and offline fallback. On an iPhone, an existing Home Screen installation may need to be re-added to pick up the new manifest start URL.
 
 ### Setup Checklist
 

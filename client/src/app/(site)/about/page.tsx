@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import DocPage, { DocRows, DocSection, LIME_BUTTON, LINE_BUTTON } from "@/components/site/DocPage";
+import { BANK_SMS_GUIDE } from "@/components/site/docLinks";
 
 export const metadata: Metadata = { title: "About · SaveFirst" };
 
@@ -36,7 +37,10 @@ export default function AboutPage() {
           rows={[
             [
               "No bank login",
-              "You record entries yourself, or forward bank messages from your phone. We never ask for your bank password or card number.",
+              <>
+                Log entries yourself or use an <Link href={BANK_SMS_GUIDE}>iPhone Shortcut</Link> to forward bank texts.
+                Review payments and credits before recording them as expenses, income or linked reimbursements.
+              </>,
             ],
             [
               "A number you can trust",
@@ -52,7 +56,7 @@ export default function AboutPage() {
             ],
             [
               "Works where you spend",
-              "Install it on your phone’s home screen. It opens without a connection, and adding entries works again once you’re back online.",
+              "Install it on your phone’s Home Screen. A lightweight launch page opens before the Dashboard, and an offline screen appears when you have no connection.",
             ],
             [
               "Only the emails you want",

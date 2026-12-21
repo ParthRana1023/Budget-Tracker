@@ -24,7 +24,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "iPhone: open SaveFirst in Safari, tap Share, then Add to Home Screen.",
           "Android: open it in Chrome, tap the menu, then Install app.",
-          "Open it from your home screen. It opens without a connection; adding entries needs one.",
+          "Open it from your Home Screen. The SaveFirst launch page leads to the Dashboard when you’re online and to the offline screen when you’re offline.",
+          "If an existing iPhone installation keeps opening the old start page, add SaveFirst to the Home Screen again from Safari.",
         ],
       ],
     ],
@@ -40,6 +41,21 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Type the amount.",
           "Pick a category.",
           "Save it. Safe to spend updates straight away.",
+        ],
+      ],
+      [
+        "Split an expense across categories",
+        [
+          "In Log expense, enter the total and tap Split across categories.",
+          "Pick two to five categories. Choose Equally, Custom amounts or By ratio.",
+          "Check the amount assigned to each category and save. Ledger shows one expense and each share counts in its category.",
+        ],
+      ],
+      [
+        "Log a previous expense again",
+        [
+          "On the Dashboard, tap a Log again suggestion under Safe to Spend.",
+          "Check the amount, category, payee and note filled in from the previous expense. Each field can be edited before saving.",
         ],
       ],
       [
@@ -74,6 +90,14 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       ["Stop a recurring bill", ["Open Bills.", "Find the bill.", "Tap Stop. Resume brings it back."]],
       [
+        "Set a monthly credit card reminder",
+        [
+          "Open Settings › Credit cards, then open the card and enable its Bill reminders.",
+          "Choose a Monthly reminder day and save. Shorter months use the last day.",
+          "Allow Card bills push notifications in Settings › Notifications. SaveFirst can remind you three days before the due date, on the due date and on your extra day while the statement is unpaid. Dates that overlap send one push.",
+        ],
+      ],
+      [
         "Review a detected monthly payment",
         [
           "Look for a monthly payment suggestion on Home or in Bills & recurring. It can appear after three similar payments in consecutive months.",
@@ -93,14 +117,16 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "Go to Settings › Notifications › Bank messages and turn them on.",
           "Copy your token. It’s shown only once.",
-          "Follow Set up the iPhone Shortcut: an automation that runs when a bank text arrives and sends it to SaveFirst with your token.",
+          "Open the iPhone Shortcut setup guide in Bank messages and choose a bank. For Other bank or format, enter a keyword or short phrase from the alert you receive.",
+          "Use Message Contains for each phrase. With Apple Intelligence on iOS 27, copy the prompt into Shortcuts and replace the token placeholder after it builds the shortcut. The guide also covers manual setup.",
         ],
       ],
       [
         "Review a draft",
         [
           "New drafts show as a notice on the dashboard.",
-          "Log opens Log expense with the details filled in.",
+          "Log opens Log expense with the amount and payee filled in when available. Add an optional note.",
+          "For money received, choose Record income or Link reimbursement. A linked reimbursement settles an outstanding share without adding income to Safe to Spend.",
           "Already logged and Dismiss take the draft off the list, with an Undo.",
         ],
       ],

@@ -11,6 +11,40 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-22",
+    date: "2026-12-22",
+    label: "22 Dec 2026",
+    headline: "Review bank credits and split spending across categories",
+    highlights: [
+      "Review incoming bank payments",
+      "Split expenses across categories",
+      "Pick a monthly card reminder day",
+    ],
+    items: [
+      [
+        "Improved",
+        "Bank messages understand formats such as HSBC’s Paid and HDFC’s Sent. Review outgoing drafts as expenses and record incoming credits as income or link them to a shared expense as a reimbursement.",
+      ],
+      [
+        "New",
+        "The iPhone Shortcut setup guide in Settings and Help has bank-specific keywords, a custom option and a prompt you can copy into Shortcuts on iOS 27 with Apple Intelligence.",
+      ],
+      [
+        "Improved",
+        "SMS drafts prefill Payee and leave Note blank. Log again brings back the original payee and note separately.",
+      ],
+      ["Improved", "Split one expense across two to five categories with Equally, Custom amounts or By ratio."],
+      [
+        "New",
+        "Choose an extra monthly push reminder per credit card. It only sends while the statement is unpaid, and overlapping reminders send once.",
+      ],
+      [
+        "Improved",
+        "Home Screen installs open a branded launch page before the Dashboard and show the offline page when disconnected.",
+      ],
+    ],
+  },
+  {
     id: "r-2026-12-19",
     date: "2026-12-19",
     label: "19 Dec 2026",

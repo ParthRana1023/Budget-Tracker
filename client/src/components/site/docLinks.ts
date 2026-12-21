@@ -22,4 +22,5 @@ export const DOC_GROUPS: Array<[group: string, links: Array<[href: string, label
 ];
 
 /** Paths a signed-out visitor may open (see utils/supabase/middleware.ts). */
-export const DOC_PATHS = DOC_GROUPS.flatMap(([, links]) => links.map(([href]) => href));
+export const BANK_SMS_GUIDE = "/help/bank-messages";
+export const DOC_PATHS = [...DOC_GROUPS.flatMap(([, links]) => links.map(([href]) => href)), BANK_SMS_GUIDE];

@@ -16,6 +16,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/maintenance", request.url), { status: 503, headers });
   }
   if (path === "/maintenance") return NextResponse.redirect(new URL("/", request.url));
+  if (path === "/pwa-launch.html") return NextResponse.next();
   return await updateSession(request);
 }
 

@@ -64,8 +64,9 @@ export default function PrivacyPage() {
             choices are included in your JSON download.
           </li>
           <li>
-            <strong>Bank messages, if you set them up.</strong> The text of each bank message your phone forwards, and
-            the amount, payee, card’s last 4 digits, UPI reference and date we read from it.
+            <strong>Bank messages, if you set them up.</strong> Your Shortcut forwards texts that match the keywords you
+            choose. For alerts that become drafts, we keep up to 500 characters and the details we read, which can
+            include the amount, currency, payee, last four digits, UPI reference and date.
           </li>
           <li>
             <strong>Sign-in history.</strong> For each sign-in: when, how, whether it worked, your browser and device,
@@ -109,7 +110,14 @@ export default function PrivacyPage() {
             out from what you entered.
           </li>
           <li>To sign you in and keep your account secure.</li>
-          <li>To send the notifications you chose, such as bills due, category alerts and recaps.</li>
+          <li>
+            To send the notifications you chose, including optional monthly credit card reminders while a bill is
+            unpaid.
+          </li>
+          <li>
+            To prepare bank message drafts for your review. The optional iOS 27 prompt contains setup instructions and a
+            token placeholder. Add your token in Shortcuts after generation.
+          </li>
           <li>
             To send account emails: a welcome, an alert when a new browser signs in, an unlock link if sign-in is
             paused, and notice of changes to these policies. Bill reminders, the weekly summary and recaps by email can
@@ -153,7 +161,14 @@ export default function PrivacyPage() {
           rows={[
             ["Account and entries", "While your account is open"],
             ["After you delete your account", "Deleted straight away"],
-            ["Bank message text", "30 days after you log or dismiss it"],
+            [
+              "Bank message text",
+              "Cleared when you log the draft. Dismissed drafts are removed on a later ingest after 30 days.",
+            ],
+            [
+              "Logged bank credits",
+              "The Ledger entry keeps a key to recognise duplicate alerts after the draft is removed.",
+            ],
             ["Sign-in history", "90 days"],
             ["Failed sign-in tries", "1 day"],
             ["Feedback and Contact messages", "1 year"],

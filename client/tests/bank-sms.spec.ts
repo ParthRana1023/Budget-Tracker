@@ -101,7 +101,11 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
   await page.goto("/settings?s=notif");
   const settings = page.getByTestId("bank-sms-settings");
   await settings.getByRole("switch", { name: "Turn bank texts into drafts" }).click();
-  await expect(settings).toContainText("Paste it into step 4.");
+  await expect(settings).toContainText("Paste it into the Shortcut’s Authorization header.");
+  await expect(settings.getByRole("link", { name: /iPhone Shortcut setup guide/ })).toHaveAttribute(
+    "href",
+    "/help/bank-messages",
+  );
   const token = (await settings.getByTestId("ingest-token").textContent())!.trim();
   expect(token).toMatch(/^sf_[0-9a-f]{64}$/);
 

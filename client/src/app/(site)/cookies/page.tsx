@@ -43,7 +43,7 @@ const PREFERENCES: Row[] = [
 const OFFLINE: Row[] = [
   [
     "Service worker cache",
-    "App files and the offline page, so it opens without a connection. Never your money or entries.",
+    "Public app files and the Home Screen launch and offline pages. Budget entries load from your signed-in account when you’re online.",
     "Until the next update",
   ],
 ];

@@ -64,13 +64,6 @@ export default function MoneySplit({
   const label = (k: string) =>
     places.find((x) => x.key === k)?.label ?? goals.find((g) => `g:${g.id}` === k)?.name ?? "a goal";
 
-  // A new total re-spreads the custom rows that weren't set by hand.
-  const prevTotal = useRef(L);
-  useEffect(() => {
-    if (prevTotal.current !== L && v.mode === "split" && custom) onChange(rebalance(v, L));
-    prevTotal.current = L;
-  }, [L]);
-
   const cards: Array<[string, string, string]> = [
     ...places.map((x) => [x.key, x.card, x.sub] as [string, string, string]),
     ...(goals.length ? [["goal", goalCard, "Moves it to a goal you pick"] as [string, string, string]] : []),
@@ -154,131 +147,17 @@ export default function MoneySplit({
       )}
 
       {v.mode === "split" && (
-        <div className="flex flex-col gap-3 rounded-[14px] bg-tile-2 p-3.5">
-          <span className="text-[13px] text-ink-2">Pick where it goes</span>
-          <div className="flex flex-wrap gap-1.5">
-            {[...places.map((x) => x.key), ...goals.map((g) => `g:${g.id}`)].map((k) => {
-              const on = ds.includes(k);
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    const nv = {
-                      ...v,
-                      dests: on ? ds.filter((x) => x !== k) : [...ds, k],
-                      locked: (v.locked ?? []).filter((x) => x !== k),
-                    };
-                    onChange(custom ? rebalance(nv, L) : nv);
-                  }}
-                  className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200"
-                  style={pick(on)}
-                >
-                  {on ? "✓ " : ""}
-                  {label(k)}
-                </button>
-              );
-            })}
-          </div>
-          <div
-            role="radiogroup"
-            aria-label="How to split it"
-            className="flex gap-0.5 rounded-full border border-line p-[3px]"
-          >
-            {(
-              [
-                ["equal", "Equally"],
-                ["custom", "Custom amounts"],
-                ["ratio", "By ratio"],
-              ] as const
-            ).map(([k, l]) => {
-              const on = (v.smode || "equal") === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() =>
-                    onChange(k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, L) : { ...v, smode: k })
-                  }
-                  className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
-                  style={{ background: on ? "var(--ink)" : "transparent", color: on ? "var(--bg)" : "var(--muted)" }}
-                >
-                  {l}
-                </button>
-              );
-            })}
-          </div>
-          {ds.length > 0 && (
-            <div className="flex flex-col border-t border-line">
-              {ds.map((k, i) => {
-                const rid = `${id}-r${i}`;
-                return (
-                  <div key={k} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5">
-                    <span className="flex min-w-0 flex-[1_1_120px] flex-col">
-                      <label
-                        htmlFor={custom || v.smode === "ratio" ? rid : undefined}
-                        className="text-sm font-semibold"
-                      >
-                        {label(k)}
-                      </label>
-                      <span className="text-xs text-muted">
-                        {custom
-                          ? (v.locked ?? []).includes(k)
-                            ? "Set by you"
-                            : "Adjusts automatically"
-                          : v.smode === "ratio"
-                            ? "Its share by parts"
-                            : "Equal share"}
-                      </span>
-                    </span>
-                    {v.smode === "ratio" && (
-                      <span className={`${BOX} w-[100px]`}>
-                        <input
-                          id={rid}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          placeholder="1"
-                          value={v.ratios?.[k] ?? "1"}
-                          onChange={(e) =>
-                            onChange({ ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } })
-                          }
-                          className={`${BOX_INPUT} text-right`}
-                        />
-                        <span className="text-xs text-muted">parts</span>
-                      </span>
-                    )}
-                    {custom ? (
-                      <span className={`${BOX} w-[130px]`}>
-                        <span className="text-muted">{currencySymbol()}</span>
-                        <input
-                          id={rid}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          placeholder="0"
-                          value={showTyped(v.vals?.[k] ?? "")}
-                          onChange={(e) => onChange(rebalance(v, L, k, cleanAmount(e.target.value)))}
-                          className={BOX_INPUT}
-                        />
-                      </span>
-                    ) : (
-                      <span className="tabular min-w-[84px] text-right text-[15px] font-bold">{inr(P[k] ?? 0)}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <span
-            role="status"
-            className="tabular text-[13px] font-semibold text-pretty"
-            style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
-          >
-            {status}
-          </span>
-        </div>
+        <SplitAllocation
+          total={L}
+          options={[
+            ...places.map(({ key, label }) => ({ key, label })),
+            ...goals.map(({ id, name }) => ({ key: `g:${id}`, label: name })),
+          ]}
+          value={v}
+          onChange={onChange}
+          status={status}
+          invalid={bad}
+        />
       )}
 
       {impact.length > 0 && (
@@ -294,6 +173,169 @@ export default function MoneySplit({
         </div>
       )}
       {note && <span className="text-[13px] text-pretty text-muted">{note}</span>}
+    </div>
+  );
+}
+
+/** Shared selection and amount controls for an allocation across several destinations. */
+export function SplitAllocation({
+  total: L,
+  options,
+  value: v,
+  onChange,
+  status,
+  invalid: bad,
+  heading = "Pick where it goes",
+  max = Infinity,
+  formatAmount = inr,
+}: {
+  total: number;
+  options: { key: string; label: string }[];
+  value: SplitValue;
+  onChange: (value: SplitValue) => void;
+  status: string;
+  invalid?: boolean;
+  heading?: string;
+  max?: number;
+  formatAmount?: (amount: number) => string;
+}) {
+  const id = useId();
+  const ds = v.dests;
+  const custom = v.smode === "custom";
+  const P = plan(v, L);
+  const label = (key: string) => options.find((option) => option.key === key)?.label ?? key;
+  // A new total re-spreads the custom rows that weren't set by hand.
+  const prevTotal = useRef(L);
+  useEffect(() => {
+    if (prevTotal.current !== L && v.mode === "split" && custom) onChange(rebalance(v, L));
+    prevTotal.current = L;
+  }, [L]);
+
+  return (
+    <div className="flex flex-col gap-3 rounded-[14px] bg-tile-2 p-3.5">
+      <span className="text-[13px] text-ink-2">{heading}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map(({ key: k }) => {
+          const on = ds.includes(k);
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={on}
+              disabled={!on && ds.length >= max}
+              onClick={() => {
+                const nv = {
+                  ...v,
+                  dests: on ? ds.filter((x) => x !== k) : [...ds, k],
+                  locked: (v.locked ?? []).filter((x) => x !== k),
+                };
+                onChange(custom ? rebalance(nv, L) : nv);
+              }}
+              className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200 disabled:cursor-default disabled:opacity-40"
+              style={pick(on)}
+            >
+              {on ? "✓ " : ""}
+              {label(k)}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label="How to split it"
+        className="flex gap-0.5 rounded-full border border-line p-[3px]"
+      >
+        {(
+          [
+            ["equal", "Equally"],
+            ["custom", "Custom amounts"],
+            ["ratio", "By ratio"],
+          ] as const
+        ).map(([k, l]) => {
+          const on = (v.smode || "equal") === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() =>
+                onChange(k === "custom" ? rebalance({ ...v, smode: k, locked: [] }, L) : { ...v, smode: k })
+              }
+              className="min-h-9 min-w-0 flex-1 cursor-pointer rounded-full border-0 px-2 py-1 text-[13px] font-semibold transition-[background,color] duration-200"
+              style={{ background: on ? "var(--ink)" : "transparent", color: on ? "var(--bg)" : "var(--muted)" }}
+            >
+              {l}
+            </button>
+          );
+        })}
+      </div>
+      {ds.length > 0 && (
+        <div className="flex flex-col border-t border-line">
+          {ds.map((k, i) => {
+            const rid = `${id}-r${i}`;
+            return (
+              <div key={k} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line py-2.5">
+                <span className="flex min-w-0 flex-[1_1_120px] flex-col">
+                  <label htmlFor={custom || v.smode === "ratio" ? rid : undefined} className="text-sm font-semibold">
+                    {label(k)}
+                  </label>
+                  <span className="text-xs text-muted">
+                    {custom
+                      ? (v.locked ?? []).includes(k)
+                        ? "Set by you"
+                        : "Adjusts automatically"
+                      : v.smode === "ratio"
+                        ? "Its share by parts"
+                        : "Equal share"}
+                  </span>
+                </span>
+                {v.smode === "ratio" && (
+                  <span className={`${BOX} w-[100px]`}>
+                    <input
+                      id={rid}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="1"
+                      value={v.ratios?.[k] ?? "1"}
+                      onChange={(e) =>
+                        onChange({ ...v, ratios: { ...v.ratios, [k]: e.target.value.replace(/[^0-9.]/g, "") } })
+                      }
+                      className={`${BOX_INPUT} text-right`}
+                    />
+                    <span className="text-xs text-muted">parts</span>
+                  </span>
+                )}
+                {custom ? (
+                  <span className={`${BOX} w-[130px]`}>
+                    <span className="text-muted">{currencySymbol()}</span>
+                    <input
+                      id={rid}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={showTyped(v.vals?.[k] ?? "")}
+                      onChange={(e) => onChange(rebalance(v, L, k, cleanAmount(e.target.value)))}
+                      className={BOX_INPUT}
+                    />
+                  </span>
+                ) : (
+                  <span className="tabular min-w-[84px] text-right text-[15px] font-bold">
+                    {formatAmount(P[k] ?? 0)}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <span
+        role="status"
+        className="tabular text-[13px] font-semibold text-pretty"
+        style={{ color: bad ? "var(--danger)" : "var(--ink-2)" }}
+      >
+        {status}
+      </span>
     </div>
   );
 }

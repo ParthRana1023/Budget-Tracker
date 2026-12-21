@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import DocPage, { StillStuck } from "@/components/site/DocPage";
 import FaqList, { type FaqGroup } from "@/components/site/FaqList";
+import { BANK_SMS_GUIDE } from "@/components/site/docLinks";
 
 export const metadata: Metadata = { title: "FAQ · SaveFirst" };
 
@@ -18,12 +19,12 @@ const GROUPS: FaqGroup[] = [
       ],
       [
         "Do I need to connect my bank?",
-        "No. You record income and expenses yourself, and logging takes three taps. Nothing links to your bank account.",
+        "You can log income and expenses yourself or review drafts forwarded by an iPhone Shortcut. SaveFirst never connects to your bank account.",
       ],
       ["Is it free?", "Yes. Create an account with your email and start your first cycle today."],
       [
         "Does it work on my phone?",
-        "Yes. Open it in your phone’s browser and add it to your home screen. It opens without a connection; adding and editing entries need one.",
+        "Open SaveFirst in your phone’s browser and add it to your Home Screen. The installed app starts with a branded page and shows an offline screen if you have no connection.",
       ],
     ],
   },
@@ -50,6 +51,14 @@ const GROUPS: FaqGroup[] = [
       [
         "Can I log a shared expense someone else paid for?",
         "Yes. Choose Someone else paid when logging an everyday or trip expense, pick the payer, and choose Equally, Custom amounts or By ratio. Your share counts toward spending on the expense date.",
+      ],
+      [
+        "Can I split one expense across several categories?",
+        "In Log expense, choose Split across categories and pick two to five categories. Divide the total equally, enter custom amounts or use a ratio. It stays one Ledger entry, and each part counts in its category.",
+      ],
+      [
+        "Can I set a reminder for my credit card bill?",
+        "Open the card in Settings › Credit cards and choose a Monthly reminder day. It adds a push reminder while the statement is unpaid. Short months use the last day, and dates that overlap the automatic reminders send one push.",
       ],
       [
         "Where do reimbursements show up?",
@@ -97,7 +106,11 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "How do bank messages work?",
-        "An iPhone Shortcut forwards your bank texts to SaveFirst. Each one waits on your dashboard as a draft with the amount and payee filled in, and you choose Log, Already logged or Dismiss.",
+        "An iPhone Shortcut forwards alerts that match your bank’s message keywords. SaveFirst can read outgoing and incoming alerts and opens them as drafts with the amount and payee prefilled when available. Note starts blank.",
+      ],
+      [
+        "How do I record money received from a bank text?",
+        "In Dashboard › Bank messages, choose Record income for income or Link reimbursement to settle the outstanding share of an eligible expense. Only income affects Safe to Spend.",
       ],
       ["Will it log anything without asking me?", "No. A draft doesn’t count towards your budget until you log it."],
       [
@@ -162,6 +175,10 @@ export default function FaqPage() {
       toc={GROUPS.map(({ id, title }) => ({ id, title }))}
     >
       <FaqList groups={GROUPS} />
+      <p>
+        <Link href={BANK_SMS_GUIDE}>Open the iPhone Shortcut setup guide</Link> for bank-specific keywords, the iOS 27
+        prompt and manual setup.
+      </p>
       <StillStuck />
     </DocPage>
   );
