@@ -7,6 +7,93 @@ import { asAdmin, setUpAccount, show } from "./helpers";
 const SWIGGY = "Sent Rs.450.00 From HDFC Bank A/C x1234 To SWIGGY Ref 634512345678 Not You? Call 18002586161";
 const ATM = "Rs 2000 withdrawn at ATM HDFC0001 from A/c XX1234";
 
+test("bank credits can become income or a linked repayment and Undo restores the draft", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const expenseDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const { data: category } = await admin
+    .from("categories")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("name", "Groceries")
+    .single();
+  const { data: expense, error: expenseError } = await admin
+    .from("transactions")
+    .insert({
+      user_id: userId,
+      type: "expense",
+      date: expenseDate,
+      amount: 100000,
+      category_id: category!.id,
+      note: "Dinner",
+      shares: { Ravi: 50000 },
+      payment_method: "upi",
+    })
+    .select("id")
+    .single();
+  expect(expenseError).toBeNull();
+
+  await page.goto("/settings?s=notif");
+  const settings = page.getByTestId("bank-sms-settings");
+  await settings.getByRole("switch", { name: "Turn bank texts into drafts" }).click();
+  const token = (await settings.getByTestId("ingest-token").textContent())!.trim();
+  const send = (text: string) =>
+    page.request.post("/api/ingest/sms", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { text },
+    });
+  const repayment = "Rs. 200 received from Ravi on HDFC Bank A/c XX1234 Ref 634512345671";
+  const income = "Rs. 600 credited to HDFC Bank A/c XX1234 from Neha Ref 634512345672";
+  expect(await (await send(repayment)).json()).toEqual({ status: "new", kind: "credit" });
+  expect(await (await send(income)).json()).toEqual({ status: "new", kind: "credit" });
+
+  await page.goto("/dashboard");
+  await show(page, "Home");
+  const review = page.getByTestId("bank-drafts").filter({ visible: true }).getByRole("button", { name: "Review" });
+  await review.click();
+  await page
+    .getByTestId("bank-draft")
+    .filter({ hasText: "Ravi" })
+    .getByRole("button", { name: "Link reimbursement" })
+    .click();
+  const linked = page.getByRole("dialog", { name: "Link reimbursement" });
+  await expect(linked.getByLabel("Amount")).toHaveValue("200");
+  await expect(linked.getByLabel("Received from")).toHaveValue("Ravi");
+  await linked.getByLabel("Expense to reimburse").selectOption({ value: `${expense!.id}|Ravi` });
+  await linked.getByRole("button", { name: /Save ₹/ }).click();
+  await expect(linked).toHaveCount(0);
+  const { data: savedRepayment } = await admin
+    .from("transactions")
+    .select("type, amount, repays, note")
+    .eq("user_id", userId)
+    .eq("sms_credit_key", "upi:634512345671")
+    .single();
+  expect(savedRepayment).toEqual({ type: "repayment", amount: 20000, repays: expense!.id, note: null });
+  expect(await (await send(repayment)).json()).toMatchObject({ status: "duplicate" });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByTestId("bank-drafts").filter({ visible: true })).toContainText("2 bank messages");
+
+  await review.click();
+  await page
+    .getByTestId("bank-draft")
+    .filter({ hasText: "Neha" })
+    .getByRole("button", { name: "Record income" })
+    .click();
+  const received = page.getByRole("dialog", { name: "Record income" });
+  await expect(received.getByLabel("Payee")).toHaveValue("Neha");
+  await expect(received.getByLabel("Note")).toHaveValue("");
+  await received.getByLabel("Note").fill("Freelance work");
+  await received.getByRole("button", { name: /Save ₹/ }).click();
+  await expect(received).toHaveCount(0);
+  const { data: savedIncome } = await admin
+    .from("transactions")
+    .select("type, amount, payee, note")
+    .eq("user_id", userId)
+    .eq("sms_credit_key", "upi:634512345672")
+    .single();
+  expect(savedIncome).toEqual({ type: "income", amount: 60000, payee: "Neha", note: "Freelance work" });
+});
+
 test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss with Undo", async ({ page }) => {
   const email = await setUpAccount(page);
   const { admin, userId } = await asAdmin(email);
@@ -51,6 +138,8 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
   await swiggy.getByRole("button", { name: "Log", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Amount")).toHaveValue("450");
+  await expect(dialog.getByLabel("Payee")).toHaveValue("SWIGGY");
+  await expect(dialog.getByLabel("Note")).toHaveValue("");
   await expect(dialog.getByRole("radio", { name: "UPI" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByRole("button", { name: /^Log ₹/ }).click();
   await expect(dialog).toHaveCount(0);
@@ -58,7 +147,7 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
 
   const { data: tx } = await admin
     .from("transactions")
-    .select("id, amount, source, external_id, payee, categories(name)")
+    .select("id, amount, source, external_id, payee, note, categories(name)")
     .eq("user_id", userId)
     .eq("source", "sms")
     .single();
@@ -66,6 +155,7 @@ test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss
     amount: 45000,
     external_id: "sms:upi:634512345678",
     payee: "SWIGGY",
+    note: null,
     categories: { name: "Groceries" },
   });
   const { data: logged } = await admin

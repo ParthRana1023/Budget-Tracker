@@ -43,7 +43,7 @@ export default function BankDrafts({
   /** Hidden offline (handoff §1.1): nothing here works without the server. */
   offline: boolean;
   /** Open Log expense or Record income for this draft, with its category. */
-  onLog: (draft: BankDraft, categoryId: string | null) => void;
+  onLog: (draft: BankDraft, categoryId: string | null, reimburse?: boolean) => void;
 }) {
   const [drafts, setDrafts] = useState<BankDraft[]>([]);
   const [open, setOpen] = useState(false);
@@ -250,6 +250,18 @@ export default function BankDrafts({
                             >
                               Already logged
                             </button>
+                            {credit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  close();
+                                  onLog(d, null, true);
+                                }}
+                                className={clsx(ACT, "border border-line-2 bg-transparent hover:border-ink-2")}
+                              >
+                                Link reimbursement
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -258,7 +270,7 @@ export default function BankDrafts({
                               }}
                               className={clsx(ACT, "border-0 bg-lime font-bold text-lime-ink active:scale-[.97]")}
                             >
-                              Log
+                              {credit ? "Record income" : "Log"}
                             </button>
                           </div>
                         </div>
@@ -280,8 +292,8 @@ export default function BankDrafts({
 
               <div className="mt-auto flex flex-col gap-2 border-t border-line px-[22px] pt-3.5 pb-[calc(16px+env(safe-area-inset-bottom))]">
                 <span className="text-xs text-pretty text-muted">
-                  Log opens Log expense with these details filled in. Already logged and Dismiss remove the draft
-                  without adding anything.
+                  Review each message before saving it. Already logged and Dismiss remove the draft without adding
+                  anything.
                 </span>
                 <Link href="/settings?s=notif&f=bank-msgs" className="self-start text-[13px] font-semibold">
                   Bank message settings

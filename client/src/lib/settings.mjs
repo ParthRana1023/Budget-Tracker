@@ -69,7 +69,8 @@ export const savePreferences = (supabase, changes) => supabase.rpc("update_prefe
  * Settings › Credit cards (lib/cards.mjs): add a card (no `id`) or edit one. Returns the card's id.
  * Errors use the handoff's copy for a missing or duplicate name.
  * @param {any} supabase
- * @param {{ id?: string, name: string, statementDay: number, dueDay: number, opening?: number, reminders?: boolean }} card
+ * @param {{ id?: string, name: string, statementDay: number, dueDay: number, opening?: number, reminders?: boolean,
+ *   reminderDay?: number | null }} card
  *   days 1-28 or 31 (last day); opening in minor units of the base currency
  * @returns {Promise<{ id: string | null, error: any }>}
  */
@@ -82,6 +83,7 @@ export async function saveCard(supabase, card) {
     due_day: card.dueDay,
     opening_balance: card.opening ?? 0,
     reminders: card.reminders ?? true,
+    ...(card.reminderDay !== undefined && { reminder_day: card.reminderDay }),
   };
   const table = supabase.from("credit_cards");
   const { data, error } = await (card.id ? table.update(row).eq("id", card.id) : table.insert(row))

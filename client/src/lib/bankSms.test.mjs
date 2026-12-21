@@ -35,6 +35,31 @@ test("SBI-style debit with no currency word and a compact date", () => {
   assert.equal(r.last4, "5678");
 });
 
+test("HSBC Paid selects the transaction amount before the balance and picks the recipient", () => {
+  const r = parse(
+    "INR 825.50 paid from HSBC Bank A/c XX3456 to RAVI SHAH on 10-Dec-26. Available balance INR 20,500. Ref 634512345678",
+  );
+  assert.equal(r.kind, "debit");
+  assert.equal(r.amount, 82550);
+  assert.equal(r.payee, "RAVI SHAH");
+  assert.equal(r.last4, "3456");
+  assert.equal(r.upiRef, "634512345678");
+});
+
+test("incoming bank credits use the sender and preserve an explicit currency", () => {
+  const r = parse("USD 40.50 credited to your A/c XX1234 from VPA ravi@okaxis on 10-Dec-26. Avl Bal USD 315.");
+  assert.equal(r.kind, "credit");
+  assert.equal(r.amount, 4050);
+  assert.equal(r.currency, "USD");
+  assert.equal(r.payee, "ravi@okaxis");
+});
+
+test("balance-only, mixed-direction and card-credit alerts do not become bank income", () => {
+  assert.equal(parse("Available balance INR 2099 in A/c XX1234").skip, "no_amount");
+  assert.equal(parse("Rs 250 debited and Rs 250 credited to A/c XX1234").skip, "ambiguous_transaction");
+  assert.equal(parse("Rs 250 credited to your Credit Card XX1234").skip, "card_credit");
+});
+
 test("Kotak-style UPI to a VPA", () => {
   const r = parse("Sent Rs.120.00 from Kotak Bank AC X1111 to zomato@kotak on 11-12-26.UPI Ref 634500001111.");
   assert.equal(r.kind, "debit");

@@ -18,6 +18,21 @@ async function applyPayday(page: Page, payDay: number, when: "This cycle" | "Nex
 }
 
 test.describe("Dashboard v2", () => {
+  test("Log again prefills the original payee and note independently", async ({ page }) => {
+    await setUpAccount(page);
+    await openLogExpense(page);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Amount").fill("200");
+    await dialog.getByRole("button", { name: /^Groceries/ }).click();
+    await dialog.getByLabel("Note").fill("Weekly shop");
+    await dialog.getByLabel("Payee").fill("Corner Store");
+    await dialog.getByRole("button", { name: /^Log ₹/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: /^Log Weekly shop,/ }).click();
+    await expect(dialog.getByLabel("Note")).toHaveValue("Weekly shop");
+    await expect(dialog.getByLabel("Payee")).toHaveValue("Corner Store");
+  });
+
   test("income a few days before payday can count toward the next cycle", async ({ page }) => {
     await setUpAccount(page);
     // Payday 3 days from now, from this cycle: this cycle now ends just before it.

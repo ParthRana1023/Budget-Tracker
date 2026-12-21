@@ -17,7 +17,16 @@ import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.m
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { setSelfName, splitFor, splitLive } from "@/lib/people.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
-import { baseCurrency, currencySymbol, formatExact, inr, setCurrency, setNumberFormat, toMinor } from "@/lib/money.mjs";
+import {
+  baseCurrency,
+  currencySymbol,
+  formatExact,
+  inr,
+  setCurrency,
+  setNumberFormat,
+  toMajor,
+  toMinor,
+} from "@/lib/money.mjs";
 import { fetchRate, repricePatches, staleCurrencies } from "@/lib/fx.mjs";
 import { baseOn, inTodaysBase, lastSwitch, otherBases, ratesFromRows } from "@/lib/baseSwitch.mjs";
 import { transactionsToCsv } from "@/lib/csvExport.mjs";
@@ -78,7 +87,7 @@ import {
 import ExpenseDialog, { type ExpensePrefill } from "./dashboard/popups/ExpenseDialog";
 import BankDrafts, { type BankDraft } from "./dashboard/BankDrafts";
 import { toField } from "./dashboard/popups/parts";
-import IncomeDialog from "./dashboard/popups/IncomeDialog";
+import IncomeDialog, { type BankCredit } from "./dashboard/popups/IncomeDialog";
 import EditEntryDialog from "./dashboard/popups/EditEntryDialog";
 import ReimburseDialog, { type ReimburseOpen } from "./dashboard/TripReimburse";
 import LastCycleDialog, { type LastCycleChange } from "./dashboard/popups/LastCycleDialog";
@@ -259,9 +268,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   // Popups.
   const [expense, setExpense] = useState<ExpensePrefill | null>(null);
-  const [income, setIncome] = useState<{ typed?: string; draft?: { id: string; name: string; date: string } } | null>(
-    null,
-  );
+  const [income, setIncome] = useState<{ typed?: string; draft?: BankCredit } | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
   // Record reimbursement for everyday expenses (Ledger).
@@ -1151,19 +1158,17 @@ export default function DashboardClient(props: DashboardClientProps) {
     toast(`Exported ${transactions.length} entries as CSV`);
   };
 
-  // A bank SMS draft (v10) opens Log expense or Record income, prefilled. Only an amount in the
-  // base currency is filled in; another currency is typed with the dialog's currency picker.
-  const logDraft = (d: BankDraft, categoryId: string | null) => {
-    const amount = d.currency === baseCurrency() ? d.amount : undefined;
+  const logDraft = (d: BankDraft, categoryId: string | null, reimburse = false) => {
+    const typed = String(toMajor(d.amount, d.currency));
     if (d.kind === "credit")
       return setIncome({
-        typed: amount === undefined ? undefined : toField(amount),
-        draft: { id: d.id, name: d.payee ?? "Bank credit", date: d.sms_date },
+        typed,
+        draft: { id: d.id, payee: d.payee, date: d.sms_date, currency: d.currency, reimburse },
       });
     openExpense({
-      amount,
+      typed,
+      currency: d.currency,
       payee: d.payee ?? undefined,
-      note: d.payee ?? undefined,
       date: d.sms_date,
       categoryId: categoryId ?? undefined,
       method: d.kind === "card" ? "credit_card" : d.upi_ref ? "upi" : null,
@@ -1234,7 +1239,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     .replace(/^(\w+) /, "$1, ");
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip">
+    <div data-dashboard-ready className="min-h-screen w-full overflow-x-clip">
       <div ref={shell} className="mx-auto flex max-w-[1240px] flex-col gap-3.5 px-6 pt-[18px] pb-14 max-[480px]:px-3.5">
         <AppHeader
           account={{
@@ -1412,7 +1417,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 <BankDrafts
                   ctx={popupCtx}
                   offline={offline}
-                  onLog={(d, categoryId) => needsNet(() => logDraft(d, categoryId))()}
+                  onLog={(d, categoryId, reimburse) => needsNet(() => logDraft(d, categoryId, reimburse))()}
                 />
 
                 <InstallCard />
@@ -1441,7 +1446,12 @@ export default function DashboardClient(props: DashboardClientProps) {
                     cycleStart={period.startStr}
                     onLogAgain={(c) =>
                       needsNet(() =>
-                        openExpense({ amount: c.amount, note: c.note, categoryId: c.category_id ?? undefined }),
+                        openExpense({
+                          amount: c.amount,
+                          note: c.note,
+                          payee: c.payee,
+                          categoryId: c.category_id ?? undefined,
+                        }),
                       )()
                     }
                   />

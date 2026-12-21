@@ -20,9 +20,31 @@ import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import MotionProvider from "@/components/ui/MotionProvider";
+import Logo from "@/components/Logo";
 import { IOS_NO_FOCUS_ZOOM_SCRIPT, THEME_INIT_SCRIPT } from "@/lib/theme";
 import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import "./globals.css";
+
+// Paint the launch frame while the installed app waits for streamed dashboard HTML.
+const DASHBOARD_LAUNCH_SCRIPT = `(() => {
+  if (location.pathname !== '/dashboard' ||
+      !(matchMedia('(display-mode: standalone)').matches || navigator.standalone)) return;
+  const root = document.documentElement;
+  root.setAttribute('data-dashboard-launch', '');
+  const finish = () => {
+    root.removeAttribute('data-dashboard-launch');
+    observer.disconnect();
+  };
+  const observer = new MutationObserver(() => {
+    if (document.querySelector('[data-dashboard-ready]:not([hidden] *)')) finish();
+    else if (document.querySelector('[data-dashboard-loading]')) {
+      observer.disconnect();
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+    }
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  addEventListener('load', finish, { once: true });
+})();`;
 
 // Fonts ship with the app (./fonts, SIL OFL), so no request goes to Google at build or run time.
 const hanken = localFont({
@@ -95,11 +117,27 @@ export default function RootLayout({
     <html lang="en" data-theme="dark" className={`${hanken.variable} ${instrument.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: DASHBOARD_LAUNCH_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: IOS_NO_FOCUS_ZOOM_SCRIPT }} />
         {/* Settings › Accessibility, before first paint (handoff v4 §10). */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen antialiased flex flex-col">
+        <div
+          aria-hidden="true"
+          className="sf-dashboard-launch pointer-events-none fixed inset-0 z-80 grid place-items-center bg-bg"
+        >
+          <div className="grid size-28 place-items-center rounded-[25px] border border-line bg-bg">
+            <div className="flex flex-col items-center gap-[5px]">
+              <span className="h-[11px] w-10 rounded-full bg-lime" />
+              <span className="h-[17px] w-[58px] rounded-full bg-ink" />
+              <span className="h-[17px] w-[58px] rounded-full bg-ink/45" />
+            </div>
+          </div>
+          <div className="absolute bottom-[max(8%,env(safe-area-inset-bottom))] [&_svg]:hidden">
+            <Logo />
+          </div>
+        </div>
         <ErrorReporter />
         <MotionProvider>
           <ToastProvider>

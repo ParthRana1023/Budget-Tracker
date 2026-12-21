@@ -45,7 +45,7 @@ export const DUE_SOON_DAYS = 3;
 
 /**
  * @typedef {{ id: string, name: string, statement_day: number, due_day: number, opening_balance?: number | string | null,
- *   reminders?: boolean, archived_at?: string | null }} Card
+ *   reminders?: boolean, reminder_day?: number | null, archived_at?: string | null }} Card
  * @typedef {{ type: string, amount: number | string, date: string, payment_method?: string | null, card_id?: string | null }} Entry
  */
 

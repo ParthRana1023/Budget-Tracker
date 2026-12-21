@@ -231,11 +231,11 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Card bills (push only): 3 days before and on each card's due day, for cards with reminders on.
+      // Card bills (push only): before the due date, on it, and on the optional monthly day.
       if (on.cards.push) {
         const { data: cards, error: cardsError } = await db
           .from("credit_cards")
-          .select("id, name, statement_day, due_day, opening_balance, reminders, archived_at")
+          .select("id, name, statement_day, due_day, opening_balance, reminders, reminder_day, archived_at")
           .eq("user_id", s.user_id)
           .is("archived_at", null)
           .eq("reminders", true);
@@ -247,6 +247,7 @@ Deno.serve(async (req) => {
                 .from("transactions")
                 .select("type, amount, date, payment_method, card_id, base_currency")
                 .eq("user_id", s.user_id)
+                .lte("date", local.date)
                 .in(
                   "card_id",
                   cards.map((c) => c.id),

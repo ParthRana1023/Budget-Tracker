@@ -5,7 +5,7 @@
 
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
-import { cardStatus, DUE_SOON_DAYS } from "../_shared/budget/cards.mjs";
+import { cardStatus, DUE_SOON_DAYS, lastOn } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
 export { categoryAlerts } from "../_shared/budget/categoryPace.mjs";
@@ -352,26 +352,34 @@ export function billPush(bill, days, due, currency = "INR") {
 
 /**
  * Card bill reminders due today (handoff v4, Push States): one per card in use with reminders on,
- * DUE_SOON_DAYS (3) days before the due date and on the day itself, while its statement still
- * asks for money. `ref` makes each one go out once (notification_log, kind "bill").
+ * Three days before, on the due date, and on an optional local day of the month while a statement
+ * is unpaid. If the custom day overlaps, send the automatic reminder.
  * @param {import("../_shared/budget/cards.mjs").Card[]} cards
  * @param {import("../_shared/budget/cards.mjs").Entry[]} entries card spend and payments, in today's base
  * @param {string} today 'YYYY-MM-DD' (user's local date)
- * @returns {Array<{ ref: string, cardId: string, name: string, amount: number, due: string, days: number }>}
+ * @returns {Array<{ ref: string, cardId: string, name: string, amount: number, due: string, days: number, custom?: true }>}
  */
 export function cardReminders(cards, entries, today) {
   return cards
     .filter((c) => !c.archived_at && c.reminders !== false)
-    .map((c) => cardStatus(c, entries, today))
-    .filter((s) => s.statement > 0 && (s.daysToDue === DUE_SOON_DAYS || s.daysToDue === 0))
-    .map((s) => ({
-      ref: `card:${s.id}:${s.dueDate}:${s.daysToDue}`,
-      cardId: s.id,
-      name: s.name,
-      amount: s.statement,
-      due: s.dueDate,
-      days: s.daysToDue,
-    }));
+    .flatMap((card) => {
+      const s = cardStatus(card, entries, today);
+      if (s.statement <= 0) return [];
+      const automatic = s.daysToDue === DUE_SOON_DAYS || s.daysToDue === 0;
+      const day = card.reminder_day;
+      if (!automatic && (!day || lastOn(today, day) !== today)) return [];
+      return [
+        {
+          ref: automatic ? `card:${s.id}:${s.dueDate}:${s.daysToDue}` : `card:${s.id}:monthly:${today.slice(0, 7)}`,
+          cardId: s.id,
+          name: s.name,
+          amount: s.statement,
+          due: s.dueDate,
+          days: s.daysToDue,
+          ...(automatic ? {} : { custom: /** @type {const} */ (true) }),
+        },
+      ];
+    });
 }
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -380,14 +388,16 @@ const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  * Lock-screen text for a card bill reminder (handoff v4, Push States). Tapping opens the "Card
  * bill paid" sheet filled in for that card; Android also shows "Mark paid", which does the same.
  * The tag makes the on-the-day reminder replace the 3-day one.
- * @param {{ cardId: string, name: string, amount: number, due: string, days: number }} r from cardReminders
+ * @param {{ cardId: string, name: string, amount: number, due: string, days: number, custom?: true }} r from cardReminders
  * @param {string} [currency]
  */
 export const cardPush = (r, currency = "INR") => ({
-  title: `Card bill due ${r.days === 0 ? "today" : `in ${r.days} days`}`,
-  body: `${money(r.amount, currency)} on ${r.name} is due ${
-    r.days === 0 ? "today" : `${WEEKDAY[new Date(`${r.due}T00:00:00Z`).getUTCDay()]}, ${dayMonth(r.due)}`
-  }. Mark it paid once it’s done.`,
+  title: r.custom ? "Card bill reminder" : `Card bill due ${r.days === 0 ? "today" : `in ${r.days} days`}`,
+  body: r.custom
+    ? `${money(r.amount, currency)} left to pay on ${r.name}.`
+    : `${money(r.amount, currency)} on ${r.name} is due ${
+        r.days === 0 ? "today" : `${WEEKDAY[new Date(`${r.due}T00:00:00Z`).getUTCDay()]}, ${dayMonth(r.due)}`
+      }. Mark it paid once it’s done.`,
   url: `/dashboard?modal=payCard&card=${r.cardId}`,
   tag: `card-${r.cardId}-${r.due}`,
   actions: [{ action: "paid", title: "Mark paid" }],

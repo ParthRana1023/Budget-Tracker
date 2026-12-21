@@ -16,7 +16,15 @@ import { BTN_LINE, INPUT, SAVE_ERROR, SELECT, SectionHead } from "./parts";
 /** Day-of-month options: bare ordinals, then the last day (handoff v4 product decisions). */
 const DAYS = [...Array.from({ length: 28 }, (_, i) => ({ v: i + 1, l: ordinal(i + 1) })), { v: 31, l: "Last day" }];
 
-type Draft = { id?: string; name: string; statementDay: number; dueDay: number; opening: string; reminders: boolean };
+type Draft = {
+  id?: string;
+  name: string;
+  statementDay: number;
+  dueDay: number;
+  opening: string;
+  reminders: boolean;
+  reminderDay: number | null;
+};
 const draftOf = (c: Card): Draft => ({
   id: c.id,
   name: c.name,
@@ -24,8 +32,9 @@ const draftOf = (c: Card): Draft => ({
   dueDay: c.due_day,
   opening: c.opening_balance ? toField(Number(c.opening_balance)) : "",
   reminders: c.reminders,
+  reminderDay: c.reminder_day ?? null,
 });
-const NEW: Draft = { name: "", statementDay: 1, dueDay: 18, opening: "", reminders: true };
+const NEW: Draft = { name: "", statementDay: 1, dueDay: 18, opening: "", reminders: true, reminderDay: null };
 /** The two name errors are shown as they are; anything else is the generic save error. */
 const NAME_ERRORS = ["Give the card a name so you can tell it apart.", "You already have a card with this name."];
 
@@ -73,6 +82,7 @@ export default function CardsSection({ cards, onChanged }: { cards: Card[]; onCh
           dueDay: draft.dueDay,
           opening: paise(draft.opening),
           reminders: draft.reminders,
+          reminderDay: draft.reminderDay,
         });
         if (!r.error) setSaved(r.id);
         return r;
@@ -142,6 +152,27 @@ export default function CardsSection({ cards, onChanged }: { cards: Card[]; onCh
           label="Bill reminders for this card"
         />
       </div>
+      {draft.reminders && (
+        <Field
+          id={`${pid}-r`}
+          label="Monthly reminder day"
+          help="An extra reminder if the bill is unpaid. Short months use the last day."
+        >
+          <select
+            id={`${pid}-r`}
+            value={draft.reminderDay ?? ""}
+            onChange={(e) => edit({ reminderDay: e.target.value ? Number(e.target.value) : null })}
+            className={`${SELECT} w-full`}
+          >
+            <option value="">No extra reminder</option>
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+              <option value={day} key={day}>
+                {ordinal(day)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {err && (
         <span role="alert" className="text-[13px] font-semibold text-danger">
           {err}
@@ -244,7 +275,8 @@ export default function CardsSection({ cards, onChanged }: { cards: Card[]; onCh
           row(
             c.id,
             c.name,
-            `Statement on the ${payDayLabel(c.statement_day)} · due on the ${payDayLabel(c.due_day)} · reminders ${c.reminders ? "on" : "off"}`,
+            `Statement on the ${payDayLabel(c.statement_day)} · due on the ${payDayLabel(c.due_day)} · reminders ${c.reminders ? "on" : "off"}` +
+              (c.reminders && c.reminder_day ? ` · extra reminder on the ${ordinal(c.reminder_day)}` : ""),
             c,
           ),
         )}

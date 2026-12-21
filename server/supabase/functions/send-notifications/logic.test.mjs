@@ -365,6 +365,29 @@ test("recaps: their own switch, email and push unless turned off", () => {
   assert.deepEqual(channels({ weekly_summary: true, recaps: false }, ctx).recap, { email: false, push: false });
 });
 
+test("monthly card reminders use the last day in a short month and report the unpaid portion", () => {
+  const card = { id: "c1", name: "HDFC", statement_day: 20, due_day: 10, opening_balance: 10000, reminder_day: 31 };
+  const partial = [{ type: "card_payment", card_id: "c1", amount: 3000, date: "2027-02-27" }];
+  assert.deepEqual(cardReminders([card], partial, "2027-02-27"), []);
+  const [reminder] = cardReminders([card], partial, "2027-02-28");
+  assert.equal(reminder.ref, "card:c1:monthly:2027-02");
+  assert.equal(reminder.amount, 7000);
+  assert.equal(cardPush(reminder).title, "Card bill reminder");
+  assert.deepEqual(cardReminders([{ ...card, opening_balance: 3000 }], partial, "2027-02-28"), []);
+  assert.deepEqual(cardReminders([{ ...card, reminders: false }], partial, "2027-02-28"), []);
+  assert.deepEqual(cardReminders([{ ...card, archived_at: "2027-02-26" }], partial, "2027-02-28"), []);
+});
+
+test("a custom day that overlaps an automatic card reminder uses the existing send key", () => {
+  const card = { id: "c1", name: "HDFC", statement_day: 20, due_day: 10, opening_balance: 10000 };
+  for (const day of [7, 10]) {
+    const date = `2027-03-${String(day).padStart(2, "0")}`;
+    const reminders = cardReminders([{ ...card, reminder_day: day }], [], date);
+    assert.equal(reminders.length, 1);
+    assert.deepEqual(reminders, cardReminders([card], [], date));
+  }
+});
+
 test("recapsDue: the cycle that ended, for 3 days, and the year on 1-3 January", () => {
   const s = { month_start_day: 1, plan_changes: [] };
   assert.deepEqual(recapsDue(s, "2026-12-01"), ["cycle-2026-11-01"]);

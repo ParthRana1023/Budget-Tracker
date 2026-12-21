@@ -51,6 +51,7 @@ export type ExpensePrefill = {
   note?: string;
   /** The amount as typed, carried over from the Income tab. */
   typed?: string;
+  currency?: string;
   /** A recurring item to record (a tapped bill reminder): fills amount, category, note and method. */
   itemId?: string;
   /** "Add a monthly bill" (Bills & recurring, empty): Repeat every month starts on. */
@@ -165,7 +166,7 @@ export default function ExpenseDialog({
         : splitFrom(),
   });
   // Typed in any supported currency; saved in the base currency at this cycle's rate.
-  const fx = useForeign(period.startStr);
+  const fx = useForeign(period.startStr, null, prefill.currency);
   const typed = fx.toBase(form.amount);
   const amount = typed.amount;
   // Cash with an INR base is whole rupees: Log stays off while the amount has paise.
@@ -278,11 +279,11 @@ export default function ExpenseDialog({
     if (goal && amount > goal.held)
       return setError(`That’s more than the ${inr(goal.held)} in ${goal.name}. Lower the amount or remove the goal.`);
     const names = parts.map((x) => model.byId.get(x.category_id)?.name ?? "");
-    const note = form.note.trim() || (splitOn ? names.join(" + ") : cat!.name);
+    const draft = prefill.draft;
+    const note = form.note.trim() || (draft ? null : splitOn ? names.join(" + ") : cat!.name);
     const payee = form.payee.trim() || null;
     const supabase = createClient();
     const viaRecurring = !!form.itemId || form.repeat;
-    const draft = prefill.draft;
     // Card spend always names its card (handoff v5 §2; the database refuses it otherwise).
     const card_id = form.method === "credit_card" ? form.cardId : null;
     if (!form.other && form.method === "credit_card" && !card_id) return setCardMissing(true);

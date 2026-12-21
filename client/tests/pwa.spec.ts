@@ -48,6 +48,26 @@ test.describe("PWA", () => {
     await expect(page.getByText("Safe to spend").first()).toBeVisible();
   });
 
+  test("a standalone dashboard launch clears the branded frame when the dashboard is ready", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+      const observer = new MutationObserver(() => {
+        if (document.documentElement?.hasAttribute("data-dashboard-launch")) {
+          sessionStorage.setItem("saw-dashboard-launch", "yes");
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-dashboard-launch"] });
+    });
+    await setUpAccount(page);
+    await page.evaluate(() => sessionStorage.removeItem("saw-dashboard-launch"));
+    await page.reload();
+    await expect(page.locator("[data-dashboard-ready]:visible")).toHaveCount(1);
+    await expect(page.locator(".sf-dashboard-launch")).toBeHidden();
+    await expect(page.locator("html[data-dashboard-launch]")).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("saw-dashboard-launch"))).toBe("yes");
+  });
+
   test("service worker caches only public files and shows /offline without a network", async ({ page, context }) => {
     await page.goto("/login");
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));

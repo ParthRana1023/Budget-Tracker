@@ -15,6 +15,28 @@ async function addCard(page: Page, name: string, opening = "") {
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
 
+test("credit card settings save and clear a monthly reminder day", async ({ page }) => {
+  await setUpAccount(page);
+  await page.goto("/settings?s=card");
+  await addCard(page, "Monthly reminder card");
+  const card = page.getByRole("button", { name: /^Monthly reminder card/ });
+  const reminder = page.getByLabel("Monthly reminder day");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await card.click();
+  await reminder.selectOption("31");
+  await save.click();
+  await expect(reminder).toHaveCount(0);
+  await page.reload();
+  await card.click();
+  await expect(reminder).toHaveValue("31");
+  await reminder.selectOption("");
+  await save.click();
+  await expect(reminder).toHaveCount(0);
+  await page.reload();
+  await card.click();
+  await expect(reminder).toHaveValue("");
+});
+
 test("credit cards: set up, log card spend, mark the bill paid, a second card, Reports", async ({ page }) => {
   test.setTimeout(120_000); // one journey: sign-up, settings, two entries, a payment, Reports
   await setUpAccount(page);

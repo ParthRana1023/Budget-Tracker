@@ -229,8 +229,9 @@ export type RateStatus = "base" | "loading" | "ready" | "stale" | "error" | "man
 export function useForeign(
   cycleStart: string,
   initial?: { currency: string; rate: number; date?: string | null } | null,
+  initialCurrency = baseCurrency(),
 ) {
-  const [currency, setCurrencyState] = useState(initial?.currency ?? baseCurrency());
+  const [currency, setCurrencyState] = useState(initial?.currency ?? initialCurrency);
   const [rate, setRateState] = useState(initial ? String(initial.rate) : "");
   const [cycleRate, setCycleRate] = useState<number | null>(initial ? Number(initial.rate) : null);
   const [rateDate, setRateDate] = useState<string | null>(initial?.date ?? null);

@@ -101,12 +101,12 @@ const newer = (/** @type {any} */ a, /** @type {any} */ b) =>
   a.date !== b.date ? a.date > b.date : (a.created_at ?? "") > (b.created_at ?? "");
 
 /**
- * Up to 5 "Log again" chips from the last 60 days: groups of note (case-insensitive) + category,
+ * Up to 5 "Log again" chips from the last 60 days: group by payee, note and category,
  * repeats (2+) first by count then recency, then recent one-offs. Skips recurring payments,
- * multi-category splits and goal or reserve spends. Name = note, else category name; amount = the
+ * multi-category splits and goal or reserve spends. Name = note, payee or category; amount = the
  * group's latest.
  * @param {{ transactions: Array<any>, categories: Array<{ id: string, name: string }>, today: string }} input
- * @returns {Array<{ key: string, name: string, note: string, category_id: string | null, amount: number, count: number }>}
+ * @returns {Array<{ key: string, name: string, note: string, payee: string, category_id: string | null, amount: number, count: number }>}
  */
 export function quickLogChips({ transactions, categories, today }) {
   const names = new Map(categories.map((c) => [c.id, c.name]));
@@ -116,7 +116,11 @@ export function quickLogChips({ transactions, categories, today }) {
   for (const t of transactions) {
     if (t.type !== "expense" || t.date < from || t.date > today) continue;
     if (isRecurringEntry(t) || t.from_goal || t.from_reserve || (t.split?.length ?? 0) > 1) continue;
-    const key = `${(t.note ?? "").trim().toLowerCase()}|${t.category_id ?? ""}`;
+    const key = JSON.stringify([
+      (t.payee ?? "").trim().toLowerCase(),
+      (t.note ?? "").trim().toLowerCase(),
+      t.category_id ?? null,
+    ]);
     const g = groups.get(key);
     if (!g) groups.set(key, { latest: t, count: 1 });
     else {
@@ -126,10 +130,12 @@ export function quickLogChips({ transactions, categories, today }) {
   }
   const all = [...groups.entries()].map(([key, { latest, count }]) => {
     const note = (latest.note ?? "").trim();
+    const payee = (latest.payee ?? "").trim();
     return {
       key,
-      name: note || names.get(latest.category_id) || "Expense",
+      name: note || payee || names.get(latest.category_id) || "Expense",
       note,
+      payee,
       category_id: latest.category_id ?? null,
       amount: Number(latest.amount),
       count,

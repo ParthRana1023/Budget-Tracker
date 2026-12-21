@@ -1015,7 +1015,7 @@ export default function Ledger({
                               const method =
                                 t.payment_method ??
                                 (t.type === "expense" && !t.paid_by ? DEFAULT_PAYMENT_METHOD : null);
-                              const note = ("title" in r && r.title) || t.note || r.cat;
+                              const note = ("title" in r && r.title) || t.note || t.payee || r.cat;
                               const on = selecting && sel.includes(t.id);
                               const mv = movable(t);
                               const grip = dragOn && mv;

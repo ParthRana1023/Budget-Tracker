@@ -28,7 +28,12 @@ export default function DashboardLoading() {
   const done = (i: number) => `${(i + 1) * STEP}s`;
   return (
     <StatusShell>
-      <div role="status" aria-live="polite" className="flex w-full max-w-[520px] flex-col gap-[22px]">
+      <div
+        data-dashboard-loading
+        role="status"
+        aria-live="polite"
+        className="flex w-full max-w-[520px] flex-col gap-[22px]"
+      >
         <span className="eyebrow">Loading your cycle</span>
         <h1 className="m-0 grid font-serif text-[clamp(44px,9vw,72px)] leading-[.95] font-normal tracking-[-0.02em] text-balance">
           <span

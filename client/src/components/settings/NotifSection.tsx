@@ -253,7 +253,7 @@ export default function NotifSection({
                           "push_cards",
                           "Card bills",
                           liveCards.length
-                            ? `3 days before and on the due date, at 9:00 am · ${remindCards} of ${liveCards.length} cards`
+                            ? `3 days before, on the due date and on any monthly reminder day · ${remindCards} of ${liveCards.length} cards`
                             : "Add a card in Credit cards to get these",
                         ],
                         [

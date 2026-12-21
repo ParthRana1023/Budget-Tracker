@@ -182,7 +182,7 @@ export interface Settings {
   quiet_from?: number;
   quiet_to?: number;
   timezone?: string;
-  /** Card bill reminders (push only): 3 days before and on each card's due day. */
+  /** Push reminders for unpaid card bills. */
   push_cards?: boolean;
   /** Category alerts (v10): push when a category runs this % above its usual pace, and at least
    * category_alert_min (minor units) over it. */
@@ -215,6 +215,7 @@ export interface CreditCard {
   /** Owed before the user started logging, in minor units of the base currency. */
   opening_balance: number;
   reminders: boolean;
+  reminder_day?: number | null;
   created_at?: string;
   archived_at: string | null;
 }

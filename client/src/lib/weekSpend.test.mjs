@@ -180,6 +180,23 @@ test("repeats first by frequency, then recency; one-offs fill by recency; max 5"
   assert.equal(c[3].note, "", "no note: the name comes from the category");
 });
 
+test("Log again carries independent payees and notes and keeps different merchants apart", () => {
+  const c = chips([
+    ex("2026-12-01", 120, { payee: " Corner Store " }),
+    ex("2026-12-02", 180, { payee: "Corner Store" }),
+    ex("2026-12-03", 260, { payee: "Fresh Market" }),
+    ex("2026-12-04", 310, { payee: "Corner Store", note: "Weekly shop" }),
+  ]);
+  assert.deepEqual(
+    c.map(({ name, note, payee, count }) => [name, note, payee, count]),
+    [
+      ["Corner Store", "", "Corner Store", 2],
+      ["Weekly shop", "Weekly shop", "Corner Store", 1],
+      ["Fresh Market", "", "Fresh Market", 1],
+    ],
+  );
+});
+
 test("equal counts: the more recent group first", () => {
   const c = chips([
     ex("2026-12-01", 1, { note: "A" }),

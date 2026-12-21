@@ -243,6 +243,28 @@ html[data-theme="light"] {
     width: 0;
   }
 }
+.sf-dashboard-launch {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease-out,
+    visibility 0s 160ms;
+}
+html[data-dashboard-launch] .sf-dashboard-launch {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+html:has([data-dashboard-ready]:not([hidden] *)) .sf-dashboard-launch {
+  visibility: hidden;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-dashboard-launch {
+    transition: none;
+  }
+}
+
 /* Loading screen steps (app/dashboard/loading.tsx): switch at the end of the animation, so the
    delay comes from its length and the screen moves on before any JavaScript has loaded. */
 @keyframes sf-late {

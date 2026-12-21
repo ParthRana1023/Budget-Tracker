@@ -85,7 +85,9 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
   const STEPS = [
     <>Open Shortcuts, tap Automation, then New Automation › Message.</>,
     <>
-      Set Message Contains to <b>debited</b> and choose Run Immediately.
+      Select your bank’s <b>Sender</b>, leave Message Contains blank, and choose Run Immediately. If you can’t select
+      the sender, create a separate automation for each phrase your bank uses, such as <b>debited</b>, <b>paid</b>,
+      <b>sent</b>, <b>credited</b>, or <b>received</b>. Update any existing debit-only automation to receive credits.
     </>,
     <>
       Add the action Get Contents of URL with <code className="break-all">{url}</code>, method POST.
