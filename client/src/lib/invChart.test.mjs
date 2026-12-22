@@ -114,6 +114,18 @@ test("projected: interest still to come, fixed rate only", () => {
   assert.equal(projected(mis, "2026-11", 12), 12000);
 });
 
+test("investment forecasts follow payout dates and compound when configured", () => {
+  const quarterly = chartItem(inv({ rate: 12, payout: "quarterly", start_date: "2026-12-10" }), [], []);
+  assert.equal(projectAt(quarterly, "2026-11", "2027-02").paid, 0);
+  assert.equal(projectAt(quarterly, "2026-11", "2027-03").paid, 3000);
+  assert.equal(projected(quarterly, "2026-11", 4), 3000);
+
+  const compound = chartItem(inv({ rate: 12, compound: true, maturity_date: "2027-01-10" }), [], []);
+  assert.equal(valueAt(compound, "2027-01"), Math.round(100000 * 1.03 ** 4));
+  const endOfMonth = chartItem(inv({ kind: "rd", start_date: "2026-01-31", maturity_date: "2026-02-28" }), [], []);
+  assert.equal(putAt(endOfMonth, "2026-02"), 200000);
+});
+
 test("projectAt (D6): rate items grow, market-linked hold at today's value plus instalments at cost", () => {
   assert.deepEqual(projectAt(fd, "2026-11", "2026-12"), { val: 111000, put: 100000, paid: 0 });
   // Pays out at maturity by default: gone after it.

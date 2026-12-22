@@ -1,8 +1,7 @@
 "use client";
 
 // Card bills tile (handoff v4 §1, Dashboard.dc.html): what's owed on the user's credit cards,
-// most urgent first. The numbers come from lib/cards.mjs; card spend was already counted in safe
-// to spend when it was logged, so this only tracks the bill.
+// most urgent first. The balance spans budget cycles and can include an opening balance.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -90,10 +89,7 @@ export default function CardBills({
           Card bill
         </span>
         <span className="font-serif text-[28px] leading-[1.1]">Track your card bill</span>
-        <p className="m-0 text-sm text-pretty text-ink-2">
-          See what you owe on each credit card and when it’s due. Card spend already lowers safe to spend, so this only
-          tracks the bill.
-        </p>
+        <p className="m-0 text-sm text-pretty text-ink-2">See what you owe on each credit card and when it’s due.</p>
         <Link
           href="/settings?s=card"
           className="mt-auto self-start text-[13px] font-semibold text-lime-text hover:text-ink"
@@ -151,13 +147,11 @@ export default function CardBills({
 
       {top ? (
         <>
-          <span className="tabular font-serif text-[44px] leading-none">
+          <span className="tabular font-serif text-[44px] leading-none text-debt">
             <CountUp text={inr(total)} />
           </span>
           <p className="m-0 text-sm text-pretty text-ink-2">
-            {multi
-              ? "Owed across your cards. Already counted in safe to spend."
-              : "Total owed on your card. Already counted in safe to spend."}
+            Safe to spend sets aside card debt carried into this cycle. New purchases count on their transaction dates.
           </p>
           {!multi &&
             (top.statement > 0 ? (
@@ -212,7 +206,13 @@ export default function CardBills({
                           </span>
                         </div>
                         <span className="tabular text-[13px] whitespace-nowrap text-muted">
-                          {c.owed < 0 ? owedText(c) : `${inr(c.owed)} owed`}
+                          {c.owed < 0 ? (
+                            owedText(c)
+                          ) : (
+                            <>
+                              <span className={c.owed > 0 ? "text-debt" : undefined}>{inr(c.owed)}</span> owed
+                            </>
+                          )}
                         </span>
                         {c.owed > 0 && (
                           <button

@@ -131,7 +131,7 @@ export default function WeekChart({ week }: { week: Week }) {
                   opacity: hover === i && show === "usual" ? 0.55 : 1,
                   // No spending (or a day still ahead) shows no bar; any spend keeps a visible sliver.
                   height: !day.spent ? "0%" : `max(1.5%, ${h(day.spent)})`,
-                  background: day.spent !== null && day.spent > day.usual ? "var(--danger)" : "var(--lime)",
+                  background: "var(--spent)",
                   transitionTimingFunction: spring,
                 }}
               />
@@ -197,7 +197,7 @@ export default function WeekChart({ week }: { week: Week }) {
           Usual day
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-[2px] bg-lime" />
+          <span className="size-2 rounded-[2px] bg-spent" />
           This week
         </span>
       </div>

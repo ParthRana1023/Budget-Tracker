@@ -1,6 +1,6 @@
 {
   "name": "budget-tracker-client",
-  "version": "0.172.3",
+  "version": "0.173.8",
   "description": "Frontend web client for Personal Budget Tracker, built with Next.js 16.4.4, Tailwind CSS, and Supabase SSR.",
   "private": true,
   "license": "MIT",

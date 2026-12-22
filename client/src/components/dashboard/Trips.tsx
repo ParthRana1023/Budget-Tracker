@@ -76,7 +76,7 @@ function SimpleBar({ sm }: { sm: Summary }) {
     <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
       <span
         data-grow
-        className="rounded-full bg-lime"
+        className="rounded-full bg-spent"
         style={{ width: `${(Math.min(sm.spent, sm.budget) / total) * 100}%` }}
       />
       {sm.over > 0 && (
@@ -142,7 +142,7 @@ export function TripsCard({
             </span>
           ) : live && sm.projOver > 0 ? (
             <span className="tabular text-[13px] font-semibold text-warn">
-              At this pace, about {inr(sm.projOver)} over by the end
+              About {inr(sm.projOver)} over by the end
             </span>
           ) : (
             <span className="tabular text-sm text-ink-2">{inr(sm.left)} left</span>
@@ -665,8 +665,8 @@ export default function Trips({
           : `${inr(sm.over)} over the trip limit.`
         : live && sm.projOver > 0
           ? trip.fund === "goal"
-            ? `At ${inr(sm.perDay)} a day you’ll pass the goal by about ${inr(sm.projOver)}. That part would come from safe to spend. ${inr(sm.keepPace)} a day keeps you inside it.`
-            : `At ${inr(sm.perDay)} a day you’ll pass the trip limit by about ${inr(sm.projOver)}. ${inr(sm.keepPace)} a day keeps you inside it.`
+            ? `The estimate is about ${inr(sm.projOver)} above the goal. That part would come from safe to spend. You have ${inr(sm.keepPace)} a day for additional spending.`
+            : `The estimate is about ${inr(sm.projOver)} over the trip limit. You have ${inr(sm.keepPace)} a day for additional spending.`
           : null;
     const seg = (v: number) => `${(v / (sm.bar.total || 1)) * 100}%`;
     body = (
@@ -697,7 +697,7 @@ export default function Trips({
           <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
             {sm.bar.pre > 0 && <span data-grow className="rounded-full bg-ink-2" style={{ width: seg(sm.bar.pre) }} />}
             {sm.bar.during > 0 && (
-              <span data-grow className="rounded-full bg-lime" style={{ width: seg(sm.bar.during) }} />
+              <span data-grow className="rounded-full bg-spent" style={{ width: seg(sm.bar.during) }} />
             )}
             {sm.bar.over > 0 && <span data-grow className="rounded-full bg-warn" style={{ width: seg(sm.bar.over) }} />}
           </div>
@@ -705,7 +705,7 @@ export default function Trips({
             {(
               [
                 ["var(--ink-2)", "Booked before", sm.bar.pre],
-                ["var(--lime)", "During the trip", sm.bar.during],
+                ["var(--spent)", "During the trip", sm.bar.during],
                 ["var(--warn)", "From safe to spend", sm.bar.over],
               ] as const
             )

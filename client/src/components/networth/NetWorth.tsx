@@ -369,7 +369,7 @@ function SplitBar({ have, owe }: { have: number; owe: number }) {
         {sum > 0 ? (
           <>
             {have > 0 && <span className="h-full rounded-full bg-lime" style={{ flexGrow: have }} />}
-            {owe > 0 && <span className="h-full rounded-full bg-danger" style={{ flexGrow: owe }} />}
+            {owe > 0 && <span className="h-full rounded-full bg-debt" style={{ flexGrow: owe }} />}
           </>
         ) : (
           <span className="h-full flex-1 rounded-full bg-track" />
@@ -381,7 +381,7 @@ function SplitBar({ have, owe }: { have: number; owe: number }) {
           You have <b className="text-ink">{inr(have)}</b>
         </span>
         <span className="flex items-center gap-2 text-ink-2">
-          <span aria-hidden className="size-2.5 rounded-[3px] bg-danger" />
+          <span aria-hidden className="size-2.5 rounded-[3px] bg-debt" />
           You owe <b className="text-ink">{inr(owe)}</b>
         </span>
       </div>

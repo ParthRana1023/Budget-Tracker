@@ -660,7 +660,7 @@ function BalanceChart({ d, rows, logged }: { d: Debt; rows: Row[]; logged: numbe
         <h3 className="m-0 font-serif text-[28px] leading-none font-normal">Balance over time</h3>
         <span className="flex gap-4 text-[12px] text-muted" aria-hidden>
           <span className="flex items-center gap-1.5">
-            <span className="h-[3px] w-4 rounded-full bg-lime" />
+            <span className="h-[3px] w-4 rounded-full bg-debt" />
             Paid so far
           </span>
           <span className="flex items-center gap-1.5">
@@ -677,7 +677,7 @@ function BalanceChart({ d, rows, logged }: { d: Debt; rows: Row[]; logged: numbe
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
           <line x1="0" x2="100" y1="50" y2="50" stroke="var(--line)" vectorEffect="non-scaling-stroke" />
           <line x1="0" x2="100" y1="100" y2="100" stroke="var(--line)" vectorEffect="non-scaling-stroke" />
-          {logged > 0 && <path d={`${line(0, logged)} L${at},100 L0,100 Z`} fill="var(--lime)" fillOpacity={0.12} />}
+          {logged > 0 && <path d={`${line(0, logged)} L${at},100 L0,100 Z`} fill="var(--debt)" fillOpacity={0.12} />}
           {logged < n && (
             <path
               d={line(logged, n)}
@@ -692,7 +692,7 @@ function BalanceChart({ d, rows, logged }: { d: Debt; rows: Row[]; logged: numbe
             <path
               d={line(0, logged)}
               fill="none"
-              stroke="var(--lime)"
+              stroke="var(--debt)"
               strokeWidth={2.5}
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -701,7 +701,7 @@ function BalanceChart({ d, rows, logged }: { d: Debt; rows: Row[]; logged: numbe
         </svg>
         <span
           aria-hidden
-          className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-tile bg-lime"
+          className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-tile bg-debt"
           style={{ left: `${at}%`, top: `${y(now)}%` }}
         />
         <span

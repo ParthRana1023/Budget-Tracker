@@ -5,11 +5,12 @@
 // D6: only items with a rate grow in the projection. Market-linked ones hold their last value
 // (future SIP instalments are added at cost, so nothing grows).
 
-import { isMarket, isMonthly, daysBetween } from "./investments.mjs";
+import { daysBetween, expectedInterest, isMarket, paidIn, payoutDates } from "./investments.mjs";
+import { addDaysStr } from "./cycle.mjs";
 
 /**
  * @typedef {{ id: string, kind: string, name: string, amount: number, rate: number | null, start: string,
- *   maturity: string | null, closed: string | null, payout: string, onMature: "payout" | "renew",
+ *   maturity: string | null, closed: string | null, payout: string, compound?: boolean, onMature: "payout" | "renew",
  *   contrib: number, interest: Array<{ date: string, amount: number }>, kept: Array<{ date: string, amount: number }>,
  *   values: Array<{ date: string, value: number }> }} ChartItem
  */
@@ -71,6 +72,7 @@ export function chartItem(v, interest, values) {
     start: v.start_date,
     maturity: v.maturity_date ?? null,
     closed: v.closed_on ?? null,
+    compound: !!v.compound,
     payout: !v.payout || v.payout === "maturity" ? "maturity" : v.payout,
     onMature: v.on_mature === "renew" ? "renew" : "payout",
     contrib: Number(v.contrib ?? 0),
@@ -85,13 +87,20 @@ export function chartItem(v, interest, values) {
 
 const sm = (/** @type {ChartItem} */ v) => ymOf(v.start);
 const live = (/** @type {ChartItem} */ v, /** @type {string} */ m) => sm(v) <= m && !(v.closed && ymOf(v.closed) < m);
+const monthEnd = (/** @type {string} */ m) => addDaysStr(`${mAdd(m, 1)}-01`, -1);
+
+/** Investment terms used by both the charts and the interest notices. */
+const terms = (/** @type {ChartItem} */ v) => ({
+  ...v,
+  start_date: v.start,
+  maturity_date: v.maturity,
+  closed_on: v.closed,
+});
 
 /** What's been put in by the end of month m. @param {ChartItem} v @param {string} m */
 export function putAt(v, m) {
   if (!live(v, m)) return 0;
-  if (!isMonthly(v.kind)) return v.amount;
-  const end = v.maturity && ymOf(v.maturity) < m ? ymOf(v.maturity) : m;
-  return v.amount * (mi(sm(v), end) + 1);
+  return paidIn(terms(v), monthEnd(m));
 }
 
 /** Market-linked: put in times the gain ratio from the values entered, straight between entries. */
@@ -121,16 +130,20 @@ export function valueAt(v, m) {
   if (!p) return 0;
   if (isMarket(v.kind)) return Math.round(p * ratioAt(v, m));
   if (!v.rate || v.payout !== "maturity") return p + keptAt(v, m);
-  const end = v.maturity && ymOf(v.maturity) < m ? ymOf(v.maturity) : m;
-  if (isMonthly(v.kind)) {
-    const n = mi(sm(v), end) + 1;
-    return Math.round(p + (v.amount * (v.rate / 100 / 12) * (n * (n - 1))) / 2);
-  }
-  return Math.round(p * (1 + (v.rate / 100) * (mi(sm(v), end) / 12)));
+  const end = monthEnd(m);
+  return p + expectedInterest(terms(v), v.maturity && v.maturity < end ? v.maturity : end);
 }
 
 /** Interest paid out to you by month m (all of it with no m). @param {ChartItem} v @param {string} [m] */
 export const paidOut = (v, m) => v.interest.filter((i) => !m || ymOf(i.date) <= m).reduce((a, i) => a + i.amount, 0);
+
+const futurePayouts = (/** @type {ChartItem} */ v, /** @type {string} */ from, /** @type {string} */ to) => {
+  const investment = terms(v);
+  const after = monthEnd(from);
+  return payoutDates(investment, monthEnd(to))
+    .filter((date) => date > after)
+    .reduce((sum, date) => sum + expectedInterest(investment, date), 0);
+};
 
 /**
  * Per month: value and put-in, in total and per group (o[group], o[`p_${group}`]).
@@ -183,14 +196,15 @@ export function projected(v, cur, n) {
   if (stop <= cur) return 0;
   if (v.payout === "maturity")
     return Math.max(0, valueAt(v, stop) - putAt(v, stop) - (valueAt(v, cur) - putAt(v, cur)));
-  return Math.round(v.amount * (v.rate / 100 / 12) * mi(cur, stop));
+  return futurePayouts(v, cur, stop);
 }
 
 /** PPF to month m: monthly contributions, interest added each April. */
 function ppfSim(/** @type {ChartItem} */ v, /** @type {string} */ cur, /** @type {string} */ m) {
-  let bal = valueAt(v, cur),
-    put = putAt(v, cur);
-  for (let x = mAdd(cur, 1); x <= m; x = mAdd(x, 1)) {
+  const start = sm(v) > cur ? sm(v) : cur;
+  let bal = valueAt(v, start),
+    put = putAt(v, start);
+  for (let x = mAdd(start, 1); x <= m; x = mAdd(x, 1)) {
     bal += v.contrib;
     put += v.contrib;
     if (x.endsWith("-04")) bal *= 1 + (v.rate ?? 0) / 100;
@@ -212,7 +226,7 @@ export function projectAt(v, cur, m) {
     renew = v.onMature === "renew";
   if (mat && after && !renew) return { val: 0, put: 0, paid: 0 };
   const r = (v.rate ?? 0) / 100,
-    paid0 = paidOut(v);
+    paid0 = paidOut(v, cur);
   if (isMarket(v.kind) || !r) {
     const now = valueAt(v, cur),
       add = putAt(v, m) - putAt(v, cur);
@@ -228,13 +242,17 @@ export function projectAt(v, cur, m) {
     return {
       val: Math.round(base * (1 + (r * mi(mat, m)) / 12)),
       put: putAt(v, mat),
-      paid: paid0 + (v.payout === "maturity" ? 0 : Math.round(((v.amount * r) / 12) * mi(cur, mat))),
+      paid: paid0 + (v.payout === "maturity" ? 0 : futurePayouts(v, cur, mat)),
     };
   }
   if (v.payout === "maturity") return { val: valueAt(v, m), put: putAt(v, m), paid: paid0 };
   if (v.kind === "savings")
-    return { val: Math.round(valueAt(v, cur) * (1 + (r * mi(cur, m)) / 12)), put: putAt(v, m), paid: paid0 };
-  return { val: putAt(v, m), put: putAt(v, m), paid: paid0 + Math.round(((v.amount * r) / 12) * mi(cur, m)) };
+    return {
+      val: Math.round(valueAt(v, sm(v) > cur ? sm(v) : cur) * (1 + (r * mi(sm(v) > cur ? sm(v) : cur, m)) / 12)),
+      put: putAt(v, m),
+      paid: paid0,
+    };
+  return { val: putAt(v, m), put: putAt(v, m), paid: paid0 + futurePayouts(v, cur, m) };
 }
 
 /**

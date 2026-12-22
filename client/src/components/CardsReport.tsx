@@ -11,7 +11,14 @@ import type { CreditCard, Tx } from "./dashboard/types";
 import CountUp from "@/components/ui/CountUp";
 
 /** One colour per card, in order (as in the handoff). */
-const COLOURS = ["var(--lime)", "#8fb4ff", "#f0a6ff", "#ffb547", "#7fe0d0"];
+const COLOURS = [
+  "var(--series-1)",
+  "var(--series-2)",
+  "var(--series-3)",
+  "var(--series-4)",
+  "var(--series-5)",
+  "var(--series-6)",
+];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const STATE = {
   on_time: { c: "var(--lime)", fc: "var(--muted)", say: "paid on time" },

@@ -56,7 +56,7 @@ test("a recent first contribution is not diluted over 90 days", () => {
   assert.equal(g2.monthlyPace, Math.round((46_000 / 46) * (365.25 / 12)));
 });
 
-test("no end date: nothing needed per month, never behind, no on-track bar; pace still gives an estimate", () => {
+test("no end date: a single deposit counts toward progress without predicting a completion date", () => {
   const idle = analyzeGoal({ targetAmount: 100_000, targetDate: null, contributions: [], referenceDate: ref });
   assert.equal(idle.hasTargetDate, false);
   assert.equal(idle.requiredMonthly, 0);
@@ -76,7 +76,7 @@ test("no end date: nothing needed per month, never behind, no on-track bar; pace
   assert.equal(saving.current, 30_000);
   assert.equal(saving.requiredMonthly, 0);
   assert.equal(saving.status, "on_track");
-  assert.equal(saving.estimatedCompletion.monthsToGo, Math.ceil(70_000 / saving.monthlyPace));
+  assert.equal(saving.estimatedCompletion, null);
   assert.equal(goalTrack(saving), null);
 
   const done = analyzeGoal({
@@ -87,6 +87,23 @@ test("no end date: nothing needed per month, never behind, no on-track bar; pace
     referenceDate: ref,
   });
   assert.equal(done.status, "completed");
+});
+
+test("goal forecasts use net contributions and skip future entries", () => {
+  const g = analyzeGoal({
+    targetAmount: 100_000,
+    targetDate: "2027-05-31",
+    contributions: [
+      { amount: 10_000, date: "2026-10-01" },
+      { amount: 10_000, date: "2026-11-01" },
+      { amount: -18_000, date: "2026-11-04" },
+      { amount: 100_000, date: "2026-11-20" },
+    ],
+    referenceDate: ref,
+  });
+  assert.equal(g.current, 2_000);
+  assert.ok(g.monthlyPace < 2_000);
+  assert.equal(g.status, "behind");
 });
 
 test("no contributions means no estimate and behind", () => {

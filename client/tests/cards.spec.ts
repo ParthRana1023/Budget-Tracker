@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openLogExpense, setUpAccount, show } from "./helpers";
+import { asAdmin, openLogExpense, setUpAccount, show } from "./helpers";
 
 // Handoff v4 §1: credit card tracker. Card spend already counts in safe to spend; marking a bill
 // paid is a transfer that only lowers what's owed (lib/cards.mjs has the maths and its tests).
@@ -132,6 +132,101 @@ test("credit cards: set up, log card spend, mark the bill paid, a second card, R
   await expect(panel.getByRole("heading", { name: "Credit cards" })).toBeVisible();
   await expect(panel).toContainText("2 cards");
   await expect(panel).toContainText("Card payments aren’t counted as spending.");
+});
+
+test("older card debt is set aside before payment, and paying it only moves the bank and card balances", async ({
+  page,
+}) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const now = new Date();
+  const ymd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = ymd(now);
+  const previous = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 10));
+  const { data: card, error: cardError } = await admin
+    .from("credit_cards")
+    .insert({ user_id: userId, name: "Carry-over Visa", statement_day: STMT_DAY, due_day: 18, opening_balance: 100000 })
+    .select("id")
+    .single();
+  expect(cardError).toBeNull();
+  const [settings, entries] = await Promise.all([
+    admin.from("user_settings").update({ balance_amount: 1000000, balance_as_of: today }).eq("user_id", userId),
+    admin.from("transactions").insert([
+      { user_id: userId, type: "income", date: today, amount: 5000000 },
+      {
+        user_id: userId,
+        type: "expense",
+        date: previous,
+        amount: 900000,
+        payment_method: "credit_card",
+        card_id: card!.id,
+      },
+      {
+        user_id: userId,
+        type: "expense",
+        date: today,
+        amount: 50000,
+        payment_method: "credit_card",
+        card_id: card!.id,
+      },
+    ]),
+  ]);
+  expect(settings.error).toBeNull();
+  expect(entries.error).toBeNull();
+  await page.reload();
+
+  const tile = page.getByRole("region", { name: "Card bill · Carry-over Visa" });
+  const bank = page.getByRole("region", { name: "Account balance" });
+  const safe = page.getByTestId("safe-to-spend");
+  await expect(page.getByText("₹10,000 set aside for card debt carried into this cycle")).toBeVisible();
+  const debtLegend = page.getByText("Debt ₹10,000", { exact: true });
+  await expect(debtLegend).toBeVisible();
+  await expect(debtLegend.locator("[aria-hidden]")).toHaveAttribute("style", /var\(--warn\)/);
+  await expect(page.getByText(/^Spent ₹/).locator("[aria-hidden]")).toHaveAttribute("style", /var\(--danger\)/);
+  await expect(page.getByText("₹10,500 total debt outstanding", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Bills ₹/)).toBeVisible();
+  await expect(tile).toContainText("₹10,500");
+  await expect(bank).toContainText("₹60,000");
+  const before = await safe.textContent();
+  await tile.getByRole("button", { name: "Mark bill paid" }).click();
+  const payment = page.getByRole("dialog", { name: "Card bill paid" });
+  await payment.getByLabel("Amount").fill("1000");
+  await expect(payment.getByText("Account balance after payment ₹59,000")).toBeVisible();
+  await payment.getByRole("button", { name: "Mark ₹1,000 paid" }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(bank).toContainText("₹59,000");
+  await expect(tile).toContainText("₹9,500");
+  await expect(safe).toHaveText(before ?? "");
+  await show(page, "Reports");
+  await page.getByRole("tab", { name: "Plan ahead" }).click();
+  const debtRow = page.getByRole("button", { name: /^Debt Unpaid credit cards/ });
+  await expect(debtRow).toContainText("₹9,500");
+  const track = (name: RegExp) => page.getByRole("button", { name }).locator("[data-grow]").locator("..");
+  const desktop = page.viewportSize()!;
+  for (const viewport of [desktop, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(async () => {
+        const boxes = await Promise.all(
+          [
+            /^Take-home pay/,
+            /^Investments Nothing due/,
+            /^Debt Unpaid credit cards/,
+            /^Left for flexible spending/,
+          ].map((name) => track(name).boundingBox()),
+        );
+        const [first] = boxes;
+        return (
+          !!first &&
+          boxes.every((box) => !!box && Math.abs(box.x - first.x) < 1 && Math.abs(box.width - first.width) < 1)
+        );
+      })
+      .toBe(true);
+  }
+  await page.setViewportSize(desktop);
+  await debtRow.click();
+  await expect(page.getByRole("dialog", { name: /^Debt ·/ })).toContainText("Carry-over Visa");
 });
 
 test("credit cards: with no card, Log expense adds one on top and keeps what was typed", async ({ page }) => {

@@ -151,22 +151,22 @@ test("Until payday shows fine, tight, and short with a learned range", async ({ 
   const run = page.locator("#run");
   await expect(run.getByTestId("run-band")).toHaveCount(1);
   await expect(run.getByText("Likely range")).toBeVisible();
-  await expect(run.getByTestId("run-range")).toContainText("8 in 10 of your cycles");
+  await expect(run.getByTestId("run-range")).toContainText("replaying past cycles");
   await expect(run.getByTestId("run-mark")).toHaveCount(0);
-  await expect(run.getByText(/Forecasts within ±\d+% for you/)).toBeVisible();
+  await expect(run.getByText(/Typical past error ±\d+%/)).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
 
   // Raising an unpaid fixed bill shifts the range without changing the learned everyday pace.
   await changeRent(Math.round(baseline.finalValue - width / 2));
   await expect(run.getByTestId("run-mark")).toContainText(/Could get tight from/);
   await expect(run.getByTestId("run-range")).toContainText("On a heavy week it could run out around");
-  await expect(run.getByText("Burning fast")).toHaveCount(0);
+  await expect(run.getByText("Forecast short")).toHaveCount(0);
 
   await changeRent(Math.ceil(baseline.finalValue) + 500);
   await expect(run.getByText(/^Likely short around/)).toBeVisible();
   await expect(run.getByTestId("run-mark")).toContainText(/Likely short from/);
   await expect(run.getByTestId("run-range")).toContainText("a day less closes the gap");
-  await expect(run.getByText("Burning fast")).toBeVisible();
+  await expect(run.getByText("Forecast short")).toBeVisible();
 });
 
 test("monthly payment push actions confirm the matching candidate and persist", async ({ page }) => {
@@ -286,7 +286,7 @@ test("seasonal insights persist a dismissal and open a goal with the exact amoun
     .eq("name", name)
     .single();
   expect(Number(goal?.target_amount)).toBe(500000);
-  expect(goal?.target_date).toBe(toLocalDateString(coming));
+  expect(goal?.target_date).toBe(toLocalDateString(new Date(coming.getFullYear(), coming.getMonth(), 13, 12)));
   await page.goto("/dashboard");
   await expect(card).toHaveCount(0);
 });

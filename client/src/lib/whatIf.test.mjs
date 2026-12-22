@@ -1,19 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { usualSpend, whatIf } from "./whatIf.mjs";
+import { planAheadHistory } from "./reports.mjs";
 
 const settings = { month_start_day: 1, take_home_pay: 100000, savings_pct: 20 };
 const today = "2026-11-15";
 const period = { startStr: "2026-11-01", endStr: "2026-11-30" };
 const eat = (date, amount, extra = {}) => ({ type: "expense", category_id: "eat", amount, date, ...extra });
 const entries = [
-  eat("2026-08-05", 1000),
-  eat("2026-09-05", 1000),
+  eat("2026-08-01", 1000),
+  eat("2026-09-05", 968),
   eat("2026-10-05", 800),
   eat("2026-10-20", 200),
   eat("2026-10-21", 5000, { trip_id: "goa" }), // trips don't count
   eat("2026-07-05", 9999), // older than 3 cycles
   eat("2026-11-03", 700), // this cycle: not usual yet
+  ...["08", "09", "10"].flatMap((month) =>
+    ["01", "06", "11", "16", "21", "26"].map((day) => ({ type: "income", date: `2026-${month}-${day}` })),
+  ),
 ];
 const loan = {
   id: "l",
@@ -45,9 +49,17 @@ const input = {
   netWorthNow: 100000,
 };
 
-test("usualSpend: average of the last 3 finished cycles, trips left out", () => {
-  assert.equal(usualSpend("eat", entries, settings, today), 1000);
-  assert.equal(usualSpend("none", entries, settings, today), 0);
+test("usualSpend: comparable finished cycles normalized to the next cycle, with trips left out", () => {
+  const history = planAheadHistory({
+    transactions: entries,
+    settings,
+    categories: [],
+    recurringItems: [],
+    today,
+    next: { startStr: "2026-12-01", totalDays: 31 },
+  });
+  assert.equal(usualSpend("eat", history), 1000);
+  assert.equal(usualSpend("none", history), 0);
 });
 
 test("no levers: after equals before; goals fill by target date, tagged against it", () => {

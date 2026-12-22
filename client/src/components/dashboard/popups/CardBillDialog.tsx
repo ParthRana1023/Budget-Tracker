@@ -1,12 +1,11 @@
 "use client";
 
-// "Card bill paid" (handoff v4 §1, Dashboard.dc.html ?modal=payCard). Saves a card_payment: a
-// transfer that only lowers what's owed on the card. Safe to spend, budgets and Reports spending
-// never read it, because each purchase was counted when it was logged.
+// "Card bill paid" records a transfer from the account to the card. The bank and card balances
+// change together, while the budget continues to use the purchase entries.
 
 import { ShieldCheck } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { inr } from "@/lib/money.mjs";
+import { formatTrimmed, inr } from "@/lib/money.mjs";
 import { cardsSummary } from "@/lib/cards.mjs";
 import Dialog from "../../ui/Dialog";
 import { cardTone, owedText, type CardState } from "../CardBills";
@@ -43,6 +42,7 @@ export default function CardBillDialog({
   const card = cards.find((c) => c.id === form.cardId);
   const amount = paise(form.amount);
   if (!card) return null;
+  const bankAfter = amount > 0 ? ctx.bankBalance?.([{ type: "card_payment", amount, date: form.date }]) : null;
   const picks = [
     ["bill", "This bill", card.statement, card.statement <= 0],
     ["full", "Full balance", card.owed, card.owed <= 0],
@@ -225,15 +225,18 @@ export default function CardBillDialog({
       <div className="flex items-start gap-2.5 rounded-xl border border-line px-3.5 py-3 text-[13px] text-pretty text-ink-2">
         <ShieldCheck size={16} aria-hidden className="mt-px flex-none text-lime-text" />
         <span>
-          Marking a bill paid doesn’t change safe to spend. The spending was already counted when you logged each
-          purchase, so this only lowers what you owe.
+          A bill payment records money leaving your account and reduces what you owe. Safe to spend stays the same.
         </span>
       </div>
       <Preview
         label="Safe to spend"
         value={inr(model.safe)}
         line="stays the same"
-        sub={`${period.daysRemaining} days to payday`}
+        sub={
+          bankAfter == null
+            ? `${period.daysRemaining} days to payday`
+            : `Account balance after payment ${formatTrimmed(bankAfter)}`
+        }
       />
     </Dialog>
   );

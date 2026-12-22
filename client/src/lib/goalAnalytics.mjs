@@ -46,8 +46,9 @@ export function analyzeGoal({
   const today = toLocalDateString(referenceDate);
   // Negative rows are money used from the goal ("Use this money"): it holds less, but stays
   // reached once what was put in met the target.
-  const raised = Number(startingAmount) + contributions.reduce((s, c) => s + Math.max(0, Number(c.amount)), 0);
-  const usedRows = contributions.filter((c) => Number(c.amount) < 0);
+  const recorded = contributions.filter((c) => !c.date || c.date <= today);
+  const raised = Number(startingAmount) + recorded.reduce((s, c) => s + Math.max(0, Number(c.amount)), 0);
+  const usedRows = recorded.filter((c) => Number(c.amount) < 0);
   const used = usedRows.reduce((s, c) => s - Number(c.amount), 0);
   const usedOn = usedRows.reduce(
     (/** @type {string | null} */ d, c) => (c.date && (!d || c.date > d) ? c.date : d),
@@ -60,9 +61,10 @@ export function analyzeGoal({
 
   // Current pace: contributions over the last 90 days (or since the first contribution
   // if more recent, but at least a month), scaled to a month.
-  const dated = contributions.filter((c) => c.date && c.date <= today && Number(c.amount) > 0);
+  const dated = recorded.filter((c) => c.date && Number(c.amount) > 0);
   const firstDate = dated.reduce((/** @type {string | null} */ min, c) => (!min || c.date < min ? c.date : min), null);
   let monthlyPace = 0;
+  let hasPace = false;
   if (firstDate) {
     const utcDay = (/** @type {Date} */ d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
     const daysSinceFirst = Math.round((utcDay(referenceDate) - utcDay(parseLocalDate(firstDate))) / 86400000) + 1;
@@ -70,14 +72,23 @@ export function analyzeGoal({
     const windowStart = toLocalDateString(
       new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() - windowDays + 1),
     );
-    const inWindow = dated.filter((c) => c.date >= windowStart).reduce((s, c) => s + Number(c.amount), 0);
-    monthlyPace = Math.round((inWindow / windowDays) * DAYS_PER_MONTH);
+    const recent = dated
+      .filter((c) => c.date >= windowStart)
+      .map((c) => c.date)
+      .sort();
+    const span = Date.parse(recent.at(-1) ?? "") - Date.parse(recent[0] ?? "");
+    hasPace = new Set(recent.map((date) => date.slice(0, 7))).size >= 2 && span >= 14 * 86400000;
+    const inWindow = recorded
+      .filter((c) => c.date && c.date >= windowStart)
+      .reduce((sum, c) => sum + Number(c.amount), 0);
+    monthlyPace = Math.max(0, Math.round((inWindow / windowDays) * DAYS_PER_MONTH));
   }
 
-  /** @type {"completed" | "on_track" | "behind"} */
+  /** @type {"completed" | "on_track" | "behind" | "learning"} */
   let status;
   if (needed.isCompleted || (used > 0 && targetAmount > 0 && raised >= targetAmount)) status = "completed";
   else if (needed.isPastDeadline) status = "behind";
+  else if (targetDate && monthlyPace > 0 && !hasPace) status = "learning";
   else status = monthlyPace >= needed.neededPerMonth ? "on_track" : "behind";
 
   return {
@@ -91,7 +102,7 @@ export function analyzeGoal({
     monthsRemaining: needed.monthsRemaining,
     isPastDeadline: needed.isPastDeadline,
     monthlyPace,
-    estimatedCompletion: simulateGoalCompletion(remaining, monthlyPace, referenceDate),
+    estimatedCompletion: simulateGoalCompletion(remaining, hasPace ? monthlyPace : 0, referenceDate),
     status,
     /** Money used from the goal, and the latest day it was used. */
     used,
@@ -104,11 +115,12 @@ export function analyzeGoal({
  * (design handoff): solid = saved, striped = where the current monthly pace gets to
  * by the target month, plus a tag. Null when there is no bar to show.
  * @param {ReturnType<typeof analyzeGoal>} goal
- * @returns {{ projected: number, tag: "on_track" | "nothing_yet" | "late", monthsLate: number } | null}
+ * @returns {{ projected: number, tag: "on_track" | "nothing_yet" | "learning" | "late", monthsLate: number } | null}
  */
 export function goalTrack(goal) {
   if (goal.status === "completed" || !goal.hasTargetDate || goal.isPastDeadline || !(goal.targetAmount > 0))
     return null;
+  if (goal.status === "learning") return { projected: goal.current, tag: "learning", monthsLate: 0 };
   const months = goal.monthsRemaining,
     pace = goal.monthlyPace;
   const projected = Math.min(goal.targetAmount, goal.current + pace * months);

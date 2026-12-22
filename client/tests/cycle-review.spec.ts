@@ -24,7 +24,7 @@ test("cycle review: carry, save or split the leftover; a split must add up", asy
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: /^Review / })).toBeVisible();
   // ₹1,00,000 pay − 20% savings − ₹28,000 rent, nothing spent yet.
-  await expect(dialog.getByText("About ₹52,000 left by payday")).toBeVisible();
+  await expect(dialog.getByText(/₹52,000 (available now|left by payday)/)).toBeVisible();
   // Never chosen: it all carries over.
   await expect(dialog.getByRole("radio", { name: /^Carry it all to/ })).toHaveAttribute("aria-checked", "true");
 

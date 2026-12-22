@@ -4,9 +4,9 @@
 // What if, category alerts, Reports and the hourly notification job (synced to
 // server/supabase/functions/_shared/budget). Amounts are integer minor units, dates 'YYYY-MM-DD'.
 
-import { addDaysStr } from "./cycle.mjs";
+import { addDaysStr, effectiveDate } from "./cycle.mjs";
 import { cycleFor, paySchedule, parseLocalDate } from "./periods.mjs";
-import { categoryParts } from "./split.mjs";
+import { categoryParts, counted } from "./split.mjs";
 import { toMinor } from "./money.mjs";
 
 /** Finished cycles looked at. */
@@ -36,7 +36,7 @@ const counts = (t) => t.type === "expense" && !t.trip_id && !t.from_reserve;
  * @param {any} t @param {Map<string, { type: string }>} byId
  */
 export function flexParts(t, byId) {
-  if (!counts(t) || isRecurringEntry(t)) return [];
+  if (!counts(t) || isRecurringEntry(t) || t.debt_id) return [];
   return categoryParts(t).filter((p) => p.amount > 0 && byId.get(p.category_id ?? "")?.type !== "fixed");
 }
 
@@ -97,13 +97,16 @@ export function bigBuyLine(entries, byId, today) {
 export function fullCycles({ entries, settings, categories, today, n = FULL_CYCLES }) {
   const byId = /** @type {Map<string, any>} */ (new Map(categories.map((c) => [c.id, c])));
   const bigLine = bigBuyLine(entries, byId, today);
-  const first = entries.reduce((m, t) => (t.type === "expense" && t.date < m ? t.date : m), "9999-12-31");
+  let first = "9999-12-31";
   /** @type {Map<string, any[]>} */
   const byDate = new Map();
   for (const t of entries) {
-    const list = byDate.get(t.date);
+    if (t.date > today) continue;
+    const day = effectiveDate(t);
+    if (t.type === "expense" && day < first) first = day;
+    const list = byDate.get(day);
     if (list) list.push(t);
-    else byDate.set(t.date, [t]);
+    else byDate.set(day, [t]);
   }
 
   /** @type {Cycle[]} */
@@ -159,24 +162,6 @@ export function fullCycles({ entries, settings, categories, today, n = FULL_CYCL
   }
   const cycles = (clean.length ? clean : patchy.slice(0, n)).reverse();
   return { cycles, bigLine };
-}
-
-/** @type {WeakMap<any[], Map<string, { settings: any, cycles: Cycle[] }>>} */
-const cycleCache = new WeakMap();
-
-/**
- * fullCycles' cycles for by-category use (no categories needed), remembered per entries array,
- * settings and day, so asking for many categories in a row scans the entries once.
- * @param {any[]} entries @param {any} settings @param {string} today
- */
-export function cachedCycles(entries, settings, today) {
-  let byDay = cycleCache.get(entries);
-  if (!byDay) cycleCache.set(entries, (byDay = new Map()));
-  const hit = byDay.get(today);
-  if (hit && hit.settings === settings) return hit.cycles;
-  const { cycles } = fullCycles({ entries, settings, categories: [], today });
-  byDay.set(today, { settings, cycles });
-  return cycles;
 }
 
 /**
@@ -305,22 +290,65 @@ export function cycleProfile(cycles) {
  */
 export function learnForecast(input) {
   const { cycles, bigLine } = fullCycles(input);
+  const reliable = cycles.filter((cycle) => !cycle.patchy);
   return {
-    cycles,
+    cycles: reliable,
     bigLine,
-    usualDaily: usualDaily(cycles),
-    usualFlex: usualFlex(cycles),
-    bigBuysPerCycle: bigBuysPerCycle(cycles),
-    profile: cycleProfile(cycles),
+    usualDaily: usualDaily(reliable),
+    usualFlex: usualFlex(reliable),
+    bigBuysPerCycle: bigBuysPerCycle(reliable),
+    profile: cycleProfile(reliable),
     /** The largest big buy in these cycles, for the note's example ("like the Decathlon run in August"). */
-    bigExample: cycles.reduce(
+    bigExample: reliable.reduce(
       (m, c) => (c.bigTop && (!m || c.bigTop.amount > m.amount) ? c.bigTop : m),
       /** @type {Cycle["bigTop"]} */ (null),
     ),
     /** Which cycle of the user's history this is ("Learning your pattern · cycle N"). */
     cycleNumber: cycles.length + 1,
-    ...calibrate(cycles),
+    ...calibrate(reliable),
   };
+}
+
+/**
+ * Estimate the remaining everyday spending. Past one-offs remain in actual spending, but are
+ * excluded from the daily rate. A few scattered entries alone are too little to estimate a pace.
+ * @param {{ entries: any[], byId: Map<string, { type: string }>, period: { startStr: string, daysElapsed: number, totalDays: number },
+ *   today: string, learned?: ReturnType<typeof learnForecast> | null }} input
+ */
+export function everydayPace({ entries, byId, period, today, learned }) {
+  let spend = 0;
+  const spendingDays = new Set();
+  for (const entry of entries) {
+    const day = effectiveDate(entry);
+    if (entry.date > today || day < period.startStr || day > today) continue;
+    for (const part of flexParts(entry, byId)) {
+      if (part.amount > (learned?.bigLine ?? Infinity)) continue;
+      spend += part.amount;
+      spendingDays.add(day);
+    }
+  }
+  const elapsed = period.daysElapsed;
+  const pace = spend / Math.max(1, elapsed);
+  const burn = blendBurn(pace, learned?.usualDaily ?? null, elapsed, learned?.k ?? DEFAULT_K);
+  const remainingDays = Math.max(0, period.totalDays - elapsed);
+  const hasEstimate = !remainingDays || learned?.usualDaily != null || (elapsed >= 7 && spendingDays.size >= 3);
+  return { pace, burn, hasEstimate, remaining: hasEstimate ? Math.round(burn * remainingDays) : null };
+}
+
+/** Remaining category spending at the same point in comparable completed cycles. */
+export function remainingCategorySpend(
+  /** @type {Cycle[]} */ cycles,
+  /** @type {string} */ categoryId,
+  /** @type {{ daysElapsed: number, totalDays: number }} */ period,
+) {
+  if (period.daysElapsed >= period.totalDays) return 0;
+  if (cycles.length < MIN_CYCLES) return null;
+  return usual(
+    cycles.map((cycle) => {
+      const elapsed = Math.round((period.daysElapsed * cycle.days) / period.totalDays);
+      return cycle.catDaily.slice(elapsed).reduce((sum, day) => sum + (day.get(categoryId) ?? 0), 0);
+    }),
+  );
 }
 
 /** Round up to the next 250 whole units (₹250), in minor units. */
@@ -493,6 +521,7 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
   const groups = new Map();
   for (const t of entries) {
     if (!counts(t) || isRecurringEntry(t) || t.date < from || t.date > today) continue;
+    if (t.debt_id || t.split?.length || counted(t) !== Number(t.amount) || Number(t.amount) <= 0) continue;
     const key = noteKey(t.payee) || noteKey(t.note);
     if (!key) continue;
     const list = groups.get(key);
@@ -517,6 +546,7 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
         if (candidateMonth < month) break;
         if (
           candidateMonth > month ||
+          (candidate.category_id ?? null) !== (latest.category_id ?? null) ||
           !near(Number(candidate.amount), Number(latest.amount)) ||
           !dayNear(candidate.date, latest.date)
         )
@@ -531,6 +561,17 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
     }
     if (chain.length < RECUR_MIN) continue;
     const last = chain[0];
+    // Several similar purchases every month are weak evidence for one scheduled payment.
+    const hasRepeatedPayments = chain.some((matched) =>
+      list.some(
+        (entry) =>
+          entry !== matched &&
+          entry.date.slice(0, 7) === matched.date.slice(0, 7) &&
+          (entry.category_id ?? null) === (matched.category_id ?? null) &&
+          near(Number(entry.amount), Number(matched.amount)),
+      ),
+    );
+    if (hasRepeatedPayments) continue;
     const amount = Math.round(
       quantile(
         chain.map((t) => Number(t.amount)),
@@ -546,7 +587,12 @@ export function detectRecurring(entries, recurringItems, today, hidden = new Map
       key,
       name: (last.payee ?? "").trim() || (last.note ?? "").trim() || key,
       amount,
-      dayOfMonth: Number(last.date.slice(8)),
+      dayOfMonth: Math.round(
+        quantile(
+          chain.map((entry) => Number(entry.date.slice(8))),
+          0.5,
+        ),
+      ),
       categoryId,
       dates: chain.map((t) => t.date).reverse(),
     });
@@ -563,7 +609,7 @@ const SEASON_BARS = 6;
 
 /**
  * @typedef {{ categoryId: string, name: string, month: string, lastYear: number, usual: number,
- *   extra: number, ref: string, bars: number[] }} SeasonNote
+ *   extra: number, ref: string, bars: number[], saveBy: string }} SeasonNote
  *   month: 'YYYY-MM' of the coming cycle; bars: the 5 cycles before last year's one and that one.
  */
 
@@ -574,17 +620,30 @@ const SEASON_BARS = 6;
  * @returns {SeasonNote[]}
  */
 function seasonFor(entries, settings, categories, start, first) {
-  const [y, m, d] = start.split("-");
-  const then = periodOf(settings, `${Number(y) - 1}-${m}-${d > "28" ? "28" : d}`);
+  const [y, m] = start.split("-");
+  const historicalMonth = `${Number(y) - 1}-${m}`;
+  const containing = periodOf(settings, `${historicalMonth}-01`);
+  const then = containing.startStr.startsWith(historicalMonth)
+    ? containing
+    : periodOf(settings, addDaysStr(containing.endStr, 1));
   if (then.startStr < first) return [];
-  const { cycles } = fullCycles({ entries, settings, categories, today: then.startStr });
+  const { cycles: history } = fullCycles({ entries, settings, categories, today: then.startStr });
+  const cycles = history.filter((cycle) => !cycle.patchy);
   if (cycles.length < MIN_CYCLES) return [];
   /** @type {Map<string, number>} */
   const spent = new Map();
+  /** @type {Map<string, Map<string, number>>} */
+  const spendingDays = new Map();
   for (const t of entries) {
-    if (!counts(t) || t.date < then.startStr || t.date > then.endStr) continue;
-    for (const p of categoryParts(t))
-      if (p.category_id && p.amount) spent.set(p.category_id, (spent.get(p.category_id) ?? 0) + p.amount);
+    const day = effectiveDate(t);
+    if (!counts(t) || t.date > then.endStr || day < then.startStr || day > then.endStr) continue;
+    for (const p of categoryParts(t)) {
+      if (!p.category_id || !p.amount) continue;
+      spent.set(p.category_id, (spent.get(p.category_id) ?? 0) + p.amount);
+      const days = spendingDays.get(p.category_id) ?? new Map();
+      days.set(day, (days.get(day) ?? 0) + p.amount);
+      spendingDays.set(p.category_id, days);
+    }
   }
   const month = start.slice(0, 7);
   /** @type {SeasonNote[]} */
@@ -596,7 +655,24 @@ function seasonFor(entries, settings, categories, start, first) {
     const extra = lastYear - was;
     if (extra >= SEASON_MIN && lastYear >= was * SEASON_RATIO) {
       const bars = [...cycles.slice(-(SEASON_BARS - 1)).map((cy) => cy.byCat.get(c.id) ?? 0), lastYear];
-      out.push({ categoryId: c.id, name: c.name, month, lastYear, usual: was, extra, ref: `${c.id}:${month}`, bars });
+      const busiest =
+        [...(spendingDays.get(c.id) ?? [])].sort(
+          ([aDate, a], [bDate, b]) => b - a || aDate.localeCompare(bDate),
+        )[0]?.[0] ?? then.startStr;
+      const daysToSave = Math.max(0, daysBetween(then.startStr, busiest) - 1);
+      const end = periodOf(settings, start).endStr;
+      const saveBy = addDaysStr(start, Math.min(daysToSave, daysBetween(start, end)));
+      out.push({
+        categoryId: c.id,
+        name: c.name,
+        month,
+        lastYear,
+        usual: was,
+        extra,
+        ref: `${c.id}:${month}`,
+        bars,
+        saveBy,
+      });
     }
   }
   return out;

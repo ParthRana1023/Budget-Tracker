@@ -531,19 +531,23 @@ export default function Goals({
             <div className="flex flex-col gap-1.5 self-stretch pt-2">
               <div
                 role="img"
-                aria-label={`${g.name}: ${inr(a.current)} saved. At the recent pace it reaches ${inr(track.projected)} by ${monthLabel(g.target_date!)}.`}
+                aria-label={
+                  track.tag === "learning"
+                    ? `${g.name}: ${inr(a.current)} saved. More contribution history is needed for an estimate.`
+                    : `${g.name}: ${inr(a.current)} saved. At the recent pace it reaches ${inr(track.projected)} by ${monthLabel(g.target_date!)}.`
+                }
                 className="relative h-2 overflow-hidden rounded-full bg-track"
               >
                 <span
                   className="rv-bar absolute inset-y-0 left-0 opacity-45"
                   style={{
                     width: `${((track.projected / a.targetAmount) * 100).toFixed(2)}%`,
-                    background: "repeating-linear-gradient(90deg, var(--lime) 0 4px, transparent 4px 7px)",
+                    background: "repeating-linear-gradient(90deg, var(--savings) 0 4px, transparent 4px 7px)",
                     transitionDelay: ".5s",
                   }}
                 />
                 <span
-                  className="rv-bar absolute inset-y-0 left-0 rounded-full bg-lime"
+                  className="rv-bar absolute inset-y-0 left-0 rounded-full bg-savings"
                   style={{ width: `${(pct * 100).toFixed(2)}%`, transitionDelay: ".3s" }}
                 />
               </div>
@@ -555,11 +559,13 @@ export default function Goals({
                   {track.tag === "on_track"
                     ? "On track"
                     : track.tag === "nothing_yet"
-                      ? "Nothing added yet"
-                      : `About ${track.monthsLate} month${track.monthsLate === 1 ? "" : "s"} late`}
+                      ? "No recent saving pace"
+                      : track.tag === "learning"
+                        ? "Learning your pace"
+                        : `About ${track.monthsLate} month${track.monthsLate === 1 ? "" : "s"} late`}
                 </span>
                 <span className="text-muted">
-                  {a.monthlyPace > 0
+                  {a.monthlyPace > 0 && track.tag !== "learning"
                     ? `${inr(a.monthlyPace)} a month lately · ${inr(a.requiredMonthly)} needed`
                     : `${inr(a.requiredMonthly)} a month needed`}
                 </span>

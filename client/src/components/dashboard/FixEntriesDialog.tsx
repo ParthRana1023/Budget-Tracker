@@ -68,7 +68,7 @@ export default function FixEntriesDialog({
         : t.type === "cash_withdrawal"
           ? "Cash withdrawal"
           : ((t.category_id && byId.get(t.category_id)?.name) ?? "Expense");
-  const noteOf = (t: Tx) => (t.type === "card_payment" ? "Card bill paid" : t.note || kindOf(t));
+  const noteOf = (t: Tx) => (t.type === "card_payment" ? "Card bill paid" : t.payee || t.note || kindOf(t));
   let left = gap;
   for (const t of candidates)
     if (sel[t.id] !== undefined && paise(sel[t.id]) > 0) left -= fixEffect(t, paise(sel[t.id]), sign);
@@ -76,7 +76,9 @@ export default function FixEntriesDialog({
   const shown = candidates
     .filter(
       (t) =>
-        sel[t.id] !== undefined || !qx || noteOf(t).toLowerCase().includes(qx) || kindOf(t).toLowerCase().includes(qx),
+        sel[t.id] !== undefined ||
+        !qx ||
+        [noteOf(t), kindOf(t), t.note ?? ""].some((label) => label.toLowerCase().includes(qx)),
     )
     .slice(0, 60);
   const n = Object.keys(sel).length;
@@ -86,7 +88,7 @@ export default function FixEntriesDialog({
     setSel((s) => {
       const next = { ...s };
       if (next[t.id] !== undefined) delete next[t.id];
-      else next[t.id] = toField(suggestFix(t, left, sign));
+      else next[t.id] = toField(Number(t.amount));
       return next;
     });
   };
@@ -146,6 +148,9 @@ export default function FixEntriesDialog({
           const v = on ? paise(sel[t.id]) : 0;
           const bad = on && (!(v > 0) || (isCash && v !== Number(t.amount) && notWhole(v)));
           const eff = on && v > 0 ? fixEffect(t, v, sign) : 0;
+          const suggested = on ? suggestFix(t, left + eff, sign) : v;
+          const canUseDifference =
+            on && suggested !== v && suggested !== Number(t.amount) && (!isCash || !notWhole(suggested));
           const note = noteOf(t);
           return (
             <div
@@ -212,6 +217,18 @@ export default function FixEntriesDialog({
                       className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
                     />
                   </span>
+                  {canUseDifference && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErr("");
+                        setSel((values) => ({ ...values, [t.id]: toField(suggested) }));
+                      }}
+                      className="cursor-pointer rounded-full border border-line-2 bg-transparent px-3 py-2 text-xs font-semibold text-ink hover:border-lime"
+                    >
+                      Use difference
+                    </button>
+                  )}
                   <span className="tabular text-[13px] text-ink-2">
                     {bad
                       ? v > 0

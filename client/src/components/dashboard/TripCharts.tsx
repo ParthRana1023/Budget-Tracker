@@ -78,7 +78,7 @@ function CatRows({ rows }: { rows: Array<{ name: string; amount: number; pct: nu
       <span className="h-1.5 overflow-hidden rounded-full bg-track">
         <span
           data-grow
-          className={`block h-full rounded-full bg-lime ${BAR}`}
+          className={`block h-full rounded-full bg-spent ${BAR}`}
           style={{ width: `${(c.amount / top) * 100}%` }}
         />
       </span>
@@ -239,8 +239,8 @@ function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string
         <Key
           items={[
             ["Booked before", "var(--ink-2)", "line"],
-            ["On the trip", "var(--lime-text)", "line"],
-            ...(proj ? [["At this pace", "var(--lime-text)", "dash"] as [string, string, "dash"]] : []),
+            ["On the trip", "var(--spent)", "line"],
+            ...(proj ? [["At this pace", "var(--spent)", "dash"] as [string, string, "dash"]] : []),
             ...(st.budget > 0 ? [["Budget", "var(--muted)", "dash"] as [string, string, "dash"]] : []),
           ]}
         />
@@ -256,12 +256,12 @@ function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string
             ? [
                 {
                   pts: [[X(kL), c] as [number, number], [100, proj] as [number, number]],
-                  color: "var(--lime-text)",
+                  color: "var(--spent)",
                   dash: true,
                 },
               ]
             : []),
-          { pts: dur, color: "var(--lime-text)", area: true },
+          { pts: dur, color: "var(--spent)", area: true },
         ]}
       >
         <span className="absolute -top-2 right-0 bottom-0 rounded-lg bg-tile-2" style={{ left: `${bandL}%` }} />
@@ -285,7 +285,7 @@ function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string
             style={{ left: `${X(kL)}%` }}
           />
         )}
-        {kL > 0 && <Ring x={X(kL)} y={Y(c, top)} size={11} color={kL > sI ? "var(--lime-text)" : "var(--ink-2)"} />}
+        {kL > 0 && <Ring x={X(kL)} y={Y(c, top)} size={11} color={kL > sI ? "var(--spent)" : "var(--ink-2)"} />}
       </LineChart>
       <span className="tabular relative h-[18px] text-xs whitespace-nowrap text-muted">
         <span className="absolute left-0">{shortDate(from)}</span>
@@ -337,12 +337,12 @@ function PerDay({ st, today }: { st: Stats; today: string }) {
             ? [
                 {
                   pts: [[dX(lastK), amt(lastK)] as [number, number], [dX(len - 1), st.perDay] as [number, number]],
-                  color: "var(--lime-text)",
+                  color: "var(--spent)",
                   dash: true,
                 },
               ]
             : []),
-          { pts: known.map((i) => [dX(i), amt(i)] as [number, number]), color: "var(--lime-text)", area: true },
+          { pts: known.map((i) => [dX(i), amt(i)] as [number, number]), color: "var(--spent)", area: true },
         ]}
       >
         {st.perDay > 0 && (
@@ -359,7 +359,7 @@ function PerDay({ st, today }: { st: Stats; today: string }) {
               x={dX(i)}
               y={Y(amt(i), top)}
               size={now ? 11 : 8}
-              color={now ? "var(--lime-text)" : "var(--ink-2)"}
+              color={now ? "var(--spent)" : "var(--ink-2)"}
             />
           );
         })}
@@ -445,7 +445,7 @@ export function TripAnalysis({
 // §6 What each trip went on: categories grouped by name.
 const GROUPS = [
   ["Travel", "var(--ink-2)"],
-  ["Stay", "var(--invested)"],
+  ["Stay", "var(--investment-chart)"],
   ["Dining out", "var(--lime)"],
   ["Activities", "var(--warn)"],
   ["Other", "var(--muted)"],
@@ -562,7 +562,7 @@ export function AllTrips({
           <Key
             items={[
               ["Booked before", "var(--ink-2)", "dot"],
-              ["On the trip", "var(--lime)", "dot"],
+              ["On the trip", "var(--spent)", "dot"],
               ["Budget", "var(--ink)", "tick"],
             ]}
           />
@@ -624,7 +624,7 @@ export function AllTrips({
               </span>
               <span aria-hidden className="relative flex h-2.5 w-full gap-0.5 rounded-full bg-track">
                 <span data-grow className={`rounded-full bg-ink-2 ${BAR}`} style={{ width: pc(x.pre) }} />
-                <span data-grow className={`rounded-full bg-lime ${BAR}`} style={{ width: pc(x.during) }} />
+                <span data-grow className={`rounded-full bg-spent ${BAR}`} style={{ width: pc(x.during) }} />
                 {x.budget > 0 && (
                   <span
                     className="absolute -top-1 -bottom-1 -ml-px w-0.5 rounded-[1px] bg-ink"

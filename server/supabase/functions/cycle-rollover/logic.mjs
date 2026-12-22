@@ -4,6 +4,7 @@ import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { addDaysStr } from "../_shared/budget/cycle.mjs";
 import {
+  cardDebtCarry,
   cycleBefore,
   lastCycleChange,
   leftoverAt,
@@ -38,7 +39,7 @@ export function endedCycle(settings, today) {
  * @param {{ settings: any, period: any,
  *   categories: any[], transactions: any[], recurringItems: any[],
  *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[] }>,
- *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null, trips?: any[] }} input
+ *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null, trips?: any[], cards?: any[] }} input
  *   transactions: from the cycle before's first day - 6; earlierAtPayday: that cycle's
  *   cycle_rollovers.entries (null when it had no payday), in today's base; trips: every trip, with
  *   all entries of its safe-to-spend ones in `transactions` (the trip hold, v7 decision C)
@@ -54,6 +55,7 @@ export function planRollover({
   contributions,
   earlierAtPayday = null,
   trips = [],
+  cards = [],
 }) {
   const change = lastCycleChange({
     settings,
@@ -72,6 +74,7 @@ export function planRollover({
     period,
     today: period.endStr,
     lastCycleChange: change,
+    cardDebtCarry: cardDebtCarry({ cards, transactions, period, settings, atPayday: earlierAtPayday }),
     trips,
   });
   const leftover = leftoverAt(model);

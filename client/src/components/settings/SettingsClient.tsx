@@ -9,7 +9,7 @@ import { Search } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
-import { cycleBefore } from "@/lib/rollover.mjs";
+import { cardDebtCarry, cycleBefore } from "@/lib/rollover.mjs";
 import { formatMoney, setCurrency, setNumberFormat } from "@/lib/money.mjs";
 import { DELETE_REASONS, deleteAccount, SETTINGS_SELECT, undoPlan } from "@/lib/settings.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
@@ -184,10 +184,11 @@ export default function SettingsClient({
         recurringItems,
         period,
         today,
+        cardDebtCarry: cardDebtCarry({ cards, transactions: data.transactions, period, settings }),
         trips: data.trips,
         cycleLimits,
       }),
-    [settings, categories, data.transactions, recurringItems, period, today, data.trips, cycleLimits],
+    [settings, categories, data.transactions, recurringItems, period, today, cards, data.trips, cycleLimits],
   );
   const money = (p: number) => formatMoney(p, settings.number_format);
   const live = categories.filter((c) => c.is_active !== false);

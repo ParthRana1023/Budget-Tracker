@@ -92,7 +92,7 @@ export default function Budgets({
                 className="rv-bar h-full rounded-full"
                 style={{
                   width: limit ? `${Math.min(100, (spent / limit) * 100)}%` : "0%",
-                  background: over ? "var(--danger)" : hot ? "var(--warn)" : "var(--lime)",
+                  background: over ? "var(--danger)" : hot ? "var(--warn)" : "var(--spent)",
                   transitionDuration: "1.1s",
                   transitionDelay: `${0.7 + i * 0.07}s`,
                 }}

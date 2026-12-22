@@ -2,10 +2,12 @@
 // pay-day cycle (same as calendar months when salary lands on the 1st). Amounts in paise.
 
 import { cycleFor } from "./periods.mjs";
-import { addDaysStr, cycleDayOf, effectiveDate } from "./cycle.mjs";
+import { addDaysStr, cycleDayOf, cycleKey, effectiveDate } from "./cycle.mjs";
 import { categoryParts, counted } from "./split.mjs";
 import { saveFirstAmount } from "./plan.mjs";
-import { rankSuggestions, usual } from "./forecast.mjs";
+import { flexParts, fullCycles, MIN_CYCLES, quantile, rankSuggestions, usual } from "./forecast.mjs";
+import { cardsSummary } from "./cards.mjs";
+import { schedule } from "./debts.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_L = [
@@ -107,7 +109,7 @@ export function cycleHistory({
           if (c?.type === "fixed") cy.fixed += p.amount;
           else {
             cy.flex += p.amount;
-            cy.daily[cycleDayOf(t.date, period) - 1] += p.amount;
+            cy.daily[cycleDayOf(placeOn(t), period) - 1] += p.amount;
             const key = c?.id ?? "none";
             cy.byCat.set(key, (cy.byCat.get(key) ?? 0) + p.amount);
           }
@@ -167,25 +169,191 @@ export function weekdayAverages(cycles, today) {
 
 /**
  * Suggested limits and cuts (design handoff, Plan ahead; v13 ranking): forecast.mjs rankSuggestions
- * over up to 10 full cycles, best first. `hidden` = dismissals in force (forecast.mjs hiddenKeys).
+ * best first. `hidden` = dismissals in force (forecast.mjs hiddenKeys).
  * @param {any[]} flexCategories @param {any[]} fullCycles @param {Map<string, number>} [hidden]
  */
 export const suggestLimits = (flexCategories, fullCycles, hidden) =>
   rankSuggestions(flexCategories, fullCycles, hidden);
 
 /**
- * Next cycle's forecast: pay − savings − fixed bills − other recurring payments = flexible room.
- * @param {{ settings: any, fixed: any[], recurringItems: any[], flex: any[], fullCycles: any[], lastIncome: number }} input
+ * Pay seen in the most recent three finished cycles with salary entries. Other income such as
+ * reimbursements and gifts cannot establish next cycle's pay.
+ * @param {any[]} transactions
+ * @param {{ startStr: string, endStr: string }[]} periods
  */
-export function forecastNext({ settings, fixed, recurringItems, flex, fullCycles, lastIncome }) {
+export function recentSalary(transactions, periods) {
+  const salary = transactions.filter((t) => t.type === "income" && t.income_type === "salary");
+  const pay = periods
+    .map((period) =>
+      salary.reduce((total, t) => {
+        const date = effectiveDate(t);
+        return date >= period.startStr && date <= period.endStr ? total + amt(t) : total;
+      }, 0),
+    )
+    .filter((amount) => amount > 0)
+    .slice(-3);
+  return pay.length ? Math.round(quantile(pay, 0.5)) : 0;
+}
+
+/** Spending evidence for next cycle, using Until Payday's cycle coverage and big-buy rules. */
+export function planAheadHistory({ transactions, settings, categories, recurringItems, today, next }) {
+  const { cycles, bigLine } = fullCycles({ entries: transactions, settings, categories, today });
+  const usable = cycles.filter((cycle) => !cycle.patchy);
+  if (usable.length < MIN_CYCLES) return { cycles: [], typical: null, observed: new Set() };
+
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const samples = usable.map((cycle) => ({ ...cycle, everyday: new Map(), large: new Map() }));
+  for (const entry of transactions) {
+    if (entry.date > today) continue;
+    const day = effectiveDate(entry);
+    const sample = samples.find((cycle) => day >= cycle.start && day <= cycle.end);
+    if (!sample) continue;
+    for (const part of flexParts(entry, byId)) {
+      const group = part.amount > bigLine ? sample.large : sample.everyday;
+      group.set(part.category_id, (group.get(part.category_id) ?? 0) + part.amount);
+    }
+  }
+
+  const largeFrequency = new Map();
+  for (const sample of samples) {
+    for (const id of sample.large.keys()) largeFrequency.set(id, (largeFrequency.get(id) ?? 0) + 1);
+  }
+  const recurring = new Map();
+  for (const item of recurringItems) {
+    if (item.type !== "expense" || !item.active || !item.category_id || item.skip_month === cycleKey(next)) continue;
+    recurring.set(item.category_id, (recurring.get(item.category_id) ?? 0) + Number(item.amount));
+  }
+
+  const observedCycles = new Map();
+  const comparable = samples.map(({ days, everyday, large }) => {
+    const byCat = new Map([...everyday].map(([id, amount]) => [id, Math.round((amount * next.totalDays) / days)]));
+    for (const [id, amount] of large) {
+      if (largeFrequency.get(id) >= Math.ceil(samples.length / 2)) {
+        byCat.set(id, (byCat.get(id) ?? 0) + amount);
+      }
+    }
+    for (const id of byCat.keys()) observedCycles.set(id, (observedCycles.get(id) ?? 0) + 1);
+    const spend = [...byCat.values()].reduce((total, amount) => total + amount, 0);
+    for (const [id, amount] of recurring) byCat.set(id, (byCat.get(id) ?? 0) + amount);
+    return { byCat, spend };
+  });
+  const observed = new Set(
+    [...observedCycles].filter(([, count]) => count >= Math.ceil(samples.length / 2)).map(([id]) => id),
+  );
+  return { cycles: comparable, typical: usual(comparable.map((cycle) => cycle.spend)), observed };
+}
+
+/** Prioritize meaningful changes and keep increases within the room left after typical spending. */
+export function suggestPlanLimits(categories, history, hidden, available) {
+  let room = Math.max(0, available - (history.typical ?? 0));
+  const observedCategories = categories.filter((category) => history.observed.has(category.id));
+  return suggestLimits(observedCategories, history.cycles, hidden).filter((suggestion) => {
+    if (suggestion.tag === "Cut" && suggestion.rise && suggestion.rise[1] < suggestion.rise[0] * 1.15) return false;
+    if (suggestion.tag !== "Raise") return true;
+    const increase = suggestion.to - suggestion.from;
+    if (suggestion.overCount < Math.ceil(suggestion.cycles / 2) || increase > room) return false;
+    room -= increase;
+    return true;
+  });
+}
+
+/**
+ * Next cycle's forecast: pay less savings, bills, recurring payments and debt commitments.
+ * @param {{ settings: any, fixed: any[], recurringItems: any[], flex: any[], fullCycles: any[], lastIncome: number,
+ *   next?: { startStr: string, endStr: string }, today?: string, cards?: import("./cards.mjs").Card[],
+ *   transactions?: import("./cards.mjs").Entry[], debts?: import("./debts.mjs").Debt[],
+ *   payments?: import("./debts.mjs").Payment[], typicalSpending?: number | null }} input
+ */
+export function forecastNext({
+  settings,
+  fixed,
+  recurringItems,
+  flex,
+  fullCycles,
+  lastIncome,
+  next,
+  today = "",
+  cards = [],
+  transactions = [],
+  debts = [],
+  payments = [],
+  typicalSpending,
+}) {
   const income = Number(settings?.take_home_pay ?? 0) || lastIncome;
   const savings = saveFirstAmount({ ...settings, take_home_pay: income });
-  const fixedTotal = fixed.reduce((s, c) => s + Number(c.monthly_limit), 0);
   const fixedIds = new Set(fixed.map((c) => c.id));
-  const subs = recurringItems.filter((r) => r.active && r.type === "expense" && !fixedIds.has(r.category_id));
+  const loanItems = new Set(debts.map((debt) => debt.recurring_item_id).filter(Boolean));
+  const loansByCategory = new Map();
+  const debtRows = cardsSummary(
+    cards,
+    transactions.filter((t) => t.date <= today),
+    today,
+  )
+    .cards.filter((card) => card.owed > 0)
+    .map((card) => ({ name: card.name, note: "Unpaid card balance at today’s date", amount: card.owed }));
+  if (next) {
+    const recorded = payments.filter((p) => p.date <= today);
+    for (const loan of debts) {
+      const amount = schedule(loan, recorded)
+        .filter(
+          (row) =>
+            !row.logged &&
+            row.date >= next.startStr &&
+            row.date <= next.endStr &&
+            (!loan.closed_on || row.date < loan.closed_on),
+        )
+        .reduce((total, row) => total + row.emi, 0);
+      if (!amount) continue;
+      debtRows.push({ name: loan.name, note: "Scheduled loan payments", amount });
+      const item = recurringItems.find((r) => r.id === loan.recurring_item_id);
+      if (item?.category_id && fixedIds.has(item.category_id)) {
+        loansByCategory.set(item.category_id, (loansByCategory.get(item.category_id) ?? 0) + amount);
+      }
+    }
+  }
+  const skippedFixed = new Set(
+    next
+      ? recurringItems
+          .filter((r) => r.active && r.type === "expense" && r.skip_month === cycleKey(next) && !loanItems.has(r.id))
+          .map((r) => r.category_id)
+      : [],
+  );
+  const plannedRecurring = recurringItems.filter(
+    (r) => r.active && r.type === "expense" && !loanItems.has(r.id) && (!next || r.skip_month !== cycleKey(next)),
+  );
+  const recurringFixed = new Map();
+  for (const r of plannedRecurring) {
+    if (fixedIds.has(r.category_id)) {
+      recurringFixed.set(r.category_id, (recurringFixed.get(r.category_id) ?? 0) + Number(r.amount));
+    }
+  }
+  const fixedBills = fixed.map((c) => ({
+    ...c,
+    amount: Math.max(
+      recurringFixed.get(c.id) ?? 0,
+      skippedFixed.has(c.id) ? 0 : Number(c.monthly_limit) - (loansByCategory.get(c.id) ?? 0),
+    ),
+  }));
+  const fixedTotal = fixedBills.reduce((s, c) => s + c.amount, 0);
+  const subs = plannedRecurring.filter((r) => !fixedIds.has(r.category_id));
   const subsTotal = subs.reduce((s, r) => s + Number(r.amount), 0);
-  const left = income - savings - fixedTotal - subsTotal;
-  const typical = usual(fullCycles.slice(-6).map((cy) => cy.flex)) ?? 0;
+  const debtTotal = debtRows.reduce((s, r) => s + r.amount, 0);
+  const left = income - savings - fixedTotal - subsTotal - debtTotal;
+  const typical =
+    typicalSpending === undefined ? (usual(fullCycles.slice(-6).map((cy) => cy.flex)) ?? 0) : typicalSpending;
   const plan = flex.reduce((s, c) => s + Number(c.monthly_limit), 0);
-  return { income, savings, fixedTotal, subs, subsTotal, left, typical, plan, gap: left - typical };
+  return {
+    income,
+    savings,
+    fixedBills,
+    fixedTotal,
+    subs,
+    subsTotal,
+    debtRows,
+    debtTotal,
+    left,
+    typical,
+    plan,
+    gap: typical === null ? null : left - typical,
+  };
 }

@@ -25,10 +25,10 @@ export function Legend({
 /** Savings / bills / spent / safe bar for the demo account. Put inside <Reveal> so it fills in. */
 export default function DemoSplit() {
   const parts: Array<[string, string]> = [
-    ["31.58%", "var(--lime)"],
-    ["37.16%", "var(--fixed)"],
-    ["13.58%", "var(--flex)"],
-    ["17.68%", "var(--ink)"],
+    ["31.58%", "var(--savings)"],
+    ["37.16%", "var(--bills)"],
+    ["13.58%", "var(--spent)"],
+    ["17.68%", "var(--available)"],
   ];
   return (
     <>
@@ -43,10 +43,10 @@ export default function DemoSplit() {
       </div>
       <Legend
         items={[
-          ["var(--lime)", "Savings", "₹30,000"],
-          ["var(--fixed)", "Bills", "₹35,300"],
-          ["var(--flex)", "Spent", "₹12,900"],
-          ["var(--ink)", "Safe", "₹16,800"],
+          ["var(--savings)", "Savings", "₹30,000"],
+          ["var(--bills)", "Bills", "₹35,300"],
+          ["var(--spent)", "Spent", "₹12,900"],
+          ["var(--available)", "Safe", "₹16,800"],
         ]}
       />
     </>

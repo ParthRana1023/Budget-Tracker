@@ -4,14 +4,121 @@ import {
   cycleHistory,
   flexByDay,
   forecastNext,
+  planAheadHistory,
+  recentSalary,
   reportSchedule,
   suggestLimits,
+  suggestPlanLimits,
   topPayees,
   weekdayAverages,
 } from "./reports.mjs";
 import { demoAccount, R } from "./demoAccount.fixture.mjs";
 
 const DEMO = demoAccount();
+
+test("forecast pay uses recent salaries and ignores reimbursements and irregular income", () => {
+  const periods = ["09", "10", "11"].map((month) => ({
+    startStr: `2026-${month}-01`,
+    endStr: `2026-${month}-30`,
+  }));
+  const income = (date, amount, income_type) => ({ type: "income", date, amount, income_type });
+  const entries = [
+    income("2026-09-01", 50000, "salary"),
+    income("2026-10-01", 51000, "salary"),
+    income("2026-11-01", 130000, "salary"),
+    income("2026-11-03", 500000, "other"),
+  ];
+  assert.equal(recentSalary(entries, periods), 51000);
+  assert.equal(recentSalary(entries.slice(-1), periods), 0);
+});
+
+test("Plan ahead learns from complete cycles and separates one-offs from repeated large costs", () => {
+  const settings = { month_start_day: 1 };
+  const categories = ["food", "one-off", "large-regular"].map((id) => ({ id, type: "flexible" }));
+  const expense = (date, category_id, amount, fields = {}) => ({
+    type: "expense",
+    date,
+    category_id,
+    amount,
+    ...fields,
+  });
+  const transactions = ["09", "10", "11"].flatMap((month) => [
+    ...Array.from({ length: 10 }, (_, i) =>
+      expense(`2026-${month}-${String(1 + i * 3).padStart(2, "0")}`, "food", 10_000),
+    ),
+    expense(`2026-${month}-15`, "large-regular", 500_000),
+    expense(`2026-${month}-16`, "food", 20_000, { external_id: "recurring:sub:" + month }),
+  ]);
+  transactions.push(expense("2026-08-01", "food", 500_000), expense("2026-10-16", "one-off", 900_000));
+  const input = {
+    transactions,
+    settings,
+    categories,
+    today: "2026-12-20",
+    next: { startStr: "2027-01-01", totalDays: 31 },
+    recurringItems: [{ category_id: "food", type: "expense", active: true, amount: 20_000 }],
+  };
+  const history = planAheadHistory(input);
+  assert.equal(history.cycles.length, 3, "the sparse August and partial December are excluded");
+  assert.equal(
+    history.cycles[0].byCat.get("food"),
+    123_333,
+    "regular spend adjusted to 31 days, then known recurring payment added",
+  );
+  assert.equal(
+    history.cycles[1].spend,
+    600_000,
+    "repeated large costs stay; the one-off and scheduled expense stay out of everyday spend",
+  );
+  assert.equal(history.observed.has("one-off"), false);
+  assert.equal(
+    planAheadHistory({ ...input, transactions: transactions.filter((entry) => entry.date >= "2026-10-01") }).typical,
+    null,
+  );
+});
+
+test("Plan ahead suggests higher limits only for repeated overspending with forecast room", () => {
+  const categories = [{ id: "food", name: "Food", monthly_limit: 500 * R }];
+  const history = {
+    cycles: Array.from({ length: 4 }, () => ({ byCat: new Map([["food", 1_000 * R]]) })),
+    observed: new Set(["food"]),
+    typical: 1_000 * R,
+  };
+  assert.deepEqual(suggestPlanLimits(categories, history, new Map(), 1_200 * R), []);
+  assert.equal(suggestPlanLimits(categories, history, new Map(), 1_500 * R)[0]?.tag, "Raise");
+});
+
+test("the next-cycle forecast groups unpaid cards and scheduled loan payments without counting linked bills twice", () => {
+  const fixed = [{ id: "fixed", monthly_limit: 30_000 }];
+  const recurringItems = [
+    { id: "fixed-emi", active: true, type: "expense", amount: 4_000, category_id: "fixed" },
+    { id: "other-emi", active: true, type: "expense", amount: 6_000 },
+    { id: "subscription", active: true, type: "expense", amount: 3_000 },
+  ];
+  const loan = { rate: 0, tenure_months: 12, start_date: "2026-09-10" };
+  const result = forecastNext({
+    settings: { take_home_pay: 100_000, savings_pct: 0 },
+    fixed,
+    recurringItems,
+    flex: [],
+    fullCycles: [],
+    lastIncome: 0,
+    next: { startStr: "2026-11-01", endStr: "2026-11-30" },
+    today: "2026-10-20",
+    cards: [{ id: "card", name: "Visa", statement_day: 20, due_day: 5, opening_balance: 0 }],
+    transactions: [
+      { card_id: "card", type: "expense", payment_method: "credit_card", amount: 2_000, date: "2026-10-15" },
+    ],
+    debts: [
+      { ...loan, id: "loan-a", name: "Home loan", principal: 48_000, recurring_item_id: "fixed-emi" },
+      { ...loan, id: "loan-b", name: "Car loan", principal: 72_000, recurring_item_id: "other-emi" },
+    ],
+  });
+  assert.equal(result.fixedTotal, 26_000);
+  assert.equal(result.subsTotal, 3_000);
+  assert.equal(result.debtTotal, 12_000);
+  assert.equal(result.left, 59_000);
+});
 // Add last month (October) so there is a full cycle to compare against.
 const october = [
   { id: "o1", type: "income", amount: 95000 * R, date: "2026-10-01" },

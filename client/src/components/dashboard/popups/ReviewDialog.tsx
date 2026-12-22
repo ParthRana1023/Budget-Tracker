@@ -7,9 +7,14 @@
 // (lib/rollover.mjs, functions/cycle-rollover).
 
 import { createClient } from "@/utils/supabase/client";
-import { inr, toMinor } from "@/lib/money.mjs";
+import { inr } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
-import { CARRY_ALL, projectedSpend, suggestLimit, type Rule } from "@/lib/rollover.mjs";
+import { CARRY_ALL, type Rule } from "@/lib/rollover.mjs";
+import { cycleFor, parseLocalDate } from "@/lib/periods.mjs";
+import { planFor } from "@/lib/plan.mjs";
+import { learnForecast, remainingCategorySpend } from "@/lib/forecast.mjs";
+import { forecastNext, planAheadHistory, recentSalary, suggestPlanLimits } from "@/lib/reports.mjs";
+import { projectUntilPayday } from "@/lib/untilPayday.mjs";
 import { CARRY, check, exact, fromRule, SAVINGS, toRule } from "@/lib/moneySplit.mjs";
 import MoneySplit from "../../MoneySplit";
 import Dialog from "../../ui/Dialog";
@@ -24,6 +29,8 @@ export default function ReviewDialog({
   own,
   last,
   live,
+  forecastInputs,
+  hidden,
   onClose,
 }: {
   ctx: PopupContext;
@@ -32,10 +39,13 @@ export default function ReviewDialog({
   last: Review | null;
   /** Goals that can take money (no sub-goals, not reached). */
   live: Set<string>;
+  forecastInputs: Pick<Parameters<typeof forecastNext>[0], "settings" | "debts" | "payments">;
+  hidden: Map<string, number>;
   onClose: () => void;
 }) {
-  const { model, period } = ctx;
-  const next = monthName(addDaysStr(period.endStr, 1));
+  const { model, period, categories, today, transactions, recurringItems } = ctx;
+  const nextPeriod = cycleFor(parseLocalDate(addDaysStr(period.endStr, 1)), ctx.schedule);
+  const next = monthName(nextPeriod.startStr);
   const start = (own ?? last)?.rule ?? CARRY_ALL;
   const goals = ctx.goals.filter((g) => live.has(g.id));
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
@@ -43,24 +53,45 @@ export default function ReviewDialog({
     limits: Object.fromEntries((own?.limits ?? []).map((l) => [l.category_id, true])) as Record<string, boolean>,
   });
 
-  // The cycle so far, projected to payday at its pace.
+  const { settings } = forecastInputs;
+  const learned = learnForecast({ entries: transactions, settings, categories, today });
+  const projection = projectUntilPayday({ model, period, today, transactions, recurringItems, learned });
+  const history = planAheadHistory({ transactions, settings, categories, recurringItems, today, next: nextPeriod });
+  const future = forecastNext({
+    ...forecastInputs,
+    settings: planFor(settings, nextPeriod.startStr),
+    fixed: model.fixed,
+    flex: model.flex,
+    fullCycles: [],
+    lastIncome: recentSalary(
+      transactions,
+      learned.cycles.map(({ start, end }) => ({ startStr: start, endStr: end })),
+    ),
+    next: nextPeriod,
+    today,
+    transactions,
+    recurringItems,
+    cards: ctx.cards,
+    typicalSpending: history.typical,
+  });
+  const suggested = new Map(
+    suggestPlanLimits(model.flex, history, hidden, future.left).map((s) => [s.categoryId, s.to]),
+  );
+  const hasCategoryEstimate = !period.daysRemaining || learned.cycles.length >= 3;
   const rows = model.flex
     .filter((c) => Number(c.monthly_limit) > 0)
     .map((c) => {
       const limit = Number(c.monthly_limit),
         spent = model.spentByCat.get(c.id) ?? 0,
-        proj = projectedSpend(spent, period);
+        proj = spent + (remainingCategorySpend(learned.cycles, c.id, period) ?? 0);
       // Limits set in another currency follow its rate, so they get no suggestion.
-      const sug = (c as { original_currency?: string | null }).original_currency
-        ? null
-        : suggestLimit(limit, spent, period, toMinor(500));
+      const sug = (c as { original_currency?: string | null }).original_currency ? null : (suggested.get(c.id) ?? null);
       return { c, limit, proj, sug };
     });
   const flexProj = rows.reduce((s, r) => s + r.proj, 0),
     flexLimit = rows.reduce((s, r) => s + r.limit, 0),
     over = rows.filter((r) => r.proj > r.limit).length;
-  const pace = model.flexSpent / Math.max(1, period.daysElapsed);
-  const leftover = Math.max(0, Math.round(model.safe - pace * period.daysRemaining));
+  const leftover = Math.max(0, Math.round(projection.hasEstimate ? projection.finalValue : model.safe));
 
   const rule: Rule = leftover > 0 ? toRule(exact(form.split, leftover)) : start;
 
@@ -109,11 +140,21 @@ export default function ReviewDialog({
             [
               "Flexible",
               inr(flexProj),
-              `projected, of ${inr(flexLimit)}`,
+              `${hasCategoryEstimate ? "projected" : "spent so far"}, of ${inr(flexLimit)}`,
               flexProj > flexLimit ? "var(--danger)" : "var(--muted)",
             ],
-            ["Leftover", inr(leftover), leftover ? "about, at payday" : "nothing left over", "var(--muted)"],
-            ["Over limit", String(over), over === 1 ? "category" : "categories", over ? "var(--warn)" : "var(--muted)"],
+            [
+              "Leftover",
+              inr(leftover),
+              projection.hasEstimate ? "estimated at payday" : "available now",
+              "var(--muted)",
+            ],
+            [
+              hasCategoryEstimate ? "Projected over limit" : "Already over limit",
+              String(over),
+              over === 1 ? "category" : "categories",
+              over ? "var(--warn)" : "var(--muted)",
+            ],
           ] as const
         ).map(([l, v, s, c]) => (
           <div key={l} className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-tile-2 p-3.5">
@@ -142,9 +183,11 @@ export default function ReviewDialog({
                 </span>
               </div>
               <span className="text-[13px] text-ink-2">
-                {r.proj > r.limit
-                  ? `About ${inr(r.proj - r.limit)} over by payday.`
-                  : `About ${inr(r.limit - r.proj)} left by payday.`}
+                {!hasCategoryEstimate
+                  ? "Spent so far"
+                  : r.proj > r.limit
+                    ? `About ${inr(r.proj - r.limit)} over by payday.`
+                    : `About ${inr(r.limit - r.proj)} left by payday.`}
               </span>
               {r.sug !== null && (
                 <label
@@ -172,8 +215,14 @@ export default function ReviewDialog({
         <span className="eyebrow">Your leftover</span>
         {leftover > 0 ? (
           <>
-            <span className="tabular font-serif text-[28px] leading-[1.1]">About {inr(leftover)} left by payday</span>
-            <span className="text-[13px] text-pretty text-muted">A projection. The real amount is used at payday.</span>
+            <span className="tabular font-serif text-[28px] leading-[1.1]">
+              {projection.hasEstimate ? `About ${inr(leftover)} left by payday` : `${inr(leftover)} available now`}
+            </span>
+            <span className="text-[13px] text-pretty text-muted">
+              {projection.hasEstimate
+                ? "The real amount is used at payday."
+                : "There’s too little spending history to estimate the payday amount."}
+            </span>
             <MoneySplit
               total={leftover}
               heading=""
@@ -195,7 +244,9 @@ export default function ReviewDialog({
           </>
         ) : (
           <p className="m-0 text-sm text-pretty text-ink-2">
-            Nothing left over this cycle, so nothing carries. Your choice is kept for next time.
+            {projection.hasEstimate
+              ? "No leftover is expected at payday. Your choice is kept for next time."
+              : "Nothing is available now. Your choice will apply to any money left at payday."}
           </p>
         )}
       </div>

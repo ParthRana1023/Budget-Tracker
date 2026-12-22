@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARRY_ALL,
+  cardDebtCarry,
   lastCycleChange,
   leftoverAt,
   liveGoals,
   resolveRule,
   rolloverParts,
-  suggestLimit,
 } from "./rollover.mjs";
 import { addDaysStr } from "./cycle.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
@@ -15,6 +15,51 @@ import { demoAccount, R } from "./demoAccount.fixture.mjs";
 
 const DEMO = demoAccount();
 const live = new Set(["g1", "g2"]);
+
+test("unpaid card debt carries across cycles and payment uses the set-aside once", () => {
+  const card = { id: "card", name: "Visa", statement_day: 20, due_day: 5, opening_balance: 1000 * R };
+  const purchase = {
+    id: "purchase",
+    type: "expense",
+    date: "2026-10-22",
+    amount: 4000 * R,
+    card_id: card.id,
+    payment_method: "credit_card",
+  };
+  const payment = { id: "payment", type: "card_payment", date: "2026-11-15", amount: 2000 * R, card_id: card.id };
+  const before = [...DEMO.transactions, purchase];
+  const after = [...before, payment];
+  const model = (transactions) =>
+    buildCycleModel({
+      ...DEMO,
+      transactions,
+      cardDebtCarry: cardDebtCarry({ ...DEMO, cards: [card], transactions }),
+    });
+  assert.equal(model(before).cardDebtCarry, 5000 * R);
+  assert.equal(model(before).safe, buildCycleModel(DEMO).safe - 5000 * R);
+  assert.equal(model(after).safe, model(before).safe);
+  const next = { ...DEMO, period: { startStr: "2026-12-01" }, cards: [card], transactions: after };
+  assert.equal(cardDebtCarry(next), 3000 * R);
+  assert.equal(cardDebtCarry({ ...next, transactions: [...after, { ...payment, amount: 3000 * R }] }), 0);
+});
+
+test("a backdated card purchase after payday is covered by the last-cycle adjustment once", () => {
+  const card = { id: "card", name: "Visa", statement_day: 20, due_day: 5 };
+  const existing = {
+    id: "old",
+    type: "expense",
+    date: "2026-10-20",
+    card_id: card.id,
+    payment_method: "credit_card",
+    amount: 1000 * R,
+  };
+  const transactions = [existing, { ...existing, id: "late", amount: 300 * R }];
+  const atPayday = [existing];
+  const period = { startStr: "2026-11-01" };
+  const priorPeriod = { ...DEMO.period, startStr: "2026-10-01", endStr: "2026-10-31" };
+  assert.equal(cardDebtCarry({ ...DEMO, cards: [card], transactions, period, atPayday }), 1000 * R);
+  assert.equal(lastCycleChange({ ...DEMO, transactions, atPayday, period: priorPeriod }), -300 * R);
+});
 
 test("a leftover at 0 or below moves nothing", () => {
   assert.equal(leftoverAt({ safe: -500 }), 0);
@@ -102,17 +147,6 @@ test("rollover savings are counted outside the savings target", () => {
   const saved = { id: "r1", type: "savings_transfer", amount: 1000 * R, date: DEMO.today, source: "rollover" };
   const m = buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, saved] });
   assert.equal(before.safe - m.safe, 1000 * R, "not absorbed by max(target, saved)");
-});
-
-test("limit suggestions: raise when over, lower only when well under", () => {
-  const step = 50000; // ₹500
-  const mid = { daysElapsed: 15, totalDays: 30 };
-  assert.equal(suggestLimit(1_000_000, 600_000, mid, step), 1_300_000, "1,200,000 projected × 1.05, up to ₹500");
-  assert.equal(suggestLimit(1_000_000, 200_000, mid, step), 700_000, "never under 70% of the limit");
-  assert.equal(suggestLimit(1_000_000, 0, mid, step), null, "no spend: no change");
-  assert.equal(suggestLimit(1_000_000, 100_000, { daysElapsed: 5, totalDays: 30 }, step), null, "too early");
-  assert.equal(suggestLimit(1_000_000, 400_000, mid, step), null, "80% projected: fine as it is");
-  assert.equal(suggestLimit(0, 400_000, mid, step), null, "no limit");
 });
 
 // v5 Phase 0b, approach A: changes to a cycle after its payday land on the next cycle.

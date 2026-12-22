@@ -4,6 +4,7 @@ import { addDaysStr } from "./cycle.mjs";
 import {
   bigBuyLine,
   detectRecurring,
+  everydayPace,
   noteKey,
   seasonNotes,
   blendBurn,
@@ -96,6 +97,24 @@ test("fullCycles: every cycle patchy, they are used as they are", () => {
   const { cycles } = fullCycles({ entries, settings, categories, today: "2026-12-16" });
   assert.equal(cycles.length, 3);
   assert.ok(cycles.every((c) => c.patchy));
+});
+
+test("sparse cycles and a single recent purchase cannot establish an everyday pace", () => {
+  const today = "2026-12-10";
+  const entries = ["09-01", "10-01", "11-01", "12-04"].map((day) => ex(`2026-${day}`, 800));
+  const learned = learnForecast({ entries, settings, categories, today });
+  assert.equal(learned.usualDaily, null);
+  assert.equal(learned.band, null);
+  const period = { startStr: "2026-12-01", daysElapsed: 10, totalDays: 31 };
+  assert.equal(everydayPace({ entries, byId, period, today, learned }).remaining, null);
+
+  entries.push(
+    ex("2026-12-06", 800),
+    ex("2026-12-08", 800),
+    ex("2026-12-09", 90_000, "food", { trip_id: "trip" }),
+    ex("2026-12-09", 90_000, "food", { debt_id: "loan" }),
+  );
+  assert.equal(everydayPace({ entries, byId, period, today, learned }).remaining, 5_040 * R);
 });
 
 test("fullCycles: nothing before the first expense, and none at all for a new account", () => {
@@ -412,6 +431,7 @@ test("seasonNotes: last January's extra shopping is flagged for this January", (
   assert.equal(n.month, "2027-01");
   assert.equal(n.lastYear, 9000 * R);
   assert.equal(n.usual, 1000 * R);
+  assert.equal(n.saveBy, "2027-01-14");
   assert.deepEqual(
     seasonNotes({
       entries,
@@ -436,7 +456,7 @@ test("detectRecurring: payee first, and the day of the month must hold within ±
   const [c] = detectRecurring(gym(["2026-10-09", "2026-11-09", "2026-12-08"]), [], "2026-12-16");
   assert.equal(c.name, "Cult.fit");
   assert.equal(c.key, "cult fit");
-  assert.equal(c.dayOfMonth, 8);
+  assert.equal(c.dayOfMonth, 9);
   assert.deepEqual(detectRecurring(gym(["2026-09-30", "2026-11-02", "2026-12-01"]), [], "2026-12-16"), []);
   assert.deepEqual(detectRecurring(gym(["2026-01-01", "2026-01-31", "2026-03-02"]), [], "2026-03-03"), []);
   assert.equal(
@@ -448,6 +468,10 @@ test("detectRecurring: payee first, and the day of the month must hold within ±
     1,
   );
   assert.deepEqual(detectRecurring(gym(["2026-10-01", "2026-11-05", "2026-12-10"]), [], "2026-12-16"), []);
+  assert.deepEqual(
+    detectRecurring(gym(["2026-10-08", "2026-10-15", "2026-11-08", "2026-11-15", "2026-12-08"]), [], "2026-12-16"),
+    [],
+  );
 });
 
 test("seasonNotes: 1.5× usual, 6 bars, and of two seasonal months in a row only the bigger", () => {

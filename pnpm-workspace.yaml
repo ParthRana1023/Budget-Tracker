@@ -1,2 +1,4 @@
 packages:
   - client
+minimumReleaseAgeExclude:
+  - '@supabase/postgrest-js@2.121.0'

@@ -322,15 +322,16 @@ Deno.serve(async (req) => {
         await once("weekly", [local.date], async (went) => {
           // A cycle is at most about two months (pay-day changes), so this covers it, the cycle
           // before (whose changes since its payday count here) and last week.
-          const [cats, items, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
+          const [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
+            db.from("credit_cards").select("*").eq("user_id", s.user_id),
             fetchAll(() =>
               db
                 .from("transactions")
                 .select("*")
                 .eq("user_id", s.user_id)
-                .gte("date", addDays(local.date, -140))
+                .or(`date.gte.${addDays(local.date, -140)},card_id.not.is.null`)
                 .order("id"),
             ),
             // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
@@ -356,7 +357,7 @@ Deno.serve(async (req) => {
               .limit(2),
             db.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", s.user_id),
           ]);
-          const failedRead = [cats, items, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
+          const failedRead = [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           // Entries from before a base switch, in today's base.
           const entries = inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, [
@@ -385,6 +386,7 @@ Deno.serve(async (req) => {
               recurringItems: items.data ?? [],
               today: local.date,
               trips: trips.data ?? [],
+              cards: cards.data ?? [],
               earlierAtPayday: snapshot
                 ? inTodaysBase(snapshot, s.currency, [...(cats.data ?? []), ...(items.data ?? [])])
                 : null,
@@ -440,15 +442,16 @@ Deno.serve(async (req) => {
       ) {
         await once("bill", [`category-check:${local.date}`], async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
-          const [cats, items, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
+          const [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
             db.from("recurring_items").select("*").eq("user_id", s.user_id),
+            db.from("credit_cards").select("*").eq("user_id", s.user_id),
             fetchAll(() =>
               db
                 .from("transactions")
                 .select("*")
                 .eq("user_id", s.user_id)
-                .gte("date", addDays(local.date, -240))
+                .or(`date.gte.${addDays(local.date, -240)},card_id.not.is.null`)
                 .order("id"),
             ),
             // The pace needs safe to spend, worked out as for the weekly summary.
@@ -474,7 +477,7 @@ Deno.serve(async (req) => {
               .limit(2),
             db.from("category_cycle_limits").select("category_id, cycle_start, monthly_limit").eq("user_id", s.user_id),
           ]);
-          const failedRead = [cats, items, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
+          const failedRead = [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           const rateRows = [...(cats.data ?? []), ...(items.data ?? [])];
           const inBase = inTodaysBase(txs.data, s.currency, rateRows);
@@ -505,6 +508,7 @@ Deno.serve(async (req) => {
               recurringItems: items.data ?? [],
               today: local.date,
               trips: trips.data ?? [],
+              cards: cards.data ?? [],
               earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rateRows) : null,
               cycleLimits: cycleLimits.data ?? [],
             };

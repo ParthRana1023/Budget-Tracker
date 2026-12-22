@@ -1,7 +1,6 @@
-// Credit card tracker (handoff v4 §1): what is owed on each card, worked out from entries. Card
-// spend already counted against safe to spend on the day it was logged; nothing here changes
-// that. Marking a bill paid is a card_payment entry, a transfer that budgets, Reports and safe to
-// spend ignore. Only entries with the card's card_id count.
+// Credit card tracker (handoff v4 §1): what is owed on each card, including any opening debt.
+// Purchases count in the budget by their transaction dates. A card_payment moves money from the
+// bank to the card, outside budget spending. Only entries with the card's card_id count here.
 // No imports, so the push job can use a copy (scripts/sync-shared.mjs).
 
 const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");

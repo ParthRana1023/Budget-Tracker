@@ -260,7 +260,7 @@ export default function CardsSection({ cards, onChanged }: { cards: Card[]; onCh
     <>
       <SectionHead
         title="Credit cards"
-        lede="Track what you owe on each card and when it’s due. Card spend already counts toward safe to spend."
+        lede="Track what you owe on each card and when it’s due. Balances can include earlier purchases and opening debt."
       />
       <div className="flex flex-col divide-y divide-line rounded-[18px] border border-line bg-tile">
         {!live.length && open !== "new" && (

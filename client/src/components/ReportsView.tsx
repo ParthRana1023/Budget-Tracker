@@ -17,8 +17,10 @@ import {
   cycleHistory,
   flexByDay,
   forecastNext,
+  planAheadHistory,
+  recentSalary,
   reportSchedule,
-  suggestLimits,
+  suggestPlanLimits,
   topPayees,
   weekdayAverages,
   type Grouping,
@@ -33,6 +35,8 @@ import {
   type Category,
   type CreditCard,
   type CycleLimit,
+  type Debt,
+  type DebtPayment,
   type RecurringItem,
   type Settings,
   type Tx,
@@ -40,20 +44,21 @@ import {
 import CardsReport from "./CardsReport";
 import { categoryParts } from "@/lib/split.mjs";
 import { withCycleLimits } from "@/lib/cycleLimits.mjs";
-import { hiddenKeys } from "@/lib/forecast.mjs";
+import { everydayPace, hiddenKeys, learnForecast } from "@/lib/forecast.mjs";
+import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import CountUp from "@/components/ui/CountUp";
 
 /** Spend by payment method colours (design handoff v3). */
 const METHOD_COLOR: Record<string, string> = {
-  upi: "var(--lime)",
-  debit_card: "var(--flex)",
-  credit_card: "var(--ink-2)",
-  cash: "var(--fixed)",
-  other: "var(--muted)",
+  upi: "var(--series-1)",
+  debit_card: "var(--series-2)",
+  credit_card: "var(--series-3)",
+  cash: "var(--series-4)",
+  other: "var(--series-5)",
 };
 
 type Cycle = ReturnType<typeof cycleHistory>[number];
-type Suggestion = ReturnType<typeof suggestLimits>[number];
+type Suggestion = ReturnType<typeof suggestPlanLimits>[number];
 type AppliedLimit = { suggestion: Suggestion; message: string; undo: () => PromiseLike<{ error: unknown }> };
 const SUGGESTION_ACTION =
   "min-h-11 cursor-pointer rounded-full border border-line-2 px-4 text-sm font-semibold disabled:opacity-60";
@@ -88,8 +93,9 @@ const EMPTY: Record<Tab, [string, string]> = {
 };
 const CARD = "min-w-0 flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(20px,4vw,26px)]";
 const SUB = "text-[13px] text-muted";
-const ROW_BTN =
-  "flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1.5 border-0 border-b border-line bg-transparent py-2.5 text-left";
+const ROW_BUTTON_STYLE =
+  "cursor-pointer items-center gap-x-4 gap-y-1.5 border-0 border-b border-line bg-transparent py-2.5 text-left";
+const ROW_BTN = `flex flex-wrap ${ROW_BUTTON_STYLE}`;
 const ROMAN = ["i", "ii", "iii", "iv"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -141,6 +147,8 @@ export default function ReportsView({
   grouping = "cycle",
   convertedNote = null,
   cards = [],
+  debts = [],
+  debtPayments = [],
   investments = [],
   interest = [],
   cycleLimits = [],
@@ -168,6 +176,8 @@ export default function ReportsView({
   convertedNote?: string | null;
   /** Credit cards, for the Credit cards panel (Habits tab). */
   cards?: CreditCard[];
+  debts?: Debt[];
+  debtPayments?: DebtPayment[];
 }) {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
@@ -378,7 +388,14 @@ export default function ReportsView({
       .filter((d) => d.v > 0)
       .sort((a, b) => b.v - a.v);
     const distTotal = dist.reduce((s, d) => s + d.v, 0);
-    const palette = ["var(--lime)", "var(--flex)", "var(--warn)", "var(--fixed)", "var(--ink-2)", "var(--danger)"];
+    const palette = [
+      "var(--series-1)",
+      "var(--series-2)",
+      "var(--series-3)",
+      "var(--series-4)",
+      "var(--series-5)",
+      "var(--series-6)",
+    ];
     const pts = shown.map((c, i) => [
       shown.length > 1 ? (i / (shown.length - 1)) * 600 : 300,
       200 - Math.min(100, Math.max(0, c.rate ?? 0)) * 2,
@@ -444,10 +461,10 @@ export default function ReportsView({
         <section className={CARD}>
           <Head title="Month over month">
             <div className="flex flex-wrap gap-3">
-              <Key color="var(--fixed)" label="Fixed" />
-              <Key color="var(--flex)" label="Flexible" />
-              <Key color="var(--lime)" label="Saved" />
-              <Key color="var(--ink)" label="Income" dashed />
+              <Key color="var(--bills)" label="Fixed" />
+              <Key color="var(--spent)" label="Flexible" />
+              <Key color="var(--savings)" label="Saved" />
+              <Key color="var(--income)" label="Income" dashed />
             </div>
           </Head>
           <div className="flex h-[220px] items-end gap-2.5 border-b border-line-2">
@@ -469,13 +486,17 @@ export default function ReportsView({
                 >
                   {c.income > 0 && (
                     <span
-                      className="absolute inset-x-0 border-t-2 border-dashed border-ink"
+                      className="absolute inset-x-0 border-t-2 border-dashed border-income"
                       style={{ bottom: h(c.income) }}
                     />
                   )}
-                  <span data-grow="up" className="rounded-t-md bg-lime" style={{ height: h(c.saved + c.extraSaved) }} />
-                  <span data-grow="up" className="bg-flex" style={{ height: h(c.flex) }} />
-                  <span data-grow="up" className="bg-fixed" style={{ height: h(c.fixed) }} />
+                  <span
+                    data-grow="up"
+                    className="rounded-t-md bg-savings"
+                    style={{ height: h(c.saved + c.extraSaved) }}
+                  />
+                  <span data-grow="up" className="bg-spent" style={{ height: h(c.flex) }} />
+                  <span data-grow="up" className="bg-bills" style={{ height: h(c.fixed) }} />
                 </button>
               );
             })}
@@ -646,7 +667,24 @@ export default function ReportsView({
     const Y = (v: number) => 240 - (v / top) * 240;
     const pts = (arr: number[], n: number) =>
       arr.map((v, k) => `${((k / n) * 600).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-    const proj = DAY ? (cur.flex / DAY) * N : 0;
+    const paceEntries =
+      grouping === "month" ? transactions.map((entry) => ({ ...entry, counts_from: null })) : transactions;
+    const learned = learnForecast({
+      entries: paceEntries,
+      settings: grouping === "month" ? { month_start_day: 1 } : settings,
+      categories,
+      today,
+    });
+    const { remaining } = everydayPace({ entries: paceEntries, period: cur.period, today, byId, learned });
+    const due =
+      DAY < N
+        ? recurringItems.reduce((sum, item) => {
+            if (item.type !== "expense" || byId.get(item.category_id ?? "")?.type === "fixed") return sum;
+            const { key } = recurringStatus(item, { cycleTransactions: cur.entries, period: cur.period, today });
+            return key === "due" || key === "upcoming" ? sum + Number(item.amount) : sum;
+          }, 0)
+        : 0;
+    const proj = remaining === null ? null : cur.flex + remaining + due;
     const cal = calPrev && prev ? prev : cur;
     // The line under the legend (v10 §4): up to yesterday; the running streak only for this period.
     const yesterday = addDaysStr(today, -1);
@@ -670,8 +708,8 @@ export default function ReportsView({
     const calShade = (v: number) => {
       const high = dayShare > 0 ? v > dayShare : v / maxD > 0.6;
       return high
-        ? `color-mix(in srgb, var(--warn) ${Math.round(25 + (v / maxD) * 25)}%, transparent)`
-        : `color-mix(in srgb, var(--lime) ${Math.round(12 + (v / maxD) * 28)}%, transparent)`;
+        ? `color-mix(in srgb, var(--spent) ${Math.round(40 + (v / maxD) * 35)}%, transparent)`
+        : `color-mix(in srgb, var(--spent) ${Math.round(10 + (v / maxD) * 18)}%, transparent)`;
     };
     const wk = weekdayAverages([prev, cur].filter(Boolean) as Cycle[], today),
       wkMax = Math.max(1, ...wk);
@@ -689,7 +727,7 @@ export default function ReportsView({
         <section className={CARD}>
           <Head title="Spending pace" sub="Flexible spending added up day by day. Select a day for its entries.">
             <div className="flex flex-wrap gap-3">
-              <Key color="var(--lime)" label={cur.labelLong} />
+              <Key color="var(--spent)" label={cur.labelLong} />
               <Key color="var(--ink-2)" label={prevName} />
               <Key color="var(--muted)" label="Budget pace" dashed />
             </div>
@@ -719,11 +757,15 @@ export default function ReportsView({
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              <polygon points={`0,240 ${pts(curCum, N)} ${((DAY / N) * 600).toFixed(1)},240`} fill="var(--lime-soft)" />
+              <polygon
+                points={`0,240 ${pts(curCum, N)} ${((DAY / N) * 600).toFixed(1)},240`}
+                fill="var(--spent)"
+                fillOpacity={0.12}
+              />
               <polyline
                 points={pts(curCum, N)}
                 fill="none"
-                stroke="var(--lime)"
+                stroke="var(--spent)"
                 strokeWidth="3"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
@@ -753,13 +795,18 @@ export default function ReportsView({
           <Stats
             items={[
               {
-                label: "Projected month-end",
-                value: inr(proj),
+                label: grouping === "month" ? "Projected month-end" : "Projected by payday",
+                value: proj === null ? "Learning" : inr(proj),
                 note:
-                  proj <= budget
-                    ? `${inr(budget - proj)} under budget at this pace`
-                    : `${inr(proj - budget)} over budget at this pace`,
-                color: proj <= budget ? "var(--lime-text)" : "var(--warn)",
+                  proj === null
+                    ? "More spending history needed"
+                    : budget <= 0
+                      ? "Includes scheduled flexible bills"
+                      : proj <= budget
+                        ? `${inr(budget - proj)} under budget at this pace`
+                        : `${inr(proj - budget)} over budget at this pace`,
+                color:
+                  proj === null || budget <= 0 ? "var(--muted)" : proj <= budget ? "var(--lime-text)" : "var(--warn)",
               },
               {
                 label: `${prevName} at day ${DAY}`,
@@ -840,8 +887,14 @@ export default function ReportsView({
               })}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <Key color="var(--lime)" label={dayShare > 0 ? `Up to ${inr(dayShare)} a day` : "Lower spend"} />
-              <Key color="var(--warn)" label={dayShare > 0 ? "Over the day’s share" : "Higher spend"} />
+              <Key
+                color="color-mix(in srgb, var(--spent) 25%, var(--tile))"
+                label={dayShare > 0 ? `Up to ${inr(dayShare)} a day` : "Lower spend"}
+              />
+              <Key
+                color="color-mix(in srgb, var(--spent) 70%, var(--tile))"
+                label={dayShare > 0 ? "Over the day’s share" : "Higher spend"}
+              />
               <span className="flex items-center gap-1.5 text-xs text-muted">
                 <span className="h-3 w-[18px] rounded-[4px] border border-lime bg-lime-soft" />
                 No-spend day
@@ -863,7 +916,11 @@ export default function ReportsView({
                   <div
                     data-grow
                     className="h-full rounded-full"
-                    style={{ width: `${(wk[i] / wkMax) * 100}%`, background: i >= 5 ? "var(--warn)" : "var(--lime)" }}
+                    style={{
+                      width: `${(wk[i] / wkMax) * 100}%`,
+                      background: "var(--spent)",
+                      opacity: i >= 5 ? 1 : 0.65,
+                    }}
                   />
                 </div>
                 <span className="tabular w-16 text-right text-[13px] font-semibold">{inr(wk[i])}</span>
@@ -881,7 +938,7 @@ export default function ReportsView({
         <section className={CARD}>
           <Head title="Top payees" sub={`The biggest names in ${cur.labelLong} so far`}>
             <div className="flex gap-3">
-              <Key color="var(--lime)" label={cur.labelLong} />
+              <Key color="var(--spent)" label={cur.labelLong} />
               <Key color="var(--ink-2)" label={prevName} />
             </div>
           </Head>
@@ -906,7 +963,7 @@ export default function ReportsView({
                 <span className="relative h-2.5 min-w-[120px] flex-1 rounded-full bg-track">
                   <span
                     data-grow
-                    className="absolute inset-y-0 left-0 rounded-full bg-lime"
+                    className="absolute inset-y-0 left-0 rounded-full bg-spent"
                     style={{ width: `${(p.amount / payMax) * 100}%` }}
                   />
                   {p.previous !== null && (
@@ -1026,7 +1083,7 @@ export default function ReportsView({
     const limited = flex.filter(
       (c) => Number(c.monthly_limit) > 0 || cols.some((cy) => limIn(c, cy.period.startStr) > 0),
     );
-    const tone = (r: number) => (r > 1 ? "var(--danger)" : r >= 0.8 ? "var(--warn)" : "var(--lime)");
+    const tone = (r: number) => (r > 1 ? "var(--danger)" : r >= 0.8 ? "var(--warn)" : "var(--spent)");
     return (
       <>
         <section className={CARD}>
@@ -1107,7 +1164,7 @@ export default function ReportsView({
                     className="absolute inset-y-0 left-0 rounded-full"
                     style={{
                       width: `${Math.min(100, (v / top) * 100)}%`,
-                      background: lim ? tone(v / lim) : "var(--lime)",
+                      background: lim ? tone(v / lim) : "var(--spent)",
                     }}
                   />
                   <span
@@ -1266,21 +1323,31 @@ export default function ReportsView({
     const nextCats = catsFor(next.startStr);
     const nextFlex = nextCats.filter((c) => c.type === "flexible"),
       nextFixed = nextCats.filter((c) => c.type === "fixed");
+    const history = planAheadHistory({ transactions, settings, categories, recurringItems, today, next });
     const f = forecastNext({
       settings: planFor(settings, next.startStr),
       fixed: nextFixed,
       recurringItems,
       flex: nextFlex,
       fullCycles: done,
-      lastIncome: done[done.length - 1]?.income ?? 0,
+      lastIncome: recentSalary(
+        transactions,
+        done.map(({ period }) => period),
+      ),
+      next,
+      today,
+      cards,
+      transactions,
+      debts,
+      payments: debtPayments,
+      typicalSpending: history.typical,
     });
     const hidden = hiddenKeys(dismissals, settings, today);
-    const sugg = suggestLimits(nextFlex, done, hidden).filter((s) => !applied[s.categoryId]);
+    const sugg = suggestPlanLimits(nextFlex, history, hidden, f.left).filter((s) => !applied[s.categoryId]);
     const suggestionCards = [...sugg, ...Object.values(applied).map((decision) => decision.suggestion)].sort(
       (a, b) => b.score - a.score,
     );
-    const monthlyGain = (s: Suggestion) =>
-      s.tag === "Lower" || s.tag === "Cut" ? Math.max(0, (s.from || s.average) - s.to) : 0;
+    const monthlyGain = (s: Suggestion) => (s.tag === "Lower" || s.tag === "Cut" ? Math.max(0, s.average - s.to) : 0);
     const goalOutcome = (monthly: number) => {
       if (!monthly || !goals.length) return undefined;
       const result = whatIf(
@@ -1290,8 +1357,10 @@ export default function ReportsView({
           today,
           period: cur.period,
           safe: f.left,
-          fixed: f.fixedTotal + f.subsTotal,
+          fixed: f.fixedTotal + f.subsTotal + f.debtTotal,
           goals,
+          investmentsFor: (cycle) =>
+            dueBetween(investments, cycle.startStr, cycle.endStr).reduce((sum, entry) => sum + entry.amount, 0),
         },
         { saveFirst: { amount: saveFirstAmount(planFor(settings, next.startStr)) + monthly } },
       );
@@ -1309,23 +1378,28 @@ export default function ReportsView({
         byId.has(d.ref) &&
         !sugg.some((s) => s.categoryId === d.ref && s.kind === d.kind),
     );
-    const fits = f.gap >= 0;
+    const hasPay = f.income > 0;
+    const fits = hasPay && f.left >= 0 && (f.gap === null || f.gap >= 0);
     // SIP and RD instalments (and lump sums starting then) come out of savings, not safe to spend.
     const invDue = dueBetween(investments, next.startStr, next.endStr);
     const invTotal = invDue.reduce((s, x) => s + x.amount, 0);
     const rows = [
       {
         label: "Take-home pay",
-        sub: settings?.take_home_pay ? "From your setup" : "Your last full month",
+        sub: planFor(settings, next.startStr).take_home_pay
+          ? "From your setup"
+          : f.income
+            ? "From recent recorded salaries"
+            : "No salary estimate yet",
         amount: f.income,
-        color: "var(--ink-2)",
+        color: "var(--income)",
         go: () => setTab("overview"),
       },
       {
         label: "Savings",
         sub: `${target}% set aside first`,
         amount: -f.savings,
-        color: "var(--lime)",
+        color: "var(--savings)",
         go: () => setTab("overview"),
       },
       {
@@ -1337,7 +1411,7 @@ export default function ReportsView({
             : "Paid from your savings",
         amount: invTotal,
         part: true,
-        color: "var(--invested)",
+        color: "var(--investment-chart)",
         go: () =>
           invDue.length
             ? open(
@@ -1349,25 +1423,27 @@ export default function ReportsView({
       },
       {
         label: "Fixed bills",
-        sub: "Rent, EMIs, insurance, utilities",
+        sub: "Rent, insurance and utilities",
         amount: -f.fixedTotal,
-        color: "var(--fixed)",
+        color: "var(--bills)",
         go: () =>
           open(
             `Fixed bills · ${nextName}`,
             "From your categories",
-            nextFixed.map((c) => ({
-              a: c.name,
-              b: c.due_day ? `due day ${c.due_day}` : "no due day",
-              amt: Number(c.monthly_limit),
-            })),
+            f.fixedBills
+              .filter((c) => c.amount > 0)
+              .map((c) => ({
+                a: c.name,
+                b: c.due_day ? `due day ${c.due_day}` : "no due day",
+                amt: c.amount,
+              })),
           ),
       },
       {
         label: "Subscriptions & other recurring",
         sub: "From your recurring list",
         amount: -f.subsTotal,
-        color: "var(--warn)",
+        color: "var(--bills)",
         go: () =>
           open(
             `Recurring · ${nextName}`,
@@ -1380,10 +1456,26 @@ export default function ReportsView({
           ),
       },
       {
+        label: "Debt",
+        sub: "Unpaid credit cards and scheduled loan payments",
+        amount: -f.debtTotal,
+        color: "var(--debt)",
+        go: () =>
+          open(
+            `Debt · ${nextName}`,
+            "Card balances carry over if unpaid",
+            f.debtRows.map((r) => ({
+              a: r.name,
+              b: r.note,
+              amt: r.amount,
+            })),
+          ),
+      },
+      {
         label: "Left for flexible spending",
         sub: "Groceries, dining, fuel and the rest",
         amount: f.left,
-        color: "var(--flex)",
+        color: "var(--available)",
         go: () => setTab("categories"),
       },
     ];
@@ -1443,30 +1535,31 @@ export default function ReportsView({
     return (
       <>
         <section className={CARD}>
-          <Head
-            title={`${nextName} forecast`}
-            sub="Built from your recurring bills, savings target and planned limits."
-          >
-            <span
-              className="rounded-full px-2.5 py-[3px] text-xs font-semibold"
-              style={{
-                background: fits ? "var(--lime-soft)" : "var(--warn-soft)",
-                color: fits ? "var(--lime-text)" : "var(--warn)",
-              }}
-            >
-              {fits ? "Fits your habits" : "Tight month"}
-            </span>
+          <Head title={`${nextName} forecast`} sub="Built from your savings target, bills, debt and planned limits.">
+            {hasPay && (f.gap !== null || f.left < 0) && (
+              <span
+                className="rounded-full px-2.5 py-[3px] text-xs font-semibold"
+                style={{
+                  background: fits ? "var(--lime-soft)" : "var(--warn-soft)",
+                  color: fits ? "var(--lime-text)" : "var(--warn)",
+                }}
+              >
+                {fits ? "Fits your habits" : "Tight month"}
+              </span>
+            )}
           </Head>
           <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
             <div className="flex flex-col gap-1">
               <span className="eyebrow">Projected safe to spend</span>
               <span className="tabular font-serif text-[clamp(48px,8vw,72px)] leading-[.9]">
-                <CountUp text={inr(f.left)} />
+                {hasPay ? <CountUp text={inr(f.left)} /> : "—"}
               </span>
-              <span className="font-serif text-lg text-ink-2">
-                About <em className="text-ink">{inr(Math.max(0, f.left) / next.totalDays)} a day</em> across{" "}
-                {next.totalDays} days.
-              </span>
+              {hasPay && (
+                <span className="font-serif text-lg text-ink-2">
+                  About <em className="text-ink">{inr(Math.max(0, f.left) / next.totalDays)} a day</em> across{" "}
+                  {next.totalDays} days.
+                </span>
+              )}
             </div>
             <div className="flex flex-col gap-1 text-sm text-ink-2">
               <div className="flex justify-between gap-6">
@@ -1474,15 +1567,21 @@ export default function ReportsView({
                 <strong className="tabular text-ink">{inr(f.plan)}</strong>
               </div>
               <div className="flex justify-between gap-6">
-                <span>You usually spend</span>
-                <strong className="tabular text-ink">{inr(f.typical)}</strong>
+                <span>Usual everyday spending</span>
+                <strong className="tabular text-ink">{f.typical === null ? "Learning" : inr(f.typical)}</strong>
               </div>
             </div>
           </div>
           <span className="text-sm font-semibold" style={{ color: fits ? "var(--lime-text)" : "var(--warn)" }}>
-            {fits
-              ? `Your usual spending fits with ${inr(f.gap)} to spare.`
-              : `Your usual spending is ${inr(-f.gap)} more than ${nextName} allows. Accepting the suggestions below or trimming one category closes the gap.`}
+            {!hasPay
+              ? "Set up your take-home pay or record a salary to estimate what will be left."
+              : f.left < 0
+                ? `Planned commitments exceed ${nextName}’s forecast income by ${inr(-f.left)}.`
+                : f.gap === null
+                  ? "A spending comparison needs three completed cycles with regular entries."
+                  : f.gap >= 0
+                    ? `Your usual spending fits with ${inr(f.gap)} to spare.`
+                    : `Everyday spending would need to come down by ${inr(-f.gap)} to fit ${nextName}’s forecast.`}
           </span>
           <div className="flex flex-col">
             {rows.map((r, k) => {
@@ -1495,12 +1594,17 @@ export default function ReportsView({
                 left = (cursor / base) * 100;
               }
               return (
-                <button key={r.label} type="button" onClick={r.go} className={ROW_BTN}>
-                  <span className="flex min-w-[200px] flex-col">
+                <button
+                  key={r.label}
+                  type="button"
+                  onClick={r.go}
+                  className={`${ROW_BUTTON_STYLE} grid grid-cols-[minmax(0,1fr)_auto] min-[720px]:grid-cols-[clamp(12rem,18vw,16rem)_minmax(0,1fr)_6.5rem]`}
+                >
+                  <span className="col-start-1 row-start-1 flex min-w-0 flex-col">
                     <span className="font-semibold">{r.label}</span>
                     <span className="text-xs text-muted">{r.sub}</span>
                   </span>
-                  <span className="relative h-3 min-w-[120px] flex-1 rounded-md bg-track">
+                  <span className="relative col-span-2 col-start-1 row-start-2 h-3 rounded-md bg-track min-[720px]:col-span-1 min-[720px]:col-start-2 min-[720px]:row-start-1">
                     <span
                       data-grow
                       className="absolute inset-y-0 rounded-md"
@@ -1512,7 +1616,7 @@ export default function ReportsView({
                     />
                   </span>
                   <span
-                    className="tabular w-24 text-right font-semibold"
+                    className="tabular col-start-2 row-start-1 text-right font-semibold whitespace-nowrap min-[720px]:col-start-3"
                     style={{ color: k === rows.length - 1 ? "var(--lime-text)" : "var(--ink)" }}
                   >
                     {r.amount < 0 ? `−${inr(-r.amount)}` : inr(r.amount)}
@@ -1524,7 +1628,10 @@ export default function ReportsView({
         </section>
 
         <section id="sugg" className={`${CARD} scroll-mt-20`}>
-          <Head title="Suggestions" sub="Based on up to your last ten pay cycles, most useful first.">
+          <Head
+            title="Suggestions"
+            sub="Uses completed cycles with regular entries, adjusted for next cycle’s length. One-off big buys are left out."
+          >
             {combined > 0 && (
               <span className="rounded-full bg-tile-2 px-3 py-1 text-xs font-semibold">
                 {combinedGoal
@@ -1569,11 +1676,11 @@ export default function ReportsView({
                   </div>
                   <p className="m-0 text-sm text-pretty text-ink-2">
                     {s.from
-                      ? `Over ${inr(s.from)} in ${s.overCount} of the last ${s.cycles} cycles.`
-                      : `No limit yet. You usually spend ${inr(s.average)}.`}{" "}
+                      ? `Over ${inr(s.from)} in ${s.overCount} of ${s.cycles} comparable cycles.`
+                      : `No limit yet. Estimated spending is ${inr(s.average)} next cycle.`}{" "}
                     {s.rise && s.kind === "cut"
                       ? `Spending rose from ${inr(s.rise[0])} to ${inr(s.rise[1])} over three cycles.`
-                      : `The new limit would have held in ${s.holds} of them.`}
+                      : `The new limit fits ${s.holds} of ${s.cycles} comparable cycles.`}
                   </p>
                   <div aria-hidden className="relative flex h-[34px] w-[132px] items-end gap-1">
                     {s.values.map((value, i) => (
@@ -1596,9 +1703,11 @@ export default function ReportsView({
                       ? "More room in this category and less to budget elsewhere."
                       : s.tag === "Set a limit"
                         ? "A spending target so you can see when this category is running ahead."
-                        : goal
-                          ? `${goal.name} could be ${goal.monthsSooner} months sooner if you put ${inr(monthly)} more aside each month.`
-                          : `${inr(monthly * 12)} a year more toward your goals if spending comes down to the new limit.`}
+                        : monthly === 0
+                          ? "A tighter budget that reflects what you already tend to spend."
+                          : goal
+                            ? `${goal.name} could be ${goal.monthsSooner} months sooner if you put ${inr(monthly)} more aside each month.`
+                            : `${inr(monthly * 12)} a year more toward your goals if spending comes down to the new limit.`}
                   </p>
                   {decision ? (
                     <div className="flex flex-wrap items-center gap-3">
@@ -1686,7 +1795,9 @@ export default function ReportsView({
           </ol>
           {!sugg.length && !Object.keys(applied).length && (
             <p className="m-0 font-serif text-xl text-ink-2 italic">
-              Nothing to change. Your limits match how you spend.
+              {history.typical === null
+                ? "Suggestions start after three completed cycles with regular entries."
+                : "No limit changes stand out from the cycles we can compare."}
             </p>
           )}
           {deferred.length > 0 && (

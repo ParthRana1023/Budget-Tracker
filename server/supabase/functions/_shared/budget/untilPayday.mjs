@@ -2,12 +2,12 @@
 // first day, day k = end of cycle day k, day N = end of the last day (payday is next).
 // All amounts are integer paise.
 
-import { addDaysStr, cycleDayOf, dueDateInCycle } from "./cycle.mjs";
+import { addDaysStr, cycleDayOf, dueDateInCycle, effectiveDate } from "./cycle.mjs";
 import { parseLocalDate } from "./periods.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { toMinor } from "./money.mjs";
 import { categoryParts, counted } from "./split.mjs";
-import { blendBurn, thirdOf } from "./forecast.mjs";
+import { everydayPace, flexParts, thirdOf } from "./forecast.mjs";
 
 const HISTORY_DAYS = 90;
 const isRecurringEntry = (/** @type {{ external_id?: string | null }} */ t) =>
@@ -48,22 +48,18 @@ export function projectUntilPayday({
     categoryParts(t)
       .filter((p) => model.byId.get(p.category_id)?.type !== "fixed")
       .reduce((s, p) => s + p.amount, 0);
-  const everyday = (t) => t.type === "expense" && !t.from_reserve && !isRecurringEntry(t);
-  // Without big buys (forecast.mjs bigBuyLine): what the pace is made of once history is learned.
   const bigLine = learned?.bigLine ?? Infinity;
-  const baseAmt = (t) =>
-    categoryParts(t)
-      .filter((p) => model.byId.get(p.category_id)?.type !== "fixed" && p.amount <= bigLine)
-      .reduce((s, p) => s + p.amount, 0);
-
-  // Pace: everyday spending so far this cycle. Recurring items are left out of the
-  // average because they show up as their own drop on their due day.
-  const spentSoFar = model.cycleTransactions
-    .filter((t) => t.date <= today && everyday(t))
-    .reduce((s, t) => s + baseAmt(t), 0);
-  const pace = spentSoFar / Math.max(1, DAY);
-  /** The user's own daily burn: this cycle's pace, blended with the usual once history is learned. */
-  const ownBurn = learned ? blendBurn(pace, learned.usualDaily, DAY, learned.k) : pace;
+  const {
+    pace,
+    burn: ownBurn,
+    hasEstimate,
+  } = everydayPace({
+    entries: model.cycleTransactions,
+    byId: model.byId,
+    period,
+    today,
+    learned,
+  });
   const burn = dailySpend ?? ownBurn;
 
   // Payments still to come, by cycle day. Overdue ones come off tomorrow.
@@ -96,7 +92,7 @@ export function projectUntilPayday({
   const past = new Map();
   for (const t of model.cycleTransactions) {
     if (t.date > today) continue;
-    const day = cycleDayOf(t.date, period);
+    const day = cycleDayOf(effectiveDate(t), period);
     let dv = 0;
     if (t.type === "expense" && !t.from_reserve) dv = -counted(t);
     else if ((t.type === "income" || (t.type === "money_move" && !t.dest)) && day > 1)
@@ -109,7 +105,7 @@ export function projectUntilPayday({
     if (!dv) continue;
     delta.set(day, (delta.get(day) ?? 0) + dv);
     const p = past.get(day) ?? { flex: 0, items: [] };
-    const flex = t.type === "expense" && !isRecurringEntry(t) ? flexAmt(t) : 0;
+    const flex = t.type === "expense" && !t.trip_id && !t.debt_id && !isRecurringEntry(t) ? flexAmt(t) : 0;
     p.flex += flex;
     if (dv + flex) p.items.push({ label: t.note || model.byId.get(t.category_id)?.name || "Entry", amount: dv + flex });
     past.set(day, p);
@@ -123,8 +119,11 @@ export function projectUntilPayday({
     cnt = Array(7).fill(0);
   const from = addDaysStr(today, -HISTORY_DAYS);
   for (let d = from; d < today; d = addDaysStr(d, 1)) cnt[weekdayOf(d)]++;
-  for (const t of transactions)
-    if (t.date >= from && t.date < today && everyday(t)) sum[weekdayOf(t.date)] += flexAmt(t);
+  for (const t of transactions) {
+    const day = effectiveDate(t);
+    if (day < from || day >= today || t.date > today) continue;
+    for (const part of flexParts(t, model.byId)) if (part.amount <= bigLine) sum[weekdayOf(day)] += part.amount;
+  }
   const avg = sum.map((s, i) => (cnt[i] ? s / cnt[i] : 0));
   const mean = avg.reduce((a, b) => a + b, 0) / 7;
   const weight = avg.map((a) => (weekPattern && mean > 0 ? 0.35 + 0.65 * (a / mean) : 1));
@@ -187,6 +186,7 @@ export function projectUntilPayday({
     pace,
     ownBurn,
     burn,
+    hasEstimate,
     /** Slider range: 0 to twice the user's pace, at least 500 whole units (₹500), in steps of 500. */
     sliderMax: Math.max(toMinor(500), Math.ceil((Math.max(pace, ownBurn) * 2) / toMinor(500)) * toMinor(500)),
     openValue,

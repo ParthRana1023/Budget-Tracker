@@ -4,7 +4,7 @@
 // user's base currency.
 
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
-import { cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
+import { cardDebtCarry, cycleBefore, lastCycleChange } from "../_shared/budget/rollover.mjs";
 import { cardStatus, DUE_SOON_DAYS, lastOn } from "../_shared/budget/cards.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
 import { label, LATE_DAYS, peopleItems, peopleLate } from "../_shared/budget/people.mjs";
@@ -14,7 +14,7 @@ export { fetchAll } from "../_shared/budget/fetchAll.mjs";
 export { debtMilestones, netWorthDue, overallPace, priceUps } from "../_shared/budget/nudges.mjs";
 export { lastMonthChange } from "../_shared/budget/netWorth.mjs";
 export { detectRecurring, hiddenKeys } from "../_shared/budget/forecast.mjs";
-import { learnForecast } from "../_shared/budget/forecast.mjs";
+import { learnForecast, MIN_CYCLES } from "../_shared/budget/forecast.mjs";
 import { projectUntilPayday } from "../_shared/budget/untilPayday.mjs";
 import { addDaysStr } from "../_shared/budget/cycle.mjs";
 
@@ -423,7 +423,7 @@ export function cycleOf(settings, today) {
  * with what changed in the cycle before since its payday (`earlierAtPayday`: that cycle's
  * cycle_rollovers.entries, or null).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
- *   earlierAtPayday?: any[] | null, trips?: any[], cycleLimits?: any[] }} input trips: as in buildCycleModel
+ *   earlierAtPayday?: any[] | null, trips?: any[], cards?: any[], cycleLimits?: any[] }} input trips: as in buildCycleModel
  * @returns {{ safe: number, cycleEnd: string, cycleStart: string, flexSpent: number, paceDiff: number, daysRemaining: number }}
  */
 export function safeNow(input) {
@@ -445,8 +445,8 @@ export const SHORT_MIN_DAYS_LEFT = 3;
 
 /**
  * Whether the user might run short before payday: the Dashboard's Until payday projection with
- * what forecast.mjs learned, where the most likely line goes below ₹0 before payday. Not in the
- * user's first cycle (nothing learned yet), and not when payday is under 3 days away. Null otherwise.
+ * what forecast.mjs learned, where the most likely line goes below ₹0 before payday. Needs three
+ * regularly logged cycles and at least three days left before payday.
  * shortBy: how far below ₹0 payday lands; gapPerDay: how much less a day gets there.
  * @param {Parameters<typeof safeNow>[0]} input
  * @returns {{ cycleStart: string, date: string, payday: string, shortBy: number, gapPerDay: number } | null}
@@ -456,7 +456,7 @@ export function likelyShort(input) {
   if (period.daysRemaining < SHORT_MIN_DAYS_LEFT) return null;
   const { settings, categories, transactions, recurringItems, today } = input;
   const learned = learnForecast({ entries: transactions, settings, categories, today });
-  if (!learned.cycles.length) return null;
+  if (learned.cycles.length < MIN_CYCLES) return null;
   const p = projectUntilPayday({ model, period, today, transactions, recurringItems, learned });
   if (p.shortDay == null) return null;
   return {
@@ -471,7 +471,7 @@ export function likelyShort(input) {
 /**
  * This cycle's model, worked out as on the Dashboard (see safeNow).
  * @param {{ settings: any, categories: any[], transactions: any[], recurringItems: any[], today: string,
- *   earlierAtPayday?: any[] | null, trips?: any[], cycleLimits?: any[] }} input cycleLimits: one-cycle limits (v13)
+ *   earlierAtPayday?: any[] | null, trips?: any[], cards?: any[], cycleLimits?: any[] }} input cycleLimits: one-cycle limits (v13)
  */
 function modelNow({
   settings,
@@ -481,6 +481,7 @@ function modelNow({
   today,
   earlierAtPayday = null,
   trips = [],
+  cards = [],
   cycleLimits = [],
 }) {
   const period = cycleOf(settings, today);
@@ -501,6 +502,7 @@ function modelNow({
     period,
     today,
     lastCycleChange: change,
+    cardDebtCarry: cardDebtCarry({ cards, transactions, period, settings, atPayday: earlierAtPayday }),
     trips,
     cycleLimits,
   });

@@ -14,9 +14,10 @@ import { addDaysStr, monthLabel } from "@/lib/cycle.mjs";
 import { withCycleLimits } from "@/lib/cycleLimits.mjs";
 import { cycleFor, parseLocalDate } from "@/lib/periods.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
-import { addMonths, isMonthly } from "@/lib/investments.mjs";
+import { addMonths, dueBetween } from "@/lib/investments.mjs";
 import { netWorth } from "@/lib/netWorth.mjs";
 import { usualSpend, whatIf } from "@/lib/whatIf.mjs";
+import { forecastNext, planAheadHistory } from "@/lib/reports.mjs";
 import { fetchAllTransactions } from "@/lib/settings.mjs";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import Dialog from "../ui/Dialog";
@@ -41,7 +42,7 @@ import type {
 type Loaded = {
   entries: Tx[];
   goals: { id: string; name: string; remaining: number; target: string | null }[];
-  investMonthly: number;
+  investments: Investment[];
   debts: Debt[];
   payments: DebtPayment[];
   worth: number | null;
@@ -57,7 +58,7 @@ type Levers = {
 export type PlanPreset = { salary?: number; savePct?: number };
 
 const FOOTNOTE =
-  "Assumes you spend what's safe to spend, investments hold their value and EMIs stay the same. Goals fill in order of their dates. Averages are from your last 3 cycles.";
+  "This scenario assumes you spend what’s safe to spend and investments hold their value. Goals fill in date order after scheduled investments. Category cuts use comparable completed cycles.";
 const QUICK_EXTRA = [100000, 200000, 500000];
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -187,9 +188,7 @@ export default function WhatIf({
             target: g.target_date,
           };
         }),
-      investMonthly: investments
-        .filter((v) => isMonthly(v.kind) && !v.closed_on && (!v.maturity_date || v.maturity_date > today))
-        .reduce((s, v) => s + Number(v.amount), 0),
+      investments,
       debts: loans,
       payments: paid,
       worth: netWorth({
@@ -215,32 +214,30 @@ export default function WhatIf({
     }
   }, [open]);
 
-  // Fixed bills: each fixed category's plan (for next cycle, with any one-cycle limit), or its active
-  // bills when they come to more (a loan's own EMI bill included).
   const nextStart = addDaysStr(period.endStr, 1);
-  const fixed = withCycleLimits(categories, cycleLimits, nextStart)
-    .filter((c) => c.is_active !== false && c.type === "fixed")
-    .reduce(
-      (s, c) =>
-        s +
-        Math.max(
-          Number(c.monthly_limit),
-          recurringItems
-            .filter((r) => r.active && r.type === "expense" && r.category_id === c.id)
-            .reduce((t, r) => t + Number(r.amount), 0),
-        ),
-      0,
-    );
+  const categoryHistory = useMemo(
+    () =>
+      data &&
+      planAheadHistory({
+        transactions: data.entries,
+        settings,
+        categories,
+        recurringItems: [],
+        today,
+        next: cycleFor(parseLocalDate(nextStart), schedule),
+      }),
+    [data, settings, categories, today, nextStart, schedule],
+  );
   const chips = useMemo(
     () =>
-      data
+      categoryHistory
         ? categories
             .filter((c) => c.is_active !== false && c.type !== "fixed")
-            .map((c) => ({ c, avg: usualSpend(c.id, data.entries, settings, today) }))
+            .map((c) => ({ c, avg: usualSpend(c.id, categoryHistory) }))
             .filter((x) => x.avg > 0)
             .sort((a, b) => b.avg - a.avg)
         : [],
-    [data, categories, settings, today],
+    [categoryHistory, categories],
   );
   const cat = lv.cut.cat ?? chips[0]?.c.id ?? null;
   const loans = (data?.debts ?? []).filter((d) => !d.closed_on);
@@ -258,8 +255,29 @@ export default function WhatIf({
           today,
           period,
           safe,
-          fixed,
-          investMonthly: data.investMonthly,
+          fixed: 0,
+          categoryHistory: categoryHistory ?? undefined,
+          commitmentsFor: (next, month) => {
+            const planned = forecastNext({
+              settings,
+              fixed: withCycleLimits(categories, cycleLimits, next.startStr).filter(
+                (c) => c.is_active !== false && c.type === "fixed",
+              ),
+              flex: [],
+              fullCycles: [],
+              lastIncome: 0,
+              recurringItems,
+              next,
+              today,
+              cards: month === 1 ? cards : [],
+              transactions: data.entries,
+              debts: data.debts,
+              payments: data.payments,
+            });
+            return planned.fixedTotal + planned.subsTotal + planned.debtTotal;
+          },
+          investmentsFor: (next) =>
+            dueBetween(data.investments, next.startStr, next.endStr).reduce((sum, { amount }) => sum + amount, 0),
           debts: data.debts,
           payments: data.payments,
           goals: data.goals,
@@ -273,7 +291,24 @@ export default function WhatIf({
           salary: lv.salary.on && salaryNew > 0 ? { amount: salaryNew, from: lv.salary.from } : null,
         },
       ),
-    [data, settings, today, period, safe, fixed, lv, cat, buyCost, extraAmt, salaryNew, loans.length],
+    [
+      data,
+      settings,
+      today,
+      period,
+      safe,
+      categoryHistory,
+      categories,
+      cycleLimits,
+      recurringItems,
+      cards,
+      lv,
+      cat,
+      buyCost,
+      extraAmt,
+      salaryNew,
+      loans.length,
+    ],
   );
 
   const onCount = Object.values(lv).filter((x) => x.on).length;

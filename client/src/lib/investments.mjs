@@ -60,9 +60,10 @@ export function addMonths(/** @type {string} */ s, /** @type {number} */ n) {
 }
 /** Whole months from a to b (b ≥ a), counting a month once its day comes round. */
 export function monthsBetween(/** @type {string} */ a, /** @type {string} */ b) {
-  const [y1, m1, d1] = parts(a),
-    [y2, m2, d2] = parts(b);
-  return (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  const [y1, m1] = parts(a),
+    [y2, m2] = parts(b);
+  const months = (y2 - y1) * 12 + (m2 - m1);
+  return months - (b < addMonths(a, months) ? 1 : 0);
 }
 /** Days from a to b. */
 export const daysBetween = (/** @type {string} */ a, /** @type {string} */ b) => {

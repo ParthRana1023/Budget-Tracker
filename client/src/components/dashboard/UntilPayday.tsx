@@ -63,13 +63,14 @@ export default function UntilPayday({
     futurePath = monotonePath(toChart(p.futurePoints));
   const base = Y(lo).toFixed(2),
     todayX = X(DAY).toFixed(2);
-  const short = p.shortDay !== null;
+  const hasForecast = p.hasEstimate || dailySpend !== null;
+  const short = hasForecast && p.shortDay !== null;
   const tight = p.state === "tight";
-  const stroke = short ? "var(--danger)" : "var(--lime)";
+  const stroke = short ? "var(--danger)" : "var(--available)";
   // Likely range (v13): 8 in 10 from the user's own cycles; lime, warn when tight, danger when short.
   const lin = (pts: Array<[number, number]>) =>
     pts.map(([k, v], i) => `${i ? "L" : "M"}${X(k).toFixed(2)} ${Y(v).toFixed(2)}`).join(" ");
-  const tone = short ? "var(--danger)" : tight ? "var(--warn)" : "var(--lime)";
+  const tone = short ? "var(--danger)" : tight ? "var(--warn)" : "var(--available)";
   const bandFill = `color-mix(in oklab, ${tone} ${short ? 18 : 20}%, transparent)`;
   const band =
     p.bestPoints && p.worstPoints
@@ -87,7 +88,7 @@ export default function UntilPayday({
       .map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "short" });
   };
-  const paceOk = !short && model.paceDiff >= 0;
+  const paceOk = model.paceDiff >= 0;
   const changed = dailySpend !== null && Math.round(dailySpend) !== Math.round(p.ownBurn);
 
   // Hover / keyboard guide.
@@ -132,22 +133,26 @@ export default function UntilPayday({
   const lowEnd = p.worstFinal ?? 0,
     highEnd = p.bestFinal ?? 0;
   const neg = (v: number) => (v < 0 ? `−${inr(-v)}` : inr(v));
-  const rangeTitle = band
-    ? highEnd < 0
-      ? `Likely short by ${inr(-highEnd)} to ${inr(-lowEnd)}`
-      : `Likely to end between ${neg(lowEnd)} and ${inr(highEnd)}`
-    : learning
-      ? "No range yet"
-      : `Most likely ${fin} on payday at this pace`;
-  const rangeSub = band
-    ? short
-      ? `Most likely ${neg(p.finalValue)} on payday. ${p.gapPerDay ? `About ${inr(p.gapPerDay)} a day less closes the gap.` : "The forecast stays short even with no everyday spending."}`
-      : tight
-        ? `Most likely ${fin}. On a heavy week it could run out around ${dateOf(p.tightDay!)}.`
-        : `Most likely ${fin}. 8 in 10 of your cycles land inside this range.`
-    : learning
-      ? "After 3 full cycles you’ll see where you’re likely to land, not just one line. Until then the line is the only estimate."
-      : "The likely range shows at your own pace. Use my pace to see it again.";
+  const rangeTitle = !hasForecast
+    ? "Still learning your spending pace"
+    : band
+      ? highEnd < 0
+        ? `Likely short by ${inr(-highEnd)} to ${inr(-lowEnd)}`
+        : `Likely to end between ${neg(lowEnd)} and ${inr(highEnd)}`
+      : learning
+        ? "No range yet"
+        : `Most likely ${fin} on payday at this pace`;
+  const rangeSub = !hasForecast
+    ? "Use the slider to try a daily amount while more spending history builds up."
+    : band
+      ? short
+        ? `Most likely ${neg(p.finalValue)} on payday. ${p.gapPerDay ? `About ${inr(p.gapPerDay)} a day less closes the gap.` : "The forecast stays short even with no everyday spending."}`
+        : tight
+          ? `Most likely ${fin}. On a heavy week it could run out around ${dateOf(p.tightDay!)}.`
+          : `Most likely ${fin}. The range is based on errors when replaying past cycles.`
+      : learning
+        ? "The range starts after three completed cycles with regular entries."
+        : "The likely range shows at your own pace. Use my pace to see it again.";
   const big = p.bigExample;
   const bigLine =
     learning || p.bigBuysPerCycle === null
@@ -179,16 +184,18 @@ export default function UntilPayday({
             <span
               className="rounded-full px-2.5 py-[3px] text-xs font-semibold"
               style={{
-                background: paceOk ? "var(--lime-soft)" : "var(--warn-soft)",
-                color: paceOk ? "var(--lime-text)" : "var(--warn)",
+                background: paceOk && !short ? "var(--lime-soft)" : "var(--warn-soft)",
+                color: paceOk && !short ? "var(--lime-text)" : "var(--warn)",
               }}
               title={
-                paceOk
-                  ? `${inr(model.paceDiff)} under where you’d expect to be by today.`
-                  : `${inr(-model.paceDiff)} over where you’d expect to be by today.`
+                short
+                  ? "The current forecast falls below zero before payday."
+                  : paceOk
+                    ? `${inr(model.paceDiff)} under where you’d expect to be by today.`
+                    : `${inr(-model.paceDiff)} over where you’d expect to be by today.`
               }
             >
-              {paceOk ? "On track" : "Burning fast"}
+              {short ? "Forecast short" : paceOk ? "Within budget pace" : "Ahead of budget pace"}
             </span>
             {!learning && p.accuracyPct !== null && (
               <span
@@ -196,7 +203,7 @@ export default function UntilPayday({
                 title={`Checked on your last ${learned.cycles.length} cycles: forecasts made on days 7, 14 and 21 were off by ${p.accuracyPct}% of that cycle’s everyday spending or less, half the time.`}
               >
                 <Target size={12} aria-hidden />
-                Forecasts within ±{p.accuracyPct}% for you
+                Typical past error ±{p.accuracyPct}%
               </span>
             )}
             {learning && (
@@ -209,14 +216,20 @@ export default function UntilPayday({
             className="font-serif text-[clamp(30px,4vw,40px)] leading-none text-pretty"
             style={{ color: short ? "var(--danger)" : "var(--ink)" }}
           >
-            {short ? `Likely short around ${dateOf(p.shortDay!)}` : `${inr(p.finalValue)} left on payday`}
+            {!hasForecast
+              ? "Payday estimate pending"
+              : short
+                ? `${dailySpend === null ? "Likely short" : "Would run short"} around ${dateOf(p.shortDay!)}`
+                : `About ${inr(p.finalValue)} left on payday`}
           </span>
           <span className="text-[13px] text-pretty text-ink-2">
-            {short
-              ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday.${p.gapPerDay ? " Try a lower daily amount." : ""}`
-              : tight
-                ? `At ${inr(p.burn)} a day you should make it, with less room than usual.`
-                : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}
+            {!hasForecast
+              ? "The line is a scenario based on the daily amount shown."
+              : short
+                ? `At ${inr(p.burn)} a day you’d need ${inr(-p.finalValue)} more to reach payday.${p.gapPerDay ? " Try a lower daily amount." : ""}`
+                : tight
+                  ? `At ${inr(p.burn)} a day you should make it, with less room than usual.`
+                  : `At ${inr(p.burn)} a day on average, after the bills and recurring payments marked on the line.`}
           </span>
         </div>
         <div className="flex min-w-[220px] flex-[0_1_280px] flex-col gap-1.5">

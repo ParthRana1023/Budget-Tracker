@@ -61,6 +61,8 @@ test("account balance: add it, check against the bank, fix an old entry, undo", 
   const fix = page.getByRole("dialog", { name: "Fix old entries" });
   await expect(fix).toContainText("₹500 went out, not logged");
   await fix.getByRole("checkbox", { name: /^Coffee beans/ }).click();
+  await expect(fix.getByLabel("Correct amount")).toHaveValue("2,000");
+  await fix.getByRole("button", { name: "Use difference" }).click();
   await expect(fix.getByLabel("Correct amount")).toHaveValue("2,500");
   await expect(fix).toContainText("Takes ₹500 from your balance");
   await expect(fix.getByText("Matches your bank")).toBeVisible();

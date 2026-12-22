@@ -17,6 +17,18 @@ test("endedCycle: only just after payday", () => {
   assert.equal(endedCycle(settings, "2026-12-05"), null, "older cycles are left alone");
 });
 
+test("the payday job keeps money set aside for carried card debt out of the leftover", () => {
+  const period = endedCycle(settings, "2026-12-01");
+  const cards = [{ id: "visa", name: "Visa", opening_balance: 0, statement_day: 20, due_day: 5 }];
+  const transactions = [
+    { id: "pay", type: "income", amount: 10000000, date: "2026-11-01" },
+    { id: "old", type: "expense", amount: 100000, date: "2026-10-30", payment_method: "credit_card", card_id: "visa" },
+    { id: "bill", type: "card_payment", amount: 100000, date: "2026-11-02", card_id: "visa" },
+  ];
+  const { leftover } = planRollover({ ...base, period, cards, transactions, reviews: [] });
+  assert.equal(leftover, 7900000);
+});
+
 test("planRollover: the leftover placed by this cycle's review, with its limits", () => {
   const period = endedCycle(settings, "2026-12-01");
   const transactions = [

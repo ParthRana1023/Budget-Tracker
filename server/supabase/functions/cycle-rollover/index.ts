@@ -54,15 +54,16 @@ Deno.serve(async (req) => {
       // Early pay (counts_from) and carry are dated up to 6 days before a cycle. The cycle before
       // this one is read too, with its payday snapshot: what changed in it since moves this leftover.
       const earlier = cycleBefore(period, s);
-      const [cats, items, txs, trips, tripTx, reviews, goals, contribs, earlierPayday] = await Promise.all([
+      const [cats, items, cards, txs, trips, tripTx, reviews, goals, contribs, earlierPayday] = await Promise.all([
         db.from("categories").select("*").eq("user_id", s.user_id),
         db.from("recurring_items").select("*").eq("user_id", s.user_id),
+        db.from("credit_cards").select("*").eq("user_id", s.user_id),
         fetchAll(() =>
           db
             .from("transactions")
             .select("*")
             .eq("user_id", s.user_id)
-            .gte("date", addDays(earlier.startStr, -6))
+            .or(`date.gte.${addDays(earlier.startStr, -6)},card_id.not.is.null`)
             .lte("date", period.endStr)
             .order("id"),
         ),
@@ -91,7 +92,7 @@ Deno.serve(async (req) => {
           .eq("cycle_end", earlier.endStr)
           .maybeSingle(),
       ]);
-      const failedRead = [cats, items, txs, trips, tripTx, reviews, goals, contribs, earlierPayday].find(
+      const failedRead = [cats, items, cards, txs, trips, tripTx, reviews, goals, contribs, earlierPayday].find(
         (r) => r.error,
       );
       if (failedRead) throw failedRead.error;
@@ -104,6 +105,7 @@ Deno.serve(async (req) => {
         period,
         categories: cats.data ?? [],
         recurringItems: items.data ?? [],
+        cards: cards.data ?? [],
         transactions: inTodaysBase(withTripEntries(txs.data ?? [], tripTx.data ?? []), s.currency, priced),
         trips: trips.data ?? [],
         earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, priced) : null,

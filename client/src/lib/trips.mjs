@@ -7,6 +7,7 @@ import { othersOwe } from "./split.mjs";
 import { plan } from "./moneySplit.mjs";
 import { addDaysStr } from "./cycle.mjs";
 import { inr } from "./money.mjs";
+import { quantile } from "./forecast.mjs";
 
 /**
  * @typedef {{ id: string, name: string, start_date: string, end_date: string, pre_from: string,
@@ -580,15 +581,18 @@ export function forgiveMine(trip, entries, rows, person, { txId = null, from = "
  *   trip ended, it's what the goal paid plus the leftover that was moved on.
  */
 export function summarize(trip, entries, { today, goalHeld = 0 }) {
-  const own = entries.filter((t) => t.trip_id === trip.id);
+  const scheduled = entries.filter(
+    (t) => t.trip_id === trip.id && t.type === "expense" && t.date > today && t.date <= trip.end_date,
+  );
+  const own = entries.filter((t) => t.trip_id === trip.id && t.date <= today);
   const tx = own.filter((t) => t.type === "expense");
   const pre = tx.filter((t) => t.date < trip.start_date).reduce((s, t) => s + mine(t), 0);
   const during = tx.reduce((s, t) => s + mine(t), 0) - pre;
   // Someone else paid those: you paid nothing yet, you owe your share (iOwe).
   const paid = tx.reduce((s, t) => s + (t.paid_by ? 0 : Number(t.amount)), 0);
   const spent = pre + during;
-  const people = owedBy(trip, entries);
-  const owing = iOwe(trip, entries);
+  const people = owedBy(trip, own);
+  const owing = iOwe(trip, own);
   const drawn = tx.reduce((s, t) => s + (t.from_goal ? Number(t.goal_cover ?? 0) : 0), 0);
   const movedOn = own.reduce(
     (s, t) => s + (t.type === "money_move" && t.source === "trip_leftover" ? Number(t.amount) : 0),
@@ -601,7 +605,21 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
   const len = daysBetween(trip.start_date, trip.end_date) + 1;
   const dayN = Math.max(0, Math.min(len, daysBetween(trip.start_date, today) + 1));
   const perDay = dayN ? during / dayN : 0;
-  const projected = spent + perDay * Math.max(0, len - dayN);
+  const remainingDays = trip.ended_at || dayN === 0 ? 0 : Math.max(0, len - dayN);
+  const byDay = new Map();
+  for (const t of tx) {
+    if (t.date >= trip.start_date && t.date <= trip.end_date) {
+      byDay.set(t.date, (byDay.get(t.date) ?? 0) + mine(t));
+    }
+  }
+  const spendingDays = [...byDay.values()].filter((amount) => amount > 0);
+  const baseline = quantile(spendingDays, 0.5);
+  const runRate =
+    spendingDays.length < 2 || !dayN
+      ? null
+      : spendingDays.reduce((sum, amount) => sum + Math.min(amount, baseline * 3), 0) / dayN;
+  const committed = remainingDays ? scheduled.reduce((sum, entry) => sum + mine(entry), 0) : 0;
+  const projected = spent + committed + (runRate ?? 0) * remainingDays;
   const over = Math.max(0, spent - budget);
   // Over budget: the budget-covered part splits between bookings and the trip by their size (§7).
   const covered = Math.min(spent, budget);
@@ -632,10 +650,11 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
     upcoming: today < trip.start_date,
     done: today > trip.end_date,
     perDay,
+    runRate,
     projected,
     projOver: Math.max(0, projected - budget),
     /** A day's spend that keeps the rest of the trip inside the budget. */
-    keepPace: len > dayN ? Math.max(0, budget - spent) / (len - dayN) : 0,
+    keepPace: remainingDays ? Math.max(0, budget - spent - committed) / remainingDays : 0,
     /** Progress bar segments (§7): widths over max(spent, budget). */
     bar: { total: Math.max(spent, budget), pre: segPre, during: covered - segPre, over },
   };
@@ -728,7 +747,7 @@ export function tripStats(trip, entries, opts) {
     total += byDate.get(date) ?? 0;
     return { date, total };
   });
-  const projected = status === "active" && perDay > 0 && reached < n ? total + perDay * (n - reached) : 0;
+  const projected = status === "active" && sm.projected > sm.spent && reached < n ? sm.projected : 0;
   return {
     ...sm,
     status,

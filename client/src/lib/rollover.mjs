@@ -6,6 +6,7 @@
 import { buildCycleModel } from "./cycleModel.mjs";
 import { cycleFor, paySchedule } from "./periods.mjs";
 import { addDaysStr } from "./cycle.mjs";
+import { cardsSummary } from "./cards.mjs";
 
 /** @typedef {{ carry?: number, savings?: number, goals?: Array<{ goal_id: string, share: number }> }} Rule */
 export const CARRY_ALL = /** @type {Rule} */ ({ carry: 10000, savings: 0, goals: [] });
@@ -67,30 +68,6 @@ export function rolloverParts(leftover, rule, live) {
 }
 
 /**
- * Spend by payday at this cycle's pace so far. @param {number} spent
- * @param {{ daysElapsed: number, totalDays: number }} period
- */
-export const projectedSpend = (spent, period) =>
-  Math.round((spent / Math.max(1, period.daysElapsed)) * period.totalDays);
-
-/**
- * A limit suggestion for next cycle (handoff v4 §8), or null. Raise when the projection is over:
- * projected × 1.05. Lower only with some spend, 10+ days in and the projection under 60% of the
- * limit: max(projected × 1.15, limit × 0.7). Rounded up to `step` (₹500 in minor units).
- * @param {number} limit @param {number} spent @param {{ daysElapsed: number, totalDays: number }} period
- * @param {number} step
- */
-export function suggestLimit(limit, spent, period, step) {
-  if (!(limit > 0)) return null;
-  const p = projectedSpend(spent, period);
-  const up = (/** @type {number} */ x) => Math.ceil(x / step) * step;
-  let to = null;
-  if (p > limit) to = up(p * 1.05);
-  else if (spent > 0 && period.daysElapsed >= 10 && p < limit * 0.6) to = up(Math.max(p * 1.15, limit * 0.7));
-  return to !== null && to !== limit ? to : null;
-}
-
-/**
  * What changed in a cycle after its payday (v5 Phase 0b, approach A): its entries now against the
  * entries as they were at payday (cycle_rollovers.entries), built with the same categories, plan
  * and recurring items, so only entry changes count. Negative = more was spent; this comes off the
@@ -130,6 +107,21 @@ function withEarlierTripEntries(atPayday, transactions, period) {
 export function cycleBefore(period, settings) {
   const [y, m, d] = addDaysStr(period.startStr, -1).split("-").map(Number);
   return cycleFor(new Date(y, m - 1, d, 12), paySchedule(settings));
+}
+
+/**
+ * Card debt this cycle sets aside. A finalized payday freezes the prior cycle's rows;
+ * subsequent edits to them are handled separately by lastCycleChange.
+ * @param {{ cards: import("./cards.mjs").Card[], transactions: import("./cards.mjs").Entry[],
+ *   period: { startStr: string }, settings: any,
+ *   atPayday?: import("./cards.mjs").Entry[] | null }} input
+ */
+export function cardDebtCarry({ cards, transactions, period, settings, atPayday }) {
+  if (!cards.length) return 0;
+  const cutoff = atPayday ? cycleBefore(period, settings).startStr : period.startStr;
+  const earlier = transactions.filter((t) => t.date < cutoff);
+  const history = atPayday ? [...earlier, ...atPayday.filter((t) => t.date < period.startStr)] : earlier;
+  return cardsSummary(cards, history, period.startStr).total;
 }
 
 /** Fields whose change can move a cycle's money. */

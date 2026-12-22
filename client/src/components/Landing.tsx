@@ -46,7 +46,7 @@ const STEPS: Array<[string, string, string, string, string, string, string, stri
     "Confirmed take-home pay starts the cycle.",
     "0%",
     "100%",
-    "var(--ink-2)",
+    "var(--income)",
     "₹95,000",
     "var(--ink)",
   ],
@@ -56,7 +56,7 @@ const STEPS: Array<[string, string, string, string, string, string, string, stri
     "Your save-first amount is set aside before anything else.",
     "68.42%",
     "31.58%",
-    "var(--lime)",
+    "var(--savings)",
     "−30,000",
     "var(--ink)",
   ],
@@ -66,7 +66,7 @@ const STEPS: Array<[string, string, string, string, string, string, string, stri
     "Rent, EMIs, insurance and utilities.",
     "31.26%",
     "37.16%",
-    "var(--fixed)",
+    "var(--bills)",
     "−35,300",
     "var(--ink)",
   ],
@@ -76,7 +76,7 @@ const STEPS: Array<[string, string, string, string, string, string, string, stri
     "₹990 a day across a 30-day cycle.",
     "0%",
     "31.26%",
-    "var(--flex)",
+    "var(--available)",
     "₹29,700",
     "var(--lime-text)",
   ],
@@ -218,7 +218,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                         className="rv-bar h-full rounded-full"
                         style={{
                           width: `${(spent / limit) * 100}%`,
-                          background: hot ? "var(--warn)" : "var(--lime)",
+                          background: hot ? "var(--warn)" : "var(--spent)",
                           transitionDuration: "1.1s",
                           transitionDelay: `${0.5 + i * 0.12}s`,
                         }}
@@ -322,9 +322,9 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 <div aria-hidden className="flex h-3 gap-[3px]">
                   {(
                     [
-                      ["50%", "var(--lime)"],
-                      ["30%", "var(--fixed)"],
-                      ["20%", "var(--ink)"],
+                      ["50%", "var(--savings)"],
+                      ["30%", "var(--series-3)"],
+                      ["20%", "var(--available)"],
                     ] as const
                   ).map(([w, c], i) => (
                     <div
@@ -336,9 +336,9 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 </div>
                 <Legend
                   items={[
-                    ["var(--lime)", "Savings", "₹3,000"],
-                    ["var(--fixed)", "Holiday goal", "₹1,800"],
-                    ["var(--ink)", "This cycle", "₹1,200"],
+                    ["var(--savings)", "Savings", "₹3,000"],
+                    ["var(--series-3)", "Holiday goal", "₹1,800"],
+                    ["var(--available)", "This cycle", "₹1,200"],
                   ]}
                 />
               </div>

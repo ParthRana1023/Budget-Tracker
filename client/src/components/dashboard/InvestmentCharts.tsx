@@ -142,10 +142,10 @@ export function ValueChart({
       : "");
   const legend: [string, string, string][] = [
     ...(growth
-      ? [["sq", "var(--lime)", "Grown, including interest paid out"] as [string, string, string]]
+      ? [["sq", "var(--investment-chart)", "Grown, including interest paid out"] as [string, string, string]]
       : [
           ["dash", "", "What you put in"] as [string, string, string],
-          ["sq", "var(--lime)", "Grown"] as [string, string, string],
+          ["sq", "var(--investment-chart)", "Grown"] as [string, string, string],
         ]),
     ...(fut ? [["dot", "", "Projected"] as [string, string, string]] : []),
     ...(loss ? [["sq", "var(--danger)", growth ? "Loss" : "Below what you put in"] as [string, string, string]] : []),
@@ -284,7 +284,7 @@ export function ValueChart({
                 main.map((v, i) => Math.max(v, base[i])),
                 base,
               )}
-              fill="var(--lime)"
+              fill="var(--investment-chart)"
               fillOpacity="0.24"
             />
             <path

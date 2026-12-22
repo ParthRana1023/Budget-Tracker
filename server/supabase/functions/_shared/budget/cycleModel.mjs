@@ -52,6 +52,7 @@ export function tripCharge(trip, transactions, period, from) {
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
  *   today: string,
  *   lastCycleChange?: number,
+ *   cardDebtCarry?: number,
  *   trips?: TripRow[],
  *   cycleLimits?: Array<{ category_id: string, cycle_start: string, monthly_limit: number | string }>
  * }} input lastCycleChange: what changed in the previous cycle after its payday (rollover.mjs
@@ -68,6 +69,7 @@ export function buildCycleModel({
   period,
   today,
   lastCycleChange = 0,
+  cardDebtCarry = 0,
   trips = [],
   cycleLimits = [],
 }) {
@@ -182,6 +184,7 @@ export function buildCycleModel({
     windfallSaved -
     reservedThisCycle -
     fixedCommitted -
+    cardDebtCarry -
     flexSpent -
     tripSpent -
     tripHeld -
@@ -212,6 +215,7 @@ export function buildCycleModel({
     reserveOut,
     reserveLeft: reserveIn - reserveOut,
     fixedCommitted,
+    cardDebtCarry,
     unpaidBills,
     flexSpent,
     tripSpent,
@@ -225,7 +229,7 @@ export function buildCycleModel({
     /** Hero bar parts; the UI divides each by max(income, 1). */
     bar: {
       savings: savingsSetAside + windfallSaved + reservedThisCycle,
-      bills: fixedCommitted,
+      bills: fixedCommitted + cardDebtCarry,
       spent: flexSpent + tripSpent + tripHeld,
       safe,
     },

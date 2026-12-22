@@ -95,6 +95,8 @@ test("cash in hand: start, withdraw, cash spending and income, a short count, lo
   await dialog.getByRole("button", { name: "Fix old entries" }).click();
   await expect(dialog.getByRole("heading", { name: "Fix old entries" })).toBeVisible();
   await dialog.getByRole("checkbox", { name: /Groceries.*₹1,620/ }).click();
+  await expect(dialog.getByLabel("Correct amount")).toHaveValue("1,620");
+  await dialog.getByRole("button", { name: "Use difference" }).click();
   await expect(dialog.getByLabel("Correct amount")).toHaveValue("2,350");
   await expect(dialog.getByRole("status").filter({ hasText: "Matches your cash count" })).toBeVisible();
   await dialog.getByLabel("Correct amount").fill("1720");

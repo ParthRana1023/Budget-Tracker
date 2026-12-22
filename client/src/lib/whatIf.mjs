@@ -13,7 +13,10 @@
 // bills (linked loan EMI bills included) − the plan's extra − levers. Goals fill one at a time in
 // order of their target dates from save first less monthly investments.
 
-import { cachedCycles, usualInCategory } from "./forecast.mjs";
+import { usual } from "./forecast.mjs";
+import { planAheadHistory } from "./reports.mjs";
+import { addDaysStr } from "./cycle.mjs";
+import { cycleFor, parseLocalDate, paySchedule } from "./periods.mjs";
 import { payoffPlan } from "./debts.mjs";
 import { addMonths } from "./investments.mjs";
 import { planFor, saveFirstAmount } from "./plan.mjs";
@@ -25,6 +28,9 @@ import { planFor, saveFirstAmount } from "./plan.mjs";
  *   salary?: { amount: number, from: string } | null }} Levers
  * @typedef {{ settings: any, entries: any[], today: string, period: { startStr: string, endStr: string },
  *   safe: number, fixed: number, investMonthly?: number, debts?: import("./debts.mjs").Debt[],
+ *   categoryHistory?: ReturnType<typeof planAheadHistory>,
+ *   commitmentsFor?: (period: ReturnType<typeof cycleFor>, month: number) => number,
+ *   investmentsFor?: (period: ReturnType<typeof cycleFor>) => number,
  *   payments?: import("./debts.mjs").Payment[],
  *   goals?: Array<{ id: string, name: string, remaining: number, target?: string | null }>,
  *   netWorthNow?: number | null }} Input
@@ -33,12 +39,11 @@ import { planFor, saveFirstAmount } from "./plan.mjs";
 const GOAL_MONTHS = 240;
 
 /**
- * Usual spend in a category a cycle (forecast.mjs usual over up to 6 finished cycles; what counts,
- * as in safe to spend: your share, by split part; trips and the reserve left out). 0 with no history.
- * @param {string} categoryId @param {any[]} entries @param {any} settings @param {string} today
+ * An everyday spending baseline for a proposed category cut, after separating recurring commitments.
+ * @param {string} categoryId @param {ReturnType<typeof planAheadHistory>} history
  */
-export const usualSpend = (categoryId, entries, settings, today) =>
-  usualInCategory(cachedCycles(entries, settings, today), categoryId) ?? 0;
+export const usualSpend = (categoryId, history) =>
+  history.observed.has(categoryId) ? (usual(history.cycles.map((cycle) => cycle.byCat.get(categoryId) ?? 0)) ?? 0) : 0;
 
 /** Months from `a` to `b` ('YYYY-MM'). */
 const monthDiff = (/** @type {string} */ a, /** @type {string} */ b) =>
@@ -58,7 +63,15 @@ export function whatIf(input, levers = {}) {
   const planExtra = Math.max(0, Number(settings?.payoff_extra ?? 0));
   const method = settings?.payoff_method === "snowball" ? "snowball" : "avalanche";
 
-  const startOf = (/** @type {number} */ m) => addMonths(period.startStr, m);
+  const schedule = paySchedule(settings);
+  const periods = [cycleFor(parseLocalDate(period.startStr), schedule)];
+  const cycleOf = (/** @type {number} */ m) => {
+    while (periods.length <= m) {
+      periods.push(cycleFor(parseLocalDate(addDaysStr(periods.at(-1).endStr, 1)), schedule));
+    }
+    return periods[m];
+  };
+  const startOf = (/** @type {number} */ m) => cycleOf(m).startStr;
   const salary = levers.salary && Number(levers.salary.amount) > 0 ? levers.salary : null;
   const sf = levers.saveFirst;
   /** Pay and save first for cycle m, before or after the levers. */
@@ -78,7 +91,17 @@ export function whatIf(input, levers = {}) {
   const cut = levers.cut
     ? (() => {
         const c = /** @type {NonNullable<Levers["cut"]>} */ (levers.cut);
-        const usual = usualSpend(c.categoryId, entries, settings, today);
+        const history =
+          input.categoryHistory ??
+          planAheadHistory({
+            transactions: entries,
+            settings,
+            categories: [],
+            recurringItems: [],
+            today,
+            next: cycleOf(1),
+          });
+        const usual = usualSpend(c.categoryId, history);
         const pct = Math.min(100, Math.max(0, Number(c.pct)));
         return { categoryId: c.categoryId, usual, pct, freed: Math.round((usual * pct) / 100), toGoals: !!c.toGoals };
       })()
@@ -92,7 +115,8 @@ export function whatIf(input, levers = {}) {
   /** Planned safe to spend in cycle m (m ≥ 1). */
   const safeOf = (/** @type {number} */ m, /** @type {boolean} */ after) => {
     const { pay, save } = planOf(m, after);
-    return pay - save - fixed - planExtra - (after ? extra + toGoals : 0);
+    const committed = input.commitmentsFor?.(cycleOf(m), m) ?? fixed;
+    return pay - save - committed - planExtra - (after ? extra + toGoals : 0);
   };
   // The note's later cycle: the salary month when that's after next, else the one after next.
   const laterM = salary ? Math.max(2, monthDiff(period.startStr.slice(0, 7), salary.from)) : 2;
@@ -108,7 +132,8 @@ export function whatIf(input, levers = {}) {
     /** @type {Array<string | null>} */
     const done = ordered.map(() => null);
     for (let m = 1; m <= GOAL_MONTHS && done.some((d) => !d); m++) {
-      let pot = Math.max(0, planOf(m, after).save - invest + (after ? toGoals : 0));
+      const due = input.investmentsFor?.(cycleOf(m)) ?? invest;
+      let pot = Math.max(0, planOf(m, after).save - due + (after ? toGoals : 0));
       for (let i = 0; i < left.length && pot > 0; i++) {
         if (done[i]) continue;
         const p = Math.min(pot, left[i]);

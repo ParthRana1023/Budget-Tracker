@@ -654,19 +654,25 @@ export default function Onboarding() {
             About <em className="text-ink">{sal ? inr(Math.max(0, safe) / 30) : `${currencySymbol()}—`} a day</em>.
           </span>
           <div aria-hidden className="flex h-3 gap-[3px]">
-            <span className="rounded-md bg-lime transition-[width] duration-500 ease-soft" style={{ width: w(save) }} />
             <span
-              className="rounded-md bg-fixed transition-[width] duration-500 ease-soft"
+              className="rounded-md bg-savings transition-[width] duration-500 ease-soft"
+              style={{ width: w(save) }}
+            />
+            <span
+              className="rounded-md bg-bills transition-[width] duration-500 ease-soft"
               style={{ width: w(billTotal) }}
             />
-            <span className="rounded-md bg-ink transition-[width] duration-500 ease-soft" style={{ width: w(safe) }} />
+            <span
+              className="rounded-md bg-available transition-[width] duration-500 ease-soft"
+              style={{ width: w(safe) }}
+            />
           </div>
           <div className="tabular flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted">
             {(
               [
-                ["var(--lime)", "Savings", inr(save)],
-                ["var(--fixed)", "Bills", inr(billTotal)],
-                ["var(--ink)", "Safe", sal ? inr(safe) : `${currencySymbol()}—`],
+                ["var(--savings)", "Savings", inr(save)],
+                ["var(--bills)", "Bills", inr(billTotal)],
+                ["var(--available)", "Safe", sal ? inr(safe) : `${currencySymbol()}—`],
               ] as const
             ).map(([c, label, v]) => (
               <span key={label} className="flex items-center gap-1.5">

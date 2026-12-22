@@ -13,7 +13,8 @@ import { payoff, payoffPlan } from "@/lib/debts.mjs";
 import { changeSince, netWorth, netWorthHistory } from "@/lib/netWorth.mjs";
 import { fetchAllTransactions, ordinal, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
-import { cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
+import { cardDebtCarry, cycleBefore, lastCycleChange, lastCycleChanges } from "@/lib/rollover.mjs";
+import { debtBreakdown } from "@/lib/debtBreakdown.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { setSelfName, splitFor, splitLive } from "@/lib/people.mjs";
 import { budgetWarnings } from "@/lib/notices.mjs";
@@ -517,6 +518,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     () => changeFor(txs),
     [settings, categories, recurringItems, period, txs, lastPayday, trips],
   );
+  const carriedCardDebt = cardDebtCarry({ cards, transactions: txs, period, settings, atPayday: lastPayday });
   // The same change, entry by entry, for the hero's dialog and the ledger's tags (handoff v5 §3).
   const lastChanges = useMemo(
     () =>
@@ -549,10 +551,11 @@ export default function DashboardClient(props: DashboardClientProps) {
         period,
         today,
         lastCycleChange: changeToLast,
+        cardDebtCarry: carriedCardDebt,
         trips,
         cycleLimits,
       }),
-    [settings, categories, txs, recurringItems, period, today, changeToLast, trips, cycleLimits],
+    [settings, categories, txs, recurringItems, period, today, changeToLast, carriedCardDebt, trips, cycleLimits],
   );
   const statusCtx = { cycleTransactions: model.cycleTransactions, period, today };
   const due = recurringItems
@@ -1071,7 +1074,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 user_id: userId,
                 name,
                 target_amount: note.extra,
-                target_date: `${note.month}-20`,
+                target_date: note.saveBy,
               })
               .select("id")
               .single();
@@ -1209,6 +1212,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         today,
         transactions: list,
         lastCycleChange: changeFor(list),
+        cardDebtCarry: cardDebtCarry({ cards, transactions: list, period, settings, atPayday: lastPayday }),
         trips,
         cycleLimits,
       }).safe;
@@ -1309,6 +1313,8 @@ export default function DashboardClient(props: DashboardClientProps) {
             today={today}
             onChanged={refreshData}
             cards={cards}
+            debts={debts}
+            debtPayments={debtPayments}
             investments={investments}
             interest={interest}
             cycleLimits={cycleLimits}
@@ -1436,6 +1442,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                 <div className="flex flex-wrap gap-3.5">
                   <SafeToSpend
                     model={model}
+                    breakdown={debtBreakdown({ model, debts, recurringItems, period, today })}
+                    outstandingDebt={worth.liabilitiesTotal}
                     daysLeft={period.daysRemaining}
                     carriedFrom={lastMonth}
                     onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
@@ -1493,7 +1501,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                           ))}
                         </div>
                         <p className="m-0 text-sm text-ink-2">
-                          Set the extra aside by the 20th if you expect to spend it again this year.
+                          If you expect similar spending, set the extra aside by {shortDate(season.saveBy)}. The date is
+                          based on last year’s biggest spending day in this category.
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -1756,6 +1765,8 @@ export default function DashboardClient(props: DashboardClientProps) {
           own={reviews.own}
           last={reviews.last}
           live={liveGoals(goals, contribs)}
+          forecastInputs={{ settings, debts, payments: debtPayments }}
+          hidden={forecastHidden}
           onClose={() => {
             setReviewOpen(false);
             void loadReviews();

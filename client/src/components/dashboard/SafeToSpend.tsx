@@ -7,6 +7,7 @@ import { Legend } from "../DemoSplit";
 import CountUp from "../ui/CountUp";
 import Reveal from "../ui/Reveal";
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
+import type { debtBreakdown } from "@/lib/debtBreakdown.mjs";
 import { quickLogChips, weekVsUsual } from "@/lib/weekSpend.mjs";
 import { noSpendStreaks, weekStartOf } from "@/lib/streaks.mjs";
 import LogAgain from "./LogAgain";
@@ -17,6 +18,8 @@ type Model = ReturnType<typeof buildCycleModel>;
 /** Hero: safe to spend this cycle, the per-day line and the pay-yourself-first bar. */
 export default function SafeToSpend({
   model,
+  breakdown,
+  outstandingDebt,
   daysLeft,
   carriedFrom,
   onLastCycle,
@@ -28,6 +31,8 @@ export default function SafeToSpend({
   onLogAgain,
 }: {
   model: Model;
+  breakdown: ReturnType<typeof debtBreakdown>;
+  outstandingDebt: number;
   /** All entries (the week chart's usual looks back 8 weeks, Log again 60 days). */
   transactions: Parameters<typeof weekVsUsual>[0]["transactions"];
   today: string;
@@ -67,12 +72,16 @@ export default function SafeToSpend({
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
   const investedW = Math.min(Math.max(0, invested), Math.max(0, model.bar.savings));
+  const debtBar: Array<[number, string]> = breakdown.debt > 0 ? [[breakdown.debt, "var(--debt)"]] : [];
+  const debtLegend: Array<[string, string, string]> =
+    breakdown.debt > 0 ? [["var(--debt)", "Debt", inr(breakdown.debt)]] : [];
   const bar: Array<[number, string]> = [
-    [model.bar.savings - investedW, "var(--lime)"],
-    [investedW, "var(--invested)"],
-    [model.bar.bills, "var(--fixed)"],
-    [model.bar.spent, "var(--flex)"],
-    [model.bar.safe, "var(--ink)"],
+    [model.bar.savings - investedW, "var(--savings)"],
+    [investedW, "var(--investment-chart)"],
+    [breakdown.bills, "var(--bills)"],
+    ...debtBar,
+    [breakdown.spent, "var(--spent)"],
+    [model.bar.safe, "var(--available)"],
   ];
   // Income can be below the parts (none recorded yet, or overspent): scale to whichever is bigger.
   const base = Math.max(
@@ -106,6 +115,15 @@ export default function SafeToSpend({
             Includes {inr(model.carryIn)} carried from {carriedFrom}
           </span>
         )}
+        {model.cardDebtCarry > 0 && (
+          <span className="tabular text-sm font-semibold text-ink-2">
+            <span className="text-debt">{inr(model.cardDebtCarry)}</span> set aside for card debt carried into this
+            cycle
+          </span>
+        )}
+        {outstandingDebt > 0 && (
+          <span className="tabular text-sm text-ink-2">{inr(outstandingDebt)} total debt outstanding</span>
+        )}
         {onLastCycle && lc !== 0 && (
           <button
             type="button"
@@ -121,7 +139,7 @@ export default function SafeToSpend({
         )}
         <p className="m-0 max-w-[540px] font-serif text-[clamp(20px,2.2vw,25px)] leading-[1.25] text-pretty text-ink-2">
           That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days, after{" "}
-          {inr(model.savedTotal)} to savings and {inr(model.unpaidBills)} in bills still due.
+          {inr(model.savedTotal)} to savings and {inr(breakdown.unpaidBills)} in bills still due.
         </p>
         {streakText && (
           <span
@@ -145,18 +163,19 @@ export default function SafeToSpend({
               style={{
                 width: pct(v),
                 background: c,
-                transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s`,
+                transitionDelay: `${[0.3, 0.38, 0.45, 0.52, 0.6, 0.75][i]}s`,
               }}
             />
           ))}
         </div>
         <Legend
           items={[
-            ["var(--lime)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
-            ["var(--invested)", "Invested", inr(Math.max(0, invested))],
-            ["var(--fixed)", "Bills", inr(model.fixedCommitted)],
-            ["var(--flex)", "Spent", inr(model.flexSpent + model.tripSpent + model.tripHeld)],
-            ["var(--ink)", "Safe", inr(model.safe)],
+            ["var(--savings)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
+            ["var(--investment-chart)", "Invested", inr(Math.max(0, invested))],
+            ["var(--bills)", "Bills", inr(breakdown.bills)],
+            ...debtLegend,
+            ["var(--spent)", "Spent", inr(breakdown.spent)],
+            ["var(--available)", "Safe", inr(model.safe)],
           ]}
         >
           <span>

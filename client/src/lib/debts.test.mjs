@@ -1,11 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dueCount, dueDate, emiFor, emiOf, outstanding, payoff, payoffPlan, schedule, startFor } from "./debts.mjs";
+import { buildCycleModel } from "./cycleModel.mjs";
+import { debtBreakdown } from "./debtBreakdown.mjs";
+import { getPeriodRange } from "./periods.mjs";
 
 const L = 100; // minor units per rupee
 // ₹10 lakh at 9% for 20 years: banks quote an EMI of ₹8,997.26.
 const home = { id: "h", name: "Home", principal: 10_00_000 * L, rate: 9, tenure_months: 240, start_date: "2026-01-10" };
 const pay = (date, prepaid = 0, debt_id = "h") => ({ debt_id, date, amount: 899726, prepaid });
+
+test("the cycle breakdown groups card debt, unpaid EMIs and logged loan payments without counting them twice", () => {
+  const period = getPeriodRange(new Date(2026, 10, 20));
+  const today = "2026-11-20";
+  const categories = [{ id: "fixed", name: "Bills and EMIs", type: "fixed", monthly_limit: 300 }];
+  const recurringItems = [
+    { id: "emi", type: "expense", category_id: "fixed", day_of_month: 25, amount: 150, active: true },
+  ];
+  const expense = (id, amount, extra = {}) => ({ id, amount, type: "expense", date: today, ...extra });
+  const transactions = [
+    expense("bills", 80, { category_id: "fixed" }),
+    expense("fixed-loan", 30, { category_id: "fixed", debt_id: "paid" }),
+    expense("extra-loan", 20, { debt_id: "paid" }),
+    expense("groceries", 50),
+  ];
+  const model = buildCycleModel({
+    settings: null,
+    categories,
+    recurringItems,
+    transactions,
+    period,
+    today,
+    cardDebtCarry: 50,
+  });
+  const debts = [{ ...home, recurring_item_id: "emi" }];
+  const breakdown = debtBreakdown({ model, debts, recurringItems, period, today });
+  assert.deepEqual(breakdown, { bills: 120, unpaidBills: 40, debt: 250, spent: 50 });
+  assert.equal(breakdown.bills + breakdown.debt + breakdown.spent, model.bar.bills + model.bar.spent);
+});
 
 test("emiFor matches the bank figure and handles 0%", () => {
   assert.equal(emiFor(home.principal, 9, 240), 899726);
