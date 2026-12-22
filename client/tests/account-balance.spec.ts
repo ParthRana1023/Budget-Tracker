@@ -39,6 +39,23 @@ test("account balance: add it, check against the bank, fix an old entry, undo", 
   await expect(check).toContainText("From your entries, you should have ₹48,000.");
   await check.getByLabel("Balance your bank shows").fill("47500");
   await expect(check.getByRole("status").filter({ hasText: "Difference" })).toContainText("−₹500");
+  await page.keyboard.press("Escape");
+  const discardPrompt = check.getByRole("alertdialog", { name: "Discard changes" });
+  const keepEditing = discardPrompt.getByRole("button", { name: "Keep editing" });
+  const discard = discardPrompt.getByRole("button", { name: "Discard", exact: true });
+  const desktop = page.viewportSize()!;
+  for (const viewport of [desktop, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(async () => {
+        const [keep, drop] = await Promise.all([keepEditing.boundingBox(), discard.boundingBox()]);
+        return !!keep && !!drop && Math.abs(keep.y - drop.y) < 1 && keep.x + keep.width <= drop.x;
+      })
+      .toBe(true);
+  }
+  await page.setViewportSize(desktop);
+  await keepEditing.click();
+  await expect(check.getByLabel("Balance your bank shows")).toHaveValue("47,500");
   await check.getByRole("button", { name: "Next: fix entries" }).click();
 
   const fix = page.getByRole("dialog", { name: "Fix old entries" });

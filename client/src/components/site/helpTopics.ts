@@ -47,7 +47,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         "Split an expense across categories",
         [
           "In Log expense, enter the total and tap Split across categories.",
-          "Pick two to five categories. Choose Equally, Custom amounts or By ratio.",
+          "Pick two to five categories using the category tiles at the top. Choose Equally, Custom amounts or By ratio.",
           "Check the amount assigned to each category and save. Ledger shows one expense and each share counts in its category.",
         ],
       ],

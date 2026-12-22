@@ -177,6 +177,15 @@ export default function MoneySplit({
   );
 }
 
+export function toggleSplitDestination(value: SplitValue, total: number, key: string) {
+  const next = {
+    ...value,
+    dests: value.dests.includes(key) ? value.dests.filter((id) => id !== key) : [...value.dests, key],
+    locked: (value.locked ?? []).filter((id) => id !== key),
+  };
+  return value.smode === "custom" ? rebalance(next, total) : next;
+}
+
 /** Shared selection and amount controls for an allocation across several destinations. */
 export function SplitAllocation({
   total: L,
@@ -186,7 +195,7 @@ export function SplitAllocation({
   status,
   invalid: bad,
   heading = "Pick where it goes",
-  max = Infinity,
+  showChoices = true,
   formatAmount = inr,
 }: {
   total: number;
@@ -196,7 +205,7 @@ export function SplitAllocation({
   status: string;
   invalid?: boolean;
   heading?: string;
-  max?: number;
+  showChoices?: boolean;
   formatAmount?: (amount: number) => string;
 }) {
   const id = useId();
@@ -213,33 +222,29 @@ export function SplitAllocation({
 
   return (
     <div className="flex flex-col gap-3 rounded-[14px] bg-tile-2 p-3.5">
-      <span className="text-[13px] text-ink-2">{heading}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map(({ key: k }) => {
-          const on = ds.includes(k);
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              disabled={!on && ds.length >= max}
-              onClick={() => {
-                const nv = {
-                  ...v,
-                  dests: on ? ds.filter((x) => x !== k) : [...ds, k],
-                  locked: (v.locked ?? []).filter((x) => x !== k),
-                };
-                onChange(custom ? rebalance(nv, L) : nv);
-              }}
-              className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200 disabled:cursor-default disabled:opacity-40"
-              style={pick(on)}
-            >
-              {on ? "✓ " : ""}
-              {label(k)}
-            </button>
-          );
-        })}
-      </div>
+      {showChoices && (
+        <>
+          <span className="text-[13px] text-ink-2">{heading}</span>
+          <div className="flex flex-wrap gap-1.5">
+            {options.map(({ key: k }) => {
+              const on = ds.includes(k);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange(toggleSplitDestination(v, L, k))}
+                  className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-ink transition-[border-color,background] duration-200"
+                  style={pick(on)}
+                >
+                  {on ? "✓ " : ""}
+                  {label(k)}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       <div
         role="radiogroup"
         aria-label="How to split it"

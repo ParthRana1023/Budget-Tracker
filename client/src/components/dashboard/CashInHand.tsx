@@ -1,17 +1,18 @@
 "use client";
 
 // Cash in hand (handoff v6 §2, §4, §5; screenshots 02, 04, 06): the wallet, tracked from the last
-// count (lib/cash.mjs). Withdraw moves money from the bank to cash and isn't spending. Count my
-// cash resets the count: a shortfall is logged as a cash expense (it counts against safe to spend),
-// a surplus as a cash correction (it doesn't).
+// count (lib/cash.mjs). Withdraw moves money from the bank to cash. Differences can be reconciled
+// by fixing old entries or recording an expense or income before saving the count.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeftRight, Banknote, Wallet } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { cashInHand, cashSpentSince, cashTracked } from "@/lib/cash.mjs";
+import { fixCandidates } from "@/lib/accountBalance.mjs";
+import { cashInHand, cashSign, cashSpentSince, cashTracked, sinceCount } from "@/lib/cash.mjs";
 import { dayLabel } from "@/lib/cycle.mjs";
 import { currencySymbol, inr, showTyped } from "@/lib/money.mjs";
 import Dialog from "../ui/Dialog";
+import FixEntriesDialog, { type BalanceAction } from "./FixEntriesDialog";
 import type { PopupContext } from "./popups/context";
 import {
   AmountField,
@@ -31,13 +32,24 @@ import CountUp from "@/components/ui/CountUp";
 
 const PILL = "flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] whitespace-nowrap";
 const QUICK = ["500", "1000", "2000", "5000"];
+type DifferenceEntry = (difference: number, onClose: () => void, onSaved: () => void) => ReactNode;
 /** "today", "yesterday" or "1 Nov". */
 const lowDay = (date: string, today: string) => {
   const l = dayLabel(date, today);
   return l === "Today" || l === "Yesterday" ? l.toLowerCase() : l;
 };
 
-export default function CashInHand({ ctx, settings }: { ctx: PopupContext; settings: Settings | null }) {
+export default function CashInHand({
+  ctx,
+  settings,
+  act,
+  renderDifferenceEntry,
+}: {
+  ctx: PopupContext;
+  settings: Settings | null;
+  act: BalanceAction;
+  renderDifferenceEntry: DifferenceEntry;
+}) {
   const [open, setOpen] = useState<null | "withdraw" | "count">(null);
   const tracked = cashTracked(settings);
   const cash = cashInHand(settings, ctx.transactions);
@@ -105,7 +117,15 @@ export default function CashInHand({ ctx, settings }: { ctx: PopupContext; setti
         </>
       )}
       {open === "withdraw" && <WithdrawDialog ctx={ctx} settings={settings} onClose={() => setOpen(null)} />}
-      {open === "count" && <CountDialog ctx={ctx} settings={settings} onClose={() => setOpen(null)} />}
+      {open === "count" && (
+        <CountDialog
+          ctx={ctx}
+          settings={settings}
+          act={act}
+          renderDifferenceEntry={renderDifferenceEntry}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </section>
   );
 }
@@ -258,58 +278,65 @@ export function CashBox({ now, low, amount }: { now: number; low: number; amount
 function CountDialog({
   ctx,
   settings,
+  act,
+  renderDifferenceEntry,
   onClose,
 }: {
   ctx: PopupContext;
   settings: Settings | null;
+  act: BalanceAction;
+  renderDifferenceEntry: DifferenceEntry;
   onClose: () => void;
 }) {
+  const [fixing, setFixing] = useState(false);
+  const [entryDifference, setEntryDifference] = useState<number | null>(null);
   const tracked = cashTracked(settings);
   const expected = cashInHand(settings, ctx.transactions) ?? 0;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: "",
     low: toField(settings?.cash_low ?? paise("100")),
-    cat: null as string | null,
   });
   const has = form.amount.trim() !== "";
   const counted = paise(form.amount);
   const gap = tracked && has ? counted - expected : 0;
-  const cats = ctx.categories.filter((c) => c.is_active !== false);
-  const safe = ctx.model.safe;
-  const safeAfter =
-    gap < 0
-      ? ctx.previewSafe([
-          { type: "expense", amount: -gap, date: ctx.today, category_id: form.cat, payment_method: "cash" },
-        ])
-      : safe;
 
   const submit = () => {
     if (!has) return setError("Enter how much cash you have.");
     if (notWhole(counted)) return setError(CASH_WHOLE);
-    if (gap < 0 && !form.cat) return setError("Pick where the cash went.");
+    if (gap !== 0) return;
     save(
       () =>
         createClient().rpc("count_cash", {
           p_amount: counted,
           p_low: paise(form.low),
           p_today: ctx.today,
-          p_gap: gap,
-          p_category: gap < 0 ? form.cat : null,
         }),
       async () => {
         onClose();
-        await ctx.saved(
-          !tracked
-            ? `Cash in hand set to ${inr(counted)}`
-            : gap < 0
-              ? `Logged ${inr(-gap)} of cash spending`
-              : gap > 0
-                ? `Cash corrected by +${inr(gap)}`
-                : "Cash matches",
-        );
+        await ctx.saved(tracked ? "Cash matches" : `Cash in hand set to ${inr(counted)}`);
       },
     );
   };
+
+  if (entryDifference !== null) return renderDifferenceEntry(entryDifference, () => setEntryDifference(null), onClose);
+
+  if (fixing && settings) {
+    const entries = sinceCount(settings, ctx.transactions).filter((t) => t.type !== "cash_correction" && !t.paid_by);
+    return (
+      <FixEntriesDialog
+        open
+        onClose={() => setFixing(false)}
+        onSaved={onClose}
+        balance="cash"
+        gap={gap}
+        candidates={fixCandidates(entries, { asOf: ctx.earliest, earliest: ctx.earliest, today: ctx.today }, cashSign)}
+        byId={ctx.model.byId}
+        today={ctx.today}
+        cycleStart={ctx.period.startStr}
+        act={act}
+      />
+    );
+  }
 
   return (
     <Dialog
@@ -321,6 +348,7 @@ function CountDialog({
       error={error}
       onSubmit={submit}
       busy={busy}
+      disabled={gap !== 0}
       submitLabel={busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : tracked ? "Save count" : "Start tracking"}
     >
       {tracked && (
@@ -347,39 +375,30 @@ function CountDialog({
           />
         </div>
       </div>
-      {gap < 0 && (
-        <div className="flex flex-col gap-3 rounded-[14px] bg-warn-soft px-4 py-3.5">
-          <span id="cc-short" className="tabular text-sm font-semibold text-pretty text-ink">
-            {inr(-gap)} less than expected. Where did it go?
-          </span>
-          <div role="radiogroup" aria-labelledby="cc-short" className="flex flex-wrap gap-2">
-            {cats.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={form.cat === c.id}
-                onClick={() => set({ cat: c.id })}
-                className="h-9 cursor-pointer rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200"
-                style={{
-                  borderColor: form.cat === c.id ? "var(--ink)" : "var(--line-2)",
-                  background: form.cat === c.id ? "var(--ink)" : "transparent",
-                  color: form.cat === c.id ? "var(--bg)" : "var(--ink)",
-                }}
-              >
-                {c.name}
-              </button>
-            ))}
+      {gap !== 0 && (
+        <div className="flex flex-col gap-2.5">
+          <p role="status" className="tabular m-0 text-sm font-semibold text-warn">
+            {inr(Math.abs(gap))} {gap < 0 ? "less" : "more"} than expected.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setFixing(true)}
+              className={`${PILL} border-0 bg-ink font-bold text-bg`}
+            >
+              Fix old entries
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setEntryDifference(gap)}
+              className={`${PILL} border border-line-2 bg-transparent font-semibold text-ink hover:bg-tile-2`}
+            >
+              {gap < 0 ? "Log new expense" : "Record income"}
+            </button>
           </div>
-          <span className="text-[13px] text-pretty text-ink-2">
-            It’s logged as a cash expense called “Unrecorded cash spending”, so it counts against safe to spend.
-          </span>
         </div>
-      )}
-      {gap > 0 && (
-        <p className="tabular m-0 rounded-[14px] border border-line px-4 py-3.5 text-sm text-pretty text-ink-2">
-          {inr(gap)} more than expected. It’s added as a cash correction and doesn’t change safe to spend.
-        </p>
       )}
       {tracked && has && gap === 0 && (
         <p className="m-0 text-sm font-semibold text-lime-text">Matches what SaveFirst expected.</p>
@@ -401,7 +420,6 @@ function CountDialog({
           />
         </div>
       </div>
-      {gap < 0 && <Preview label="Safe to spend after" value={inr(safeAfter)} line={`was ${inr(safe)}`} />}
     </Dialog>
   );
 }

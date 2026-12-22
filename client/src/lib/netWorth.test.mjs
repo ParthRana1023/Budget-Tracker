@@ -77,11 +77,20 @@ test("cash in hand: forward from the count, backward to when tracking began, 0 b
     ...entries,
     { id: "c1", type: "expense", payment_method: "cash", amount: 300, date: "2026-10-22" },
     { id: "c2", type: "expense", payment_method: "cash", amount: 500, date: "2026-10-28" },
+    {
+      id: "c3",
+      type: "expense",
+      payment_method: "cash",
+      source: "cash_count_expense",
+      amount: 100,
+      date: "2026-10-23",
+    },
   ];
   const at = (/** @type {string} */ d) => netWorthOn({ ...input, settings: s, entries: e }, d);
-  assert.equal(at("2026-10-31").assets.cash, 1500);
+  assert.equal(at("2026-10-31").assets.cash, 1400);
   assert.equal(at("2026-10-31").assets.bank, 97000); // cash spending left the wallet, not the bank
   assert.equal(at("2026-10-20").assets.cash, 2300);
+  assert.equal(at("2026-10-24").assets.cash, 1900);
   assert.equal(at("2026-10-10").assets.cash, 0);
 });
 

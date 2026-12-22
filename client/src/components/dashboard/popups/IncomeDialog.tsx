@@ -45,6 +45,7 @@ export default function IncomeDialog({
   ctx,
   typed = "",
   draft,
+  receivedInCash = false,
   onClose,
   onSwitch,
 }: {
@@ -53,6 +54,7 @@ export default function IncomeDialog({
   typed?: string;
   /** A bank SMS credit (v10): name and date to start with, and the draft to mark logged. */
   draft?: BankCredit;
+  receivedInCash?: boolean;
   onClose: () => void;
   /** Opened from Add: the sheet shows Expense | Income tabs; switching passes the typed amount. */
   onSwitch?: (typed: string) => void;
@@ -62,7 +64,7 @@ export default function IncomeDialog({
   const keyboardOpen = useKeyboardInset() > 0;
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: typed,
-    type: (draft ? "other" : "salary") as IncomeType,
+    type: (draft || receivedInCash ? "other" : "salary") as IncomeType,
     name: draft?.payee ?? "",
     note: "",
     reimbursement: "",
@@ -71,7 +73,7 @@ export default function IncomeDialog({
     day: "",
     itemId: null as string | null,
     early: false,
-    cash: false,
+    cash: receivedInCash,
   });
   // Income can be typed in another currency (saved in base at this cycle's rate).
   const fx = useForeign(period.startStr, null, draft?.currency);

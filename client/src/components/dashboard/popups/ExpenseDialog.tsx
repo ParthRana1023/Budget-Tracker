@@ -11,7 +11,7 @@ import { init, plan, type SplitValue } from "@/lib/moneySplit.mjs";
 import { splitProblem } from "@/lib/split.mjs";
 import { splitFor, type RecSplit } from "@/lib/people.mjs";
 import Dialog from "../../ui/Dialog";
-import { SplitAllocation } from "../../MoneySplit";
+import { SplitAllocation, toggleSplitDestination } from "../../MoneySplit";
 import type { Category } from "../types";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
@@ -65,6 +65,7 @@ export type ExpensePrefill = {
   method?: PaymentMethod | null;
   cardId?: string | null;
   draft?: { id: string; key: string };
+  fromCashCount?: boolean;
 };
 const QUICK = [100, 250, 500, 1000, 2000];
 const LAST_METHOD_KEY = "sf-last-method";
@@ -111,6 +112,7 @@ export default function ExpenseDialog({
   onSwitch?: (typed: string) => void;
 }) {
   const { model, today, period } = ctx;
+  const fromCashCount = !!prefill.fromCashCount;
   const keyboardOpen = useKeyboardInset() > 0;
   const dragScroll = useDragScroll<HTMLDivElement>();
   const item = prefill.itemId ? ctx.recurringItems.find((r) => r.id === prefill.itemId) : undefined;
@@ -127,13 +129,15 @@ export default function ExpenseDialog({
     date: prefill.date ?? today,
     note: item?.name ?? prefill.note ?? "",
     payee: prefill.payee ?? "",
-    method: (itemThem
-      ? null
-      : item
-        ? (item.payment_method ?? DEFAULT_PAYMENT_METHOD)
-        : prefill.method !== undefined
-          ? (prefill.method ?? DEFAULT_PAYMENT_METHOD)
-          : (lastMethod(ctx.transactions) ?? DEFAULT_PAYMENT_METHOD)) as PaymentMethod | null,
+    method: (fromCashCount
+      ? "cash"
+      : itemThem
+        ? null
+        : item
+          ? (item.payment_method ?? DEFAULT_PAYMENT_METHOD)
+          : prefill.method !== undefined
+            ? (prefill.method ?? DEFAULT_PAYMENT_METHOD)
+            : (lastMethod(ctx.transactions) ?? DEFAULT_PAYMENT_METHOD)) as PaymentMethod | null,
     goal: prefill.fromGoal ?? null,
     repeat: !!prefill.repeat && !item,
     day: "",
@@ -183,6 +187,15 @@ export default function ExpenseDialog({
   // Only your share counts toward safe to spend and the category (decision H).
   const counted = form.other ? external.mine : oweOn ? Math.max(0, owed.sp.mine) : amount;
   const splitOn = canSplit && !!form.split;
+  const splitCategories = splitOn ? form.split : null;
+  const splitFull = (splitCategories?.dests.length ?? 0) >= 5;
+  const categorySelected = (id: string) =>
+    splitCategories ? splitCategories.dests.includes(id) : form.categoryId === id;
+  const selectCategory = (id: string) => {
+    if (splitCategories) {
+      if (!splitFull || categorySelected(id)) set({ split: toggleSplitDestination(splitCategories, amount, id) });
+    } else set({ categoryId: id });
+  };
   const parts = splitOn
     ? Object.entries(plan(form.split, amount)).map(([category_id, amount]) => ({ category_id, amount }))
     : [];
@@ -344,6 +357,7 @@ export default function ExpenseDialog({
               card_id,
               ...typed.original,
               ...owedCols,
+              ...(fromCashCount && { source: "cash_count_expense" }),
               // Logged from a bank SMS: a second copy of the same SMS is then a duplicate.
               ...(draft && { source: "sms", external_id: `sms:${draft.key}` }),
             })
@@ -444,7 +458,7 @@ export default function ExpenseDialog({
   };
 
   const tile = (c: Category) => {
-    const sel = form.categoryId === c.id,
+    const sel = categorySelected(c.id),
       s = spent(c),
       limit = Number(c.monthly_limit);
     const sub =
@@ -468,8 +482,9 @@ export default function ExpenseDialog({
         key={c.id}
         type="button"
         aria-pressed={sel}
-        onClick={() => set({ categoryId: c.id })}
-        className="flex min-h-[54px] cursor-pointer flex-col items-start justify-center gap-px rounded-xl border px-3 py-2 text-left transition-[border-color,background,transform] duration-200 active:scale-[.97]"
+        disabled={splitFull && !sel}
+        onClick={() => selectCategory(c.id)}
+        className="flex min-h-[54px] cursor-pointer flex-col items-start justify-center gap-px rounded-xl border px-3 py-2 text-left transition-[border-color,background,transform] duration-200 active:scale-[.97] disabled:cursor-default disabled:opacity-40"
         style={{
           borderColor: sel ? "var(--lime)" : "var(--line)",
           background: sel ? "var(--lime-soft)" : "transparent",
@@ -484,13 +499,15 @@ export default function ExpenseDialog({
     );
   };
   const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,132px),1fr))] gap-1.5";
-  const catInfo = !cat
-    ? "Pick one"
-    : cat.type === "flexible"
-      ? Number(cat.monthly_limit)
-        ? `${inr(spent(cat))} of ${inr(Number(cat.monthly_limit))} used`
-        : "No limit set"
-      : `${inr(spent(cat))} of ${inr(Number(cat.monthly_limit))} paid`;
+  const catInfo = splitOn
+    ? "Pick 2–5 categories"
+    : !cat
+      ? "Pick one"
+      : cat.type === "flexible"
+        ? Number(cat.monthly_limit)
+          ? `${inr(spent(cat))} of ${inr(Number(cat.monthly_limit))} used`
+          : "No limit set"
+        : `${inr(spent(cat))} of ${inr(Number(cat.monthly_limit))} paid`;
 
   return (
     <Dialog
@@ -590,14 +607,15 @@ export default function ExpenseDialog({
           className="-mx-[26px] hidden gap-1.5 overflow-x-auto px-[26px] pt-0.5 pb-1 [scrollbar-width:none] max-[720px]:flex max-[640px]:-mx-[18px] max-[640px]:px-[18px] [&::-webkit-scrollbar]:hidden"
         >
           {[...model.flex, ...model.fixed].map((c) => {
-            const sel = form.categoryId === c.id;
+            const sel = categorySelected(c.id);
             return (
               <button
                 key={c.id}
                 type="button"
                 aria-pressed={sel}
-                onClick={() => set({ categoryId: c.id })}
-                className="flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-[border-color,background] duration-200 active:scale-[.96]"
+                disabled={splitFull && !sel}
+                onClick={() => selectCategory(c.id)}
+                className="flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-[border-color,background] duration-200 active:scale-[.96] disabled:cursor-default disabled:opacity-40"
                 style={{
                   borderColor: sel ? "var(--lime)" : "var(--line)",
                   background: sel ? "var(--lime-soft)" : "transparent",
@@ -614,7 +632,7 @@ export default function ExpenseDialog({
             );
           })}
         </div>
-        <div className="flex flex-col gap-3 max-[720px]:hidden">
+        <div role="group" aria-label="Category" className="flex flex-col gap-3 max-[720px]:hidden">
           <span className="font-serif text-[17px] text-ink-2 italic">Flexible</span>
           <div className={grid}>{model.flex.map(tile)}</div>
           <span className="pt-1 font-serif text-[17px] text-ink-2 italic">Fixed bills</span>
@@ -654,8 +672,7 @@ export default function ExpenseDialog({
             options={[...model.flex, ...model.fixed].map(({ id, name }) => ({ key: id, label: name }))}
             value={form.split!}
             onChange={(split) => set({ split })}
-            heading="Pick up to five categories"
-            max={5}
+            showChoices={false}
             formatAmount={formatTrimmed}
             status={amount > 0 ? (categorySplitError ?? "Adds up to the total") : "Enter the total first"}
             invalid={amount > 0 && !!categorySplitError}
@@ -663,7 +680,7 @@ export default function ExpenseDialog({
         </div>
       )}
 
-      {!form.itemId && !goal && !prefill.draft && !prefill.repeat && (
+      {!fromCashCount && !form.itemId && !goal && !prefill.draft && !prefill.repeat && (
         <WhoPaid
           other={form.other}
           onChange={(other) => set({ other, ...(other && { repeat: false, split: null }) })}
@@ -685,7 +702,8 @@ export default function ExpenseDialog({
           }
         />
       )}
-      {!itemThem && !form.other && (
+      {fromCashCount && <span className="eyebrow">Paid with cash</span>}
+      {!fromCashCount && !itemThem && !form.other && (
         <MethodPicker
           id="ex-method"
           value={form.method}
@@ -749,7 +767,7 @@ export default function ExpenseDialog({
           />
         </SwitchRow>
       )}
-      {!form.itemId && !goal && !form.other && (
+      {!fromCashCount && !form.itemId && !goal && !form.other && (
         <SwitchRow
           title="Repeat every month"
           sub="Rent, subscriptions, EMIs"

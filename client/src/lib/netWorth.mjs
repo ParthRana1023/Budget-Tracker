@@ -70,9 +70,11 @@ function cashOn(/** @type {any} */ settings, /** @type {any[]} */ entries, /** @
     );
   const later = new Set(sinceCount(settings, entries));
   return Math.round(
-    entries
-      .filter((t) => t.date > date && !later.has(t))
-      .reduce((c, t) => c - cashSign(t) * Number(t.amount), Number(settings.cash_amount)),
+    entries.reduce((cash, entry) => {
+      const movement = cashSign(entry) * Number(entry.amount);
+      if (later.has(entry)) return entry.date <= date ? cash + movement : cash;
+      return entry.date > date ? cash - movement : cash;
+    }, Number(settings.cash_amount)),
   );
 }
 

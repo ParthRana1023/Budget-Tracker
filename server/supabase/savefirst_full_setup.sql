@@ -10516,4 +10516,249 @@ grant execute on function public.confirm_bank_credit(uuid, jsonb), public.undo_b
 alter table public.credit_cards add column if not exists reminder_day smallint
   check (reminder_day between 1 and 31);
 
+-- ================================================================ 20270116000000_fix_transaction_split_ambiguity.sql
+-- Refresh the split trigger for databases that applied the original ledger tools migration.
+-- That version used e as both a PL/pgSQL variable and a JSON element alias.
+create or replace function public.transaction_split()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_e jsonb;
+  v_parts jsonb := '[]'::jsonb;
+  v_n int;
+  v_i int := 0;
+  v_used bigint := 0;
+  v_a bigint;
+begin
+  if tg_op = 'UPDATE' and new.split is not null and new.split is not distinct from old.split then
+    if new.type <> 'expense' or coalesce(new.from_reserve, false) or new.category_id is distinct from old.category_id then
+      new.split := null;
+    elsif new.amount <> old.amount then
+      v_n := jsonb_array_length(new.split);
+      for v_e in select x from jsonb_array_elements(new.split) x loop
+        v_i := v_i + 1;
+        v_a := case when v_i = v_n then new.amount - v_used
+                    else floor((v_e->>'amount')::numeric * new.amount / old.amount)::bigint end;
+        v_used := v_used + v_a;
+        v_parts := v_parts || jsonb_build_array(jsonb_set(v_e, '{amount}', to_jsonb(v_a)));
+      end loop;
+      new.split := v_parts;
+    end if;
+  end if;
+  if new.split is not null and jsonb_typeof(new.split) = 'array' then
+    if exists (
+      select 1 from jsonb_array_elements(new.split) e
+       where not exists (select 1 from categories c
+                          where c.id::text = e->>'category_id' and c.user_id = new.user_id)
+    ) then
+      raise exception 'Category not found';
+    end if;
+    new.category_id := (new.split->0->>'category_id')::uuid;
+  end if;
+  return new;
+end;
+$$;
+
+-- ================================================================ 20270117000000_cash_shortfall_ledger_balance.sql
+-- Store the wallet balance before booking the shortfall. The expense then changes
+-- cash through the ledger, including when it is deleted or restored by Undo.
+
+-- Move the most recent shortfall on each last count out of its existing snapshot.
+-- Cash stays at the counted amount while the expense exists.
+with latest_shortfall as (
+  select distinct on (s.user_id) s.user_id, t.id, t.amount, t.base_currency
+    from public.user_settings s
+    join public.transactions t on t.user_id = s.user_id and t.date = s.cash_as_of
+   where t.type = 'expense' and t.payment_method = 'cash' and t.trip_id is null
+     and t.note = 'Unrecorded cash spending' and t.source = 'manual'
+   order by s.user_id, t.created_at desc, t.id desc
+)
+update public.user_settings s
+   set cash_amount = s.cash_amount + t.amount,
+       cash_seen = array_remove(s.cash_seen, t.id)
+  from latest_shortfall t
+ where s.user_id = t.user_id and t.id = any(s.cash_seen) and t.base_currency = s.currency;
+
+create or replace function public.count_cash(p_amount bigint, p_low bigint, p_today date, p_gap bigint default 0,
+                                             p_category uuid default null)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_from date;
+  v_id uuid;
+begin
+  if v_user is null then raise exception 'Not authenticated'; end if;
+  if p_amount is null or p_amount < 0 then raise exception 'Enter how much cash you have.'; end if;
+  if p_low is not null and p_low < 0 then raise exception 'Enter a reminder amount of 0 or more.'; end if;
+  -- current_date is UTC: one day of slack either way for the user's own today.
+  if p_today is null or p_today > current_date + 1 or p_today < current_date - 1 then
+    raise exception 'A count is for today.';
+  end if;
+  select cash_from into v_from from public.user_settings where user_id = v_user for update;
+  if not found then raise exception 'Settings not found'; end if;
+  if v_from is null and coalesce(p_gap, 0) <> 0 then raise exception 'Start tracking your cash first.'; end if;
+
+  if p_gap < 0 then
+    if p_category is null or not exists (select 1 from public.categories where id = p_category and user_id = v_user) then
+      raise exception 'Pick where the cash went.';
+    end if;
+    insert into public.transactions (user_id, type, amount, date, note, category_id, payment_method)
+    values (v_user, 'expense', -p_gap, p_today, 'Unrecorded cash spending', p_category, 'cash')
+    returning id into v_id;
+  elsif p_gap > 0 then
+    insert into public.transactions (user_id, type, amount, date, note)
+    values (v_user, 'cash_correction', p_gap, p_today, 'Cash correction')
+    returning id into v_id;
+  end if;
+
+  update public.user_settings
+     set cash_amount = case when p_gap < 0 then p_amount - p_gap else p_amount end,
+         cash_as_of = p_today, cash_from = coalesce(cash_from, p_today),
+         cash_seen = coalesce((
+           select array_agg(id) from public.transactions
+            where user_id = v_user and date = p_today
+              and id is distinct from (case when p_gap < 0 then v_id end)
+         ), '{}'),
+         cash_low = coalesce(p_low, cash_low), updated_at = now()
+   where user_id = v_user;
+  return v_id;
+end;
+$$;
+
+-- ================================================================ 20270118000000_cash_count_expenses.sql
+-- Expenses logged from Count my cash stay reversible after saving that count.
+create or replace function public.count_cash(p_amount bigint, p_low bigint, p_today date, p_gap bigint default 0,
+                                             p_category uuid default null)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_from date;
+  v_currency text;
+  v_seen uuid[];
+  v_shortfalls bigint;
+  v_id uuid;
+begin
+  if v_user is null then raise exception 'Not authenticated'; end if;
+  if p_amount is null or p_amount < 0 then raise exception 'Enter how much cash you have.'; end if;
+  if p_low is not null and p_low < 0 then raise exception 'Enter a reminder amount of 0 or more.'; end if;
+  -- current_date is UTC: one day of slack either way for the user's own today.
+  if p_today is null or p_today > current_date + 1 or p_today < current_date - 1 then
+    raise exception 'A count is for today.';
+  end if;
+  select cash_from, currency into v_from, v_currency from public.user_settings where user_id = v_user for update;
+  if not found then raise exception 'Settings not found'; end if;
+  if v_from is null and coalesce(p_gap, 0) <> 0 then raise exception 'Start tracking your cash first.'; end if;
+
+  if p_gap < 0 then
+    if p_category is null or not exists (select 1 from public.categories where id = p_category and user_id = v_user) then
+      raise exception 'Pick where the cash went.';
+    end if;
+    insert into public.transactions (user_id, type, amount, date, note, category_id, payment_method)
+    values (v_user, 'expense', -p_gap, p_today, 'Unrecorded cash spending', p_category, 'cash')
+    returning id into v_id;
+  elsif p_gap > 0 then
+    insert into public.transactions (user_id, type, amount, date, note)
+    values (v_user, 'cash_correction', p_gap, p_today, 'Cash correction')
+    returning id into v_id;
+  end if;
+
+  -- Keep reconciliation expenses as ledger movements after the count baseline.
+  select coalesce(array_agg(id) filter (where not shortfall), '{}'),
+         coalesce(sum(amount) filter (where shortfall), 0)
+    into v_seen, v_shortfalls
+    from (
+      select t.id, t.amount,
+             t.id is not distinct from (case when p_gap < 0 then v_id end)
+             or (t.source = 'cash_count' and t.type = 'expense' and t.payment_method is not distinct from 'cash'
+                 and t.paid_by is null and t.base_currency = v_currency) as shortfall
+        from public.transactions t
+       where t.user_id = v_user and t.date = p_today
+    ) entries;
+
+  update public.user_settings
+     set cash_amount = p_amount + v_shortfalls,
+         cash_as_of = p_today, cash_from = coalesce(cash_from, p_today),
+         cash_seen = v_seen,
+         cash_low = coalesce(p_low, cash_low), updated_at = now()
+   where user_id = v_user;
+  return v_id;
+end;
+$$;
+
+-- ================================================================ 20270119000000_backdated_cash_count_expenses.sql
+-- Keep backdated cash reconciliation expenses in the ledger portion of the wallet balance.
+create or replace function public.count_cash(p_amount bigint, p_low bigint, p_today date, p_gap bigint default 0,
+                                             p_category uuid default null)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_from date;
+  v_currency text;
+  v_seen uuid[];
+  v_shortfalls bigint;
+  v_id uuid;
+begin
+  if v_user is null then raise exception 'Not authenticated'; end if;
+  if p_amount is null or p_amount < 0 then raise exception 'Enter how much cash you have.'; end if;
+  if p_low is not null and p_low < 0 then raise exception 'Enter a reminder amount of 0 or more.'; end if;
+  -- current_date is UTC: one day of slack either way for the user's own today.
+  if p_today is null or p_today > current_date + 1 or p_today < current_date - 1 then
+    raise exception 'A count is for today.';
+  end if;
+  select cash_from, currency into v_from, v_currency from public.user_settings where user_id = v_user for update;
+  if not found then raise exception 'Settings not found'; end if;
+  if v_from is null and coalesce(p_gap, 0) <> 0 then raise exception 'Start tracking your cash first.'; end if;
+
+  if p_gap < 0 then
+    if p_category is null or not exists (select 1 from public.categories where id = p_category and user_id = v_user) then
+      raise exception 'Pick where the cash went.';
+    end if;
+    insert into public.transactions (user_id, type, amount, date, note, category_id, payment_method)
+    values (v_user, 'expense', -p_gap, p_today, 'Unrecorded cash spending', p_category, 'cash')
+    returning id into v_id;
+  elsif p_gap > 0 then
+    insert into public.transactions (user_id, type, amount, date, note)
+    values (v_user, 'cash_correction', p_gap, p_today, 'Cash correction')
+    returning id into v_id;
+  end if;
+
+  -- Keep reconciliation expenses as ledger movements after the count baseline.
+  select coalesce(array_agg(id) filter (where not shortfall), '{}'),
+         coalesce(sum(amount) filter (where shortfall), 0)
+    into v_seen, v_shortfalls
+    from (
+      select t.id, t.amount,
+             t.id is not distinct from (case when p_gap < 0 then v_id end)
+             or (t.source in ('cash_count', 'cash_count_expense') and t.type = 'expense'
+                 and t.payment_method is not distinct from 'cash' and t.paid_by is null
+                 and t.base_currency = v_currency) as shortfall
+        from public.transactions t
+       where t.user_id = v_user and t.date <= p_today
+         and (t.date = p_today or t.source = 'cash_count_expense')
+    ) entries;
+
+  update public.user_settings
+     set cash_amount = p_amount + v_shortfalls,
+         cash_as_of = p_today, cash_from = coalesce(cash_from, p_today),
+         cash_seen = v_seen,
+         cash_low = coalesce(p_low, cash_low), updated_at = now()
+   where user_id = v_user;
+  return v_id;
+end;
+$$;
+
 commit;

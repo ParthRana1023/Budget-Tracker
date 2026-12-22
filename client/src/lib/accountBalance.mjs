@@ -102,25 +102,26 @@ export function bankGap(s, entries, extra = 0) {
  * base aren't listed (their amount here is a conversion). Newest first.
  * @template {Entry} T
  * @param {T[]} entries @param {{ asOf: string, earliest: string, today: string }} o
+ * @param {(entry: T) => number} [sign]
  * @returns {T[]}
  */
-export function fixCandidates(entries, { asOf, earliest, today }) {
+export function fixCandidates(entries, { asOf, earliest, today }, sign = bankSign) {
   const from = asOf > earliest ? asOf : earliest;
   return entries
-    .filter((t) => bankSign(t) !== 0 && !t.recorded_currency && t.date >= from && t.date <= today)
+    .filter((t) => sign(t) !== 0 && !t.recorded_currency && t.date >= from && t.date <= today)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 /** What changing an entry to `amount` does to the balance. @param {Entry} t @param {number} amount */
-export const fixEffect = (t, amount) => bankSign(t) * (amount - Number(t.amount));
+export const fixEffect = (t, amount, sign = bankSign) => sign(t) * (amount - Number(t.amount));
 
 /**
  * The amount that covers what's left of the gap on this entry (its own amount if that would go
  * to zero or below).
  * @param {Entry} t @param {number} left gap still to fix
  */
-export function suggestFix(t, left) {
-  const v = Number(t.amount) + bankSign(t) * left;
+export function suggestFix(t, left, sign = bankSign) {
+  const v = Number(t.amount) + sign(t) * left;
   return v > 0 ? v : Number(t.amount);
 }
 

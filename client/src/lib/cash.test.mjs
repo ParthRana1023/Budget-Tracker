@@ -53,6 +53,14 @@ test("a replaced cash reimbursement already in the count does not move the walle
   assert.equal(cashInHand(counted, [original, replacement]), s.cash_amount - replacement.amount);
 });
 
+test("a backdated reconciliation expense moves only the wallet until included in a snapshot", () => {
+  const expense = { ...entries[2], source: "cash_count_expense" };
+  assert.equal(cashInHand(s, [expense]), s.cash_amount - expense.amount);
+  assert.equal(cashInHand({ ...s, cash_seen: [expense.id] }, [expense]), s.cash_amount);
+  assert.equal(cashInHand(s, [{ ...expense, source: "cash_count" }]), s.cash_amount);
+  assert.deepEqual(bankEntries([expense], s), []);
+});
+
 test("bankEntries: from cash_from on, cash spending and income leave the bank alone; withdrawals hit it", () => {
   const ids = bankEntries(entries, s).map((t) => t.id);
   assert.deepEqual(ids, ["old", "w", "c", "u", "b"]);

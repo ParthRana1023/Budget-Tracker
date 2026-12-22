@@ -306,13 +306,15 @@ export default function Dialog({
               aria-label="Discard changes"
               className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm"
             >
-              <span className="flex-[1_1_200px] font-semibold text-warn">Discard what you’ve entered?</span>
-              <Button variant="ink" size="sm" onClick={onClose}>
-                Discard
-              </Button>
-              <Button variant="ghost" size="sm" className="px-3" onClick={() => setDiscard(false)}>
-                Keep editing
-              </Button>
+              <span className="min-w-0 flex-auto font-semibold text-warn">Discard what you’ve entered?</span>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <Button variant="ghost" size="sm" className="px-3" onClick={() => setDiscard(false)}>
+                  Keep editing
+                </Button>
+                <Button variant="ink" size="sm" onClick={onClose}>
+                  Discard
+                </Button>
+              </div>
             </div>
           )}
           {/* No hint: just a spacer that pushes the buttons right, so a long label fits on one row. */}

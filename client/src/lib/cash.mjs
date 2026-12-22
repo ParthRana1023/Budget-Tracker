@@ -5,7 +5,8 @@
 import { replacementPaymentIds } from "./ledgerPayments.mjs";
 
 /**
- * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null }} Entry
+ * @typedef {{ id: string, type: string, amount: number, date: string, payment_method?: string | null,
+ *   source?: string | null, paid_by?: string | null }} Entry
  * @typedef {{ cash_amount?: number | null, cash_as_of?: string | null, cash_from?: string | null,
  *   cash_seen?: string[] | null, cash_low?: number | null,
  *   cash_check_payments?: import("./ledgerPayments.mjs").CheckedPayment[] | null }} CashSettings
@@ -21,8 +22,12 @@ export function cashSign(t) {
 /** True once a first count has been saved. @param {CashSettings | null | undefined} s */
 export const cashTracked = (s) => s?.cash_amount != null && !!s.cash_as_of;
 
+/** @param {Entry} t */
+const cashCountExpense = (t) =>
+  t.source === "cash_count_expense" && t.type === "expense" && t.payment_method === "cash" && !t.paid_by;
+
 /**
- * Entries the last count doesn't include: dated after it, or on its day and not in it.
+ * Entries that move cash separately from the last count, including backdated shortfalls.
  * @template {Entry} T @param {CashSettings} s @param {T[]} entries @returns {T[]}
  */
 export function sinceCount(s, entries) {
@@ -32,7 +37,7 @@ export function sinceCount(s, entries) {
     const counted = entries.filter((row) => row.date === asOf && row.payment_method === "cash");
     for (const id of replacementPaymentIds(s.cash_check_payments, counted, seen)) seen.add(id);
   }
-  return entries.filter((t) => t.date > asOf || (t.date === asOf && !seen.has(t.id)));
+  return entries.filter((t) => t.date > asOf || ((t.date === asOf || cashCountExpense(t)) && !seen.has(t.id)));
 }
 
 /** Cash in hand now; null until tracked. @param {CashSettings | null | undefined} s @param {Entry[]} entries */
@@ -47,8 +52,8 @@ export const cashSpentSince = (s, entries) =>
 
 /**
  * The entries that can move the bank (accountBalance.mjs). From the day cash tracking started, cash
- * spending and cash income stay in the wallet (D5); a withdrawal is what leaves the bank. Earlier
- * entries are unchanged.
+ * spending and cash income stay in the wallet. Backdated cash-count expenses also stay in the
+ * wallet, even if dated before tracking began.
  * @template {Entry} T @param {T[]} entries @param {CashSettings | null | undefined} s @returns {T[]}
  */
 export function bankEntries(entries, s) {
@@ -57,7 +62,7 @@ export function bankEntries(entries, s) {
   return entries.filter(
     (t) =>
       !(
-        t.date >= from &&
+        (t.date >= from || cashCountExpense(t)) &&
         t.payment_method === "cash" &&
         cashSign(t) !== 0 &&
         t.type !== "cash_withdrawal" &&

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { asAdmin, openLogExpense, openRecordIncome, setUpAccount, show } from "./helpers";
 
 // Handoff v6 §2, §4, §5: cash in hand. Start tracking, withdraw, spend and receive cash, then a
-// count that comes up short logs the gap as a cash expense; a low reminder shows on the tile.
+// count can reconcile shortfalls and surpluses through regular cash entries.
 
 const tile = (page: Page) => page.getByRole("region", { name: "Cash in hand" });
 const bank = (page: Page) => page.getByRole("region", { name: "Account balance" });
@@ -86,25 +86,87 @@ test("cash in hand: start, withdraw, cash spending and income, a short count, lo
   await expect(dialog).toHaveCount(0);
   await expect(tile(page)).toContainText("₹2,380");
 
-  // Count: ₹730 short, logged in a category; reminder raised above what's left.
+  // Count: ₹730 short. Fix part by editing an old cash expense, then log the rest.
   await tile(page).getByRole("button", { name: "Count my cash" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Expected ₹2,380");
   await dialog.getByLabel("Cash in your wallet now").fill("1650");
-  await expect(dialog).toContainText("₹730 less than expected. Where did it go?");
-  await dialog.getByRole("button", { name: "Save count" }).click();
-  await expect(dialog).toContainText("Pick where the cash went.");
-  await dialog.getByRole("radio", { name: "Groceries" }).click();
-  await expect(dialog.getByRole("status").filter({ hasText: "Safe to spend after" })).toBeVisible();
+  await expect(dialog).toContainText("₹730 less than expected.");
+  await dialog.getByRole("button", { name: "Fix old entries" }).click();
+  await expect(dialog.getByRole("heading", { name: "Fix old entries" })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: /Groceries.*₹1,620/ }).click();
+  await expect(dialog.getByLabel("Correct amount")).toHaveValue("2,350");
+  await expect(dialog.getByRole("status").filter({ hasText: "Matches your cash count" })).toBeVisible();
+  await dialog.getByLabel("Correct amount").fill("1720");
+  await expect(dialog).toContainText("Takes ₹100 from your balance");
+  await dialog.getByRole("button", { name: "Save 1 change" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tile(page)).toContainText("₹2,280");
+  await tile(page).getByRole("button", { name: "Count my cash" }).click();
+  await dialog.getByLabel("Cash in your wallet now").fill("1650");
+  await expect(dialog).toContainText("₹630 less than expected.");
+  await expect(dialog.getByRole("button", { name: "Save count" })).toBeDisabled();
+  await expect(dialog.getByRole("radio", { name: "Groceries" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Log new expense" }).click();
+  await expect(dialog.getByRole("heading", { name: "Log expense" })).toBeVisible();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("630");
+  await expect(dialog.getByText("Paid with cash", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: /^Groceries/ }).click();
+  const now = new Date();
+  const lastCycle = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 10));
+  await dialog.getByRole("button", { name: /^Choose date,/ }).click();
+  const calendar = page.getByRole("dialog", { name: "Date: choose a date" });
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  await calendar.getByRole("button", { name: /\b10 .*last cycle/ }).click();
+  await dialog.getByRole("button", { name: /^Log ₹630/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tile(page)).toContainText("₹1,650");
+  const { data: backdated } = await admin
+    .from("transactions")
+    .select("date")
+    .eq("user_id", userId)
+    .eq("source", "cash_count_expense")
+    .single();
+  expect(backdated?.date).toBe(lastCycle);
+  await tile(page).getByRole("button", { name: "Count my cash" }).click();
+  await dialog.getByLabel("Cash in your wallet now").fill("1650");
   await dialog.getByLabel("Remind me when cash drops below").fill("2000");
+  await expect(dialog).toContainText("Matches what SaveFirst expected.");
   await dialog.getByRole("button", { name: "Save count" }).click();
-  await expect(toast(page, "Logged ₹730 of cash spending")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   await expect(tile(page)).toContainText("₹1,650");
   await expect(tile(page)).toContainText("Running low. Below your ₹2,000 reminder.");
   await expect(bank(page)).toContainText("₹8,000");
 
-  // Ledger: the withdrawal is a transfer, found by the Cash filter; the gap is a cash expense.
+  await tile(page).getByRole("button", { name: "Count my cash" }).click();
+  await dialog.getByLabel("Cash in your wallet now").fill("1850");
+  await expect(dialog).toContainText("₹200 more than expected.");
+  await dialog.getByRole("button", { name: "Record income" }).click();
+  await expect(dialog.getByRole("heading", { name: "Record income" })).toBeVisible();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("200");
+  await expect(dialog.getByRole("radio", { name: "Other income" })).toBeChecked();
+  await expect(dialog.getByRole("switch", { name: "Received in cash" })).toBeChecked();
+  await dialog.getByRole("button", { name: /^Save ₹200/ }).click();
+  await expect(dialog).toContainText("Matches what SaveFirst expected.");
+  await dialog.getByRole("button", { name: "Save count" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tile(page)).toContainText("₹1,850");
+  await expect(bank(page)).toContainText("₹8,000");
+
   await show(page, "Ledger");
   await expect(page.getByRole("button", { name: /^Edit ATM withdrawal, ⇄ ₹2,000/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Edit Unrecorded cash spending, − ₹730/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Edit Groceries, − ₹1,720/ })).toBeVisible();
+  const lastCycleSection = page.locator("#ledger-body").getByRole("button", { name: /, last cycle\./ });
+  if ((await lastCycleSection.getAttribute("aria-expanded")) === "false") await lastCycleSection.click();
+  const reconciliation = page.getByRole("button", { name: /^Edit Groceries, − ₹630/ });
+  await reconciliation.click();
+  await page.getByRole("dialog", { name: "Edit entry" }).getByRole("button", { name: "Delete this entry" }).click();
+  const deleted = toast(page, "Deleted Groceries");
+  await expect(deleted).toBeVisible();
+  await expect(reconciliation).toHaveCount(0);
+  await show(page, "Home");
+  await expect(tile(page)).toContainText("₹2,480");
+  await expect(bank(page)).toContainText("₹8,000");
+  await deleted.getByRole("button", { name: "Undo" }).click();
+  await expect(tile(page)).toContainText("₹1,850");
 });

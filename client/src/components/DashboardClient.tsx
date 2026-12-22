@@ -1537,7 +1537,23 @@ export default function DashboardClient(props: DashboardClientProps) {
                       ask={askBalance}
                       onAsked={() => setAskBalance(false)}
                     />
-                    <CashInHand ctx={popupCtx} settings={settings} />
+                    <CashInHand
+                      ctx={popupCtx}
+                      settings={settings}
+                      act={act}
+                      renderDifferenceEntry={(difference, onClose, onSaved) =>
+                        difference < 0 ? (
+                          <ExpenseDialog
+                            ctx={popupCtx}
+                            prefill={{ amount: -difference, fromCashCount: true }}
+                            onClose={onClose}
+                            onSaved={onSaved}
+                          />
+                        ) : (
+                          <IncomeDialog ctx={popupCtx} typed={toField(difference)} receivedInCash onClose={onClose} />
+                        )
+                      }
+                    />
                   </TileGroup>
                   <TileGroup title="Money elsewhere" sub="Invested or owed">
                     <InvestmentsCard
