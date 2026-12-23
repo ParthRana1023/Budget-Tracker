@@ -72,9 +72,9 @@ export default function SafeToSpend({
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
   const investedW = Math.min(Math.max(0, invested), Math.max(0, model.bar.savings));
-  const debtBar: Array<[number, string]> = breakdown.debt > 0 ? [[breakdown.debt, "var(--debt)"]] : [];
+  const debtBar: Array<[number, string]> = outstandingDebt > 0 ? [[outstandingDebt, "var(--debt)"]] : [];
   const debtLegend: Array<[string, string, string]> =
-    breakdown.debt > 0 ? [["var(--debt)", "Debt", inr(breakdown.debt)]] : [];
+    outstandingDebt > 0 ? [["var(--debt)", "Debt", inr(outstandingDebt)]] : [];
   const bar: Array<[number, string]> = [
     [model.bar.savings - investedW, "var(--savings)"],
     [investedW, "var(--investment-chart)"],
@@ -83,7 +83,7 @@ export default function SafeToSpend({
     [breakdown.spent, "var(--spent)"],
     [model.bar.safe, "var(--available)"],
   ];
-  // Income can be below the parts (none recorded yet, or overspent): scale to whichever is bigger.
+  // Outstanding debt can span cycles, so the displayed amounts can exceed this cycle's income.
   const base = Math.max(
     model.income,
     bar.reduce((s, [v]) => s + Math.max(0, v), 0),
@@ -110,19 +110,15 @@ export default function SafeToSpend({
         >
           <CountUp value={toMajor(model.safe)} />
         </span>
+        {model.cardDebtCarry > 0 && (
+          <span className="tabular text-sm font-semibold text-ink-2">
+            <span className="text-debt">{inr(model.cardDebtCarry)}</span> in card debt carried over
+          </span>
+        )}
         {carriedFrom && model.carryIn > 0 && (
           <span className="tabular text-sm font-semibold text-ink-2">
             Includes {inr(model.carryIn)} carried from {carriedFrom}
           </span>
-        )}
-        {model.cardDebtCarry > 0 && (
-          <span className="tabular text-sm font-semibold text-ink-2">
-            <span className="text-debt">{inr(model.cardDebtCarry)}</span> set aside for card debt carried into this
-            cycle
-          </span>
-        )}
-        {outstandingDebt > 0 && (
-          <span className="tabular text-sm text-ink-2">{inr(outstandingDebt)} total debt outstanding</span>
         )}
         {onLastCycle && lc !== 0 && (
           <button
@@ -177,11 +173,8 @@ export default function SafeToSpend({
             ["var(--spent)", "Spent", inr(breakdown.spent)],
             ["var(--available)", "Safe", inr(model.safe)],
           ]}
-        >
-          <span>
-            of <strong className="font-semibold text-ink">{inr(model.income)}</strong> income
-          </span>
-        </Legend>
+        />
+        <span className="tabular text-[13px] text-muted">Income this cycle {inr(model.income)}</span>
       </div>
     </Reveal>
   );

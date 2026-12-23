@@ -179,12 +179,12 @@ test("older card debt is set aside before payment, and paying it only moves the 
   const tile = page.getByRole("region", { name: "Card bill · Carry-over Visa" });
   const bank = page.getByRole("region", { name: "Account balance" });
   const safe = page.getByTestId("safe-to-spend");
-  await expect(page.getByText("₹10,000 set aside for card debt carried into this cycle")).toBeVisible();
-  const debtLegend = page.getByText("Debt ₹10,000", { exact: true });
+  const carryover = page.getByText("₹10,000 in card debt carried over", { exact: true });
+  await expect(carryover).toBeVisible();
+  const debtLegend = page.getByText("Debt ₹10,500", { exact: true });
   await expect(debtLegend).toBeVisible();
-  await expect(debtLegend.locator("[aria-hidden]")).toHaveAttribute("style", /var\(--warn\)/);
-  await expect(page.getByText(/^Spent ₹/).locator("[aria-hidden]")).toHaveAttribute("style", /var\(--danger\)/);
-  await expect(page.getByText("₹10,500 total debt outstanding", { exact: true })).toBeVisible();
+  await expect(debtLegend.locator("[aria-hidden]")).toHaveAttribute("style", /var\(--debt\)/);
+  await expect(page.getByText(/^Spent ₹/).locator("[aria-hidden]")).toHaveAttribute("style", /var\(--spent\)/);
   await expect(page.getByText(/^Bills ₹/)).toBeVisible();
   await expect(tile).toContainText("₹10,500");
   await expect(bank).toContainText("₹60,000");
@@ -197,6 +197,8 @@ test("older card debt is set aside before payment, and paying it only moves the 
   await expect(payment).toHaveCount(0);
   await expect(bank).toContainText("₹59,000");
   await expect(tile).toContainText("₹9,500");
+  await expect(carryover).toBeVisible();
+  await expect(page.getByText("Debt ₹9,500", { exact: true })).toBeVisible();
   await expect(safe).toHaveText(before ?? "");
   await show(page, "Reports");
   await page.getByRole("tab", { name: "Plan ahead" }).click();

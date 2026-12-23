@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, dueDateInCycle, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { detectRecurring, hiddenKeys, seasonNotes } from "@/lib/forecast.mjs";
+import { categoryChartColors } from "@/lib/chartColors.mjs";
 import { payoff, payoffPlan } from "@/lib/debts.mjs";
 import { changeSince, netWorth, netWorthHistory } from "@/lib/netWorth.mjs";
 import { fetchAllTransactions, ordinal, payDayLabel, payDayStatus } from "@/lib/settings.mjs";
@@ -237,6 +238,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   setCurrency(settings?.currency);
   setSelfName(settings?.display_name);
   const [categories, setCategories] = useState(props.initialCategories);
+  const categoryColor = useMemo(() => categoryChartColors(categories), [categories]);
   const [transactions, setTransactions] = useState(props.initialTransactions);
   const [goals, setGoals] = useState(props.initialSavingsGoals);
   const [contributions, setContributions] = useState(props.initialContributions);
@@ -1251,6 +1253,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             email: props.initialUser.email ?? "",
             avatarUrl: settings?.avatar_url ?? null,
             verified: props.initialUser.verified,
+            palette: settings?.color_palette,
           }}
           current={SHELL_VIEWS.includes(view) ? (view as Tab) : view === "networth" ? null : "dashboard"}
           onTab={go}
@@ -1308,6 +1311,7 @@ export default function DashboardClient(props: DashboardClientProps) {
               .filter((g) => g.remaining > 0)}
             transactions={txs}
             categories={categories}
+            categoryColor={categoryColor}
             settings={settings}
             recurringItems={recurringItems}
             today={today}
@@ -1328,6 +1332,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         ) : view === "trips" ? (
           <Trips
             ctx={popupCtx}
+            categoryColor={categoryColor}
             trips={trips}
             goals={goals}
             contributions={contribs}
@@ -1495,8 +1500,12 @@ export default function DashboardClient(props: DashboardClientProps) {
                           {season.bars.map((spent, i) => (
                             <span
                               key={i}
-                              className={`min-h-px flex-1 rounded-t-sm ${i === season.bars.length - 1 ? "bg-warn" : "bg-line-2"}`}
-                              style={{ height: `${(100 * spent) / Math.max(1, ...season.bars)}%` }}
+                              className="min-h-px flex-1 rounded-t-sm"
+                              style={{
+                                height: `${(100 * spent) / Math.max(1, ...season.bars)}%`,
+                                background: categoryColor(season.categoryId),
+                                opacity: i === season.bars.length - 1 ? 1 : 0.5,
+                              }}
                             />
                           ))}
                         </div>
@@ -1622,6 +1631,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 {view !== "goals" && (
                   <Budgets
                     flex={model.flex}
+                    categoryColor={categoryColor}
                     spentByCat={model.spentByCat}
                     flexSpent={model.flexSpent}
                     flexBudget={model.flexBudget}

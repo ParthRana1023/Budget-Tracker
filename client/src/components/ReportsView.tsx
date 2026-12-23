@@ -8,24 +8,27 @@ import type { Investment, InvestmentInterest } from "./dashboard/types";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr, inrShort } from "@/lib/money.mjs";
-import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { addDaysStr, dayLabel, effectiveDate, shortDate } from "@/lib/cycle.mjs";
 import { cycleFor, paySchedule } from "@/lib/periods.mjs";
 import { planFor, saveFirstAmount } from "@/lib/plan.mjs";
 import { whatIf } from "@/lib/whatIf.mjs";
 import { dueBetween, kindOf } from "@/lib/investments.mjs";
 import {
   cycleHistory,
+  comparisonPeriods,
   flexByDay,
   forecastNext,
   planAheadHistory,
   recentSalary,
   reportSchedule,
+  spendingTier,
   suggestPlanLimits,
   topPayees,
   weekdayAverages,
   type Grouping,
 } from "@/lib/reports.mjs";
 import { spendByMethod } from "@/lib/paymentMethods.mjs";
+import { paymentChartColor, type CategoryChartColor } from "@/lib/chartColors.mjs";
 import { noSpendStreaks, streakIn, weekStartOf } from "@/lib/streaks.mjs";
 import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
@@ -48,14 +51,18 @@ import { everydayPace, hiddenKeys, learnForecast } from "@/lib/forecast.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import CountUp from "@/components/ui/CountUp";
 
-/** Spend by payment method colours (design handoff v3). */
-const METHOD_COLOR: Record<string, string> = {
-  upi: "var(--series-1)",
-  debit_card: "var(--series-2)",
-  credit_card: "var(--series-3)",
-  cash: "var(--series-4)",
-  other: "var(--series-5)",
-};
+const SPENDING_PACE = "var(--spending-pace)";
+const CHANGE_COLOR = { below: "var(--savings)", near: "var(--warn)", above: "var(--spent)" };
+const monthCount = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+const average = <T,>(items: T[], value: (item: T) => number) =>
+  items.length ? items.reduce((sum, item) => sum + value(item), 0) / items.length : 0;
+const CALENDAR_SPENDING = [
+  { label: "Low spend", color: "var(--calendar-low)", strength: 25 },
+  { label: "Moderate spend", color: "var(--calendar-medium)", strength: 32 },
+  { label: "High spend", color: "var(--calendar-high)", strength: 40 },
+] as const;
+const spendShade = (level: (typeof CALENDAR_SPENDING)[number], weekend = false) =>
+  `color-mix(in srgb, ${level.color} ${level.strength + (weekend ? 20 : 0)}%, var(--tile))`;
 
 type Cycle = ReturnType<typeof cycleHistory>[number];
 type Suggestion = ReturnType<typeof suggestPlanLimits>[number];
@@ -140,6 +147,7 @@ function Stats({ items }: { items: Array<{ label: string; value: string; note: s
 export default function ReportsView({
   transactions,
   categories,
+  categoryColor,
   settings,
   recurringItems,
   today,
@@ -166,6 +174,7 @@ export default function ReportsView({
   onInvestments?: () => void;
   transactions: Tx[];
   categories: Category[];
+  categoryColor: CategoryChartColor;
   settings: Settings | null;
   recurringItems: RecurringItem[];
   today: string;
@@ -219,12 +228,15 @@ export default function ReportsView({
   const limIn = (c: Category, cycleStart: string) =>
     Number(withCycleLimits([c], cycleLimits, cycleStart)[0].monthly_limit);
   const hist = useMemo(
-    () => cycleHistory({ transactions, categories, schedule, today, count: 12, grouping, includeTrips }),
+    () => cycleHistory({ transactions, categories, schedule, today, count: 13, grouping, includeTrips }),
     [transactions, categories, schedule, today, grouping, includeTrips],
   );
   const cur = hist[hist.length - 1],
     prev: Cycle | undefined = hist[hist.length - 2];
-  const done = hist.filter((c) => !c.partial && c.entries.length > 0);
+  const comparison = comparisonPeriods(hist, range);
+  const done = comparison.filter((c) => c.entries.length > 0);
+  const hasComparison = comparison.length > 0;
+  const comparisonName = comparison.length === 1 ? comparison[0].labelLong : `${comparison.length}-month average`;
   // No-spend days (v10) for the calendar: no flexible spending, bills and trips don't count.
   const noSpend = useMemo(
     () =>
@@ -242,9 +254,16 @@ export default function ReportsView({
   /** No-spend days among the first n days from start. */
   const noSpendIn = (start: string, n: number) =>
     Array.from({ length: n }, (_, k) => addDaysStr(start, k)).filter((d) => noSpend.has(d)).length;
-  const shown = hist.slice(-range);
+  const shown = [...comparison, cur];
   const DAY = cur.period.daysElapsed,
     N = cur.period.totalDays;
+  const avgSame = average(comparison, (cy) => flexByDay(cy, DAY));
+  const paceEntries =
+    grouping === "month" ? transactions.map((entry) => ({ ...entry, counts_from: null })) : transactions;
+  const paceSettings = grouping === "month" ? { month_start_day: 1 } : settings;
+  const throughDay = (cy: Cycle, entry: Tx) =>
+    (grouping === "month" ? entry.date : effectiveDate(entry)) <=
+    addDaysStr(cy.period.startStr, Math.min(DAY, cy.period.totalDays) - 1);
   const curCats = catsFor(cur.period.startStr);
   const budget = curCats.filter((c) => c.type === "flexible").reduce((s, c) => s + Number(c.monthly_limit), 0);
   const fixedTotal = curCats.filter((c) => c.type === "fixed").reduce((s, c) => s + Number(c.monthly_limit), 0);
@@ -281,7 +300,7 @@ export default function ReportsView({
       )
       .filter((t) => byId.get(t.category_id ?? "")?.type !== "fixed" && filter(t));
   const open = (title: string, sub: string, rows: DrillRow[]) => setDrill({ title, sub, rows });
-  const empty = tab === "habits" ? cur.flex + (prev?.flex ?? 0) === 0 : done.length === 0;
+  const empty = tab === "habits" ? !shown.some((cy) => cy.spent > 0) : !hasComparison;
 
   const onTabKey = (e: KeyboardEvent) => {
     const i = TABS.findIndex(([k]) => k === tab);
@@ -300,22 +319,19 @@ export default function ReportsView({
     <InvestmentsReport investments={investments} interest={interest} today={today} onOpen={onInvestments} />
   );
   const overview = () => {
-    const soFar = cur.flex,
-      last3 = done.slice(-3);
-    const avgSame = last3.length ? last3.reduce((s, c) => s + flexByDay(c, DAY), 0) / last3.length : 0;
-    const prevSame = prev ? flexByDay(prev, DAY) : 0;
+    const soFar = flexByDay(cur, DAY);
     const delta = (v: number) =>
       soFar <= v
         ? { note: `${inr(v - soFar)} less now`, color: "var(--lime-text)" }
         : { note: `${inr(soFar - v)} more now`, color: "var(--warn)" };
     const rated = shown.filter((c) => !c.partial && c.rate !== null);
     const avgRate = rated.length ? rated.reduce((s, c) => s + c.rate!, 0) / rated.length : 0;
-    const months = Math.min(range, done.length);
+    const months = monthCount(comparison.length);
     const worst = flex
       .map((c) => ({
         c,
         lim: limIn(c, cur.period.startStr),
-        n: done.slice(-range).filter((cy) => {
+        n: comparison.filter((cy) => {
           const lim = limIn(c, cy.period.startStr);
           return lim > 0 && (cy.byCat.get(c.id) ?? 0) > lim;
         }).length,
@@ -328,31 +344,31 @@ export default function ReportsView({
         0,
       );
     const insights = [
-      soFar <= prevSame
+      soFar <= avgSame
         ? {
-            text: `You’ve spent ${inr(prevSame - soFar)} less on flexible items than at this point in ${prevName}.`,
+            text: `You’ve spent ${inr(avgSame - soFar)} less on flexible items than ${comparisonName} by day ${DAY}.`,
             color: "var(--lime-text)",
             go: () => setTab("habits"),
           }
         : {
-            text: `You’ve spent ${inr(soFar - prevSame)} more on flexible items than at this point in ${prevName}.`,
+            text: `You’ve spent ${inr(soFar - avgSame)} more on flexible items than ${comparisonName} by day ${DAY}.`,
             color: "var(--warn)",
             go: () => setTab("habits"),
           },
       worst && worst.n > 0
         ? {
-            text: `${worst.c.name} went over its ${worst.lim ? `${inr(worst.lim)} ` : ""}limit in ${worst.n} of the last ${months} months.`,
+            text: `${worst.c.name} went over its ${worst.lim ? `${inr(worst.lim)} ` : ""}limit in ${worst.n} of the last ${months}.`,
             color: "var(--warn)",
             go: () => setTab("categories"),
           }
         : {
-            text: `Every limit held across the last ${months} months.`,
+            text: `Every limit held across the last ${months}.`,
             color: "var(--lime-text)",
             go: () => setTab("categories"),
           },
-      prev && prev.flex > 0
+      comparison.some((cy) => cy.flex > 0)
         ? {
-            text: `Weekends made up ${Math.round((weekendOf(prev) / prev.flex) * 100)}% of ${prevName}’s flexible spending.`,
+            text: `Weekends made up ${Math.round((average(comparison, weekendOf) / average(comparison, (cy) => cy.flex)) * 100)}% of flexible spending over the last ${months}.`,
             color: "var(--ink-2)",
             go: () => setTab("habits"),
           }
@@ -372,7 +388,7 @@ export default function ReportsView({
         : null,
     ].filter((x): x is { text: string; color: string; go: () => void } => !!x);
     const top = Math.max(1, ...shown.map((c) => Math.max(c.income, c.fixed + c.flex + c.saved + c.extraSaved)));
-    const year = hist.filter((c) => c.entries.length);
+    const year = shown;
     const sum = (f: (c: Cycle) => number) => year.reduce((s, c) => s + f(c), 0);
     const yIncome = sum((c) => c.income),
       ySaved = sum((c) => c.saved + c.extraSaved),
@@ -388,14 +404,6 @@ export default function ReportsView({
       .filter((d) => d.v > 0)
       .sort((a, b) => b.v - a.v);
     const distTotal = dist.reduce((s, d) => s + d.v, 0);
-    const palette = [
-      "var(--series-1)",
-      "var(--series-2)",
-      "var(--series-3)",
-      "var(--series-4)",
-      "var(--series-5)",
-      "var(--series-6)",
-    ];
     const pts = shown.map((c, i) => [
       shown.length > 1 ? (i / (shown.length - 1)) * 600 : 300,
       200 - Math.min(100, Math.max(0, c.rate ?? 0)) * 2,
@@ -429,8 +437,7 @@ export default function ReportsView({
             </div>
             <Stats
               items={[
-                { label: `${prevName}, by day ${DAY}`, value: inr(prevSame), ...delta(prevSame) },
-                { label: `3-month average, by day ${DAY}`, value: inr(avgSame), ...delta(avgSame) },
+                { label: `${comparisonName}, by day ${DAY}`, value: inr(avgSame), ...delta(avgSame) },
                 {
                   label: "Fixed bills paid",
                   value: inr(cur.fixed),
@@ -523,7 +530,7 @@ export default function ReportsView({
             <span className="tabular font-serif text-[44px] leading-none">
               <CountUp text={`${Math.round(avgRate)}%`} />
             </span>
-            <span className={SUB}>average · last {range} months</span>
+            <span className={SUB}>average · last {months}</span>
             <span
               className="text-[13px] font-semibold"
               style={{ color: avgRate >= target ? "var(--lime-text)" : "var(--warn)" }}
@@ -578,7 +585,7 @@ export default function ReportsView({
 
         <div className="flex flex-wrap gap-3.5">
           <section className={`${CARD} flex-[3_1_480px]`}>
-            <Head title="Last 12 months" sub={`${hist[0].label} – ${cur.label} · ${cur.labelLong} in progress`} />
+            <Head title="Income, spending and savings" sub={`Last ${months} and ${cur.labelLong} so far`} />
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-4">
               {[
                 { label: "Income", value: inr(yIncome), note: "what reached your bank", c: "var(--ink)" },
@@ -618,32 +625,35 @@ export default function ReportsView({
             </div>
           </section>
           <section className={`${CARD} flex-[2_1_320px]`}>
-            <Head title="Where flexible money went" sub={`Last ${range} months · ${inr(distTotal)} total`} />
+            <Head
+              title="Where flexible money went"
+              sub={`Last ${months} and ${cur.labelLong} so far · ${inr(distTotal)} total`}
+            />
             <div aria-hidden className="flex h-3 gap-[3px] overflow-hidden rounded-md">
-              {dist.map((d, i) => (
+              {dist.map((d) => (
                 <span
                   key={d.c.id}
                   data-grow
-                  style={{ width: `${(d.v / Math.max(1, distTotal)) * 100}%`, background: palette[i % palette.length] }}
+                  style={{ width: `${(d.v / Math.max(1, distTotal)) * 100}%`, background: categoryColor(d.c.id) }}
                 />
               ))}
             </div>
             <div className="flex flex-col">
-              {dist.map((d, i) => (
+              {dist.map((d) => (
                 <button
                   key={d.c.id}
                   type="button"
                   onClick={() =>
                     open(
                       d.c.name,
-                      `Last ${range} months`,
+                      `Last ${months} and ${cur.labelLong} so far`,
                       rowsOf(shown.flatMap((cy) => flexEntries(cy, (t) => t.category_id === d.c.id))),
                     )
                   }
                   aria-label={`${d.c.name}: ${inr(d.v)}`}
                   className="flex cursor-pointer items-center gap-2.5 border-0 border-b border-line bg-transparent py-2.5 text-left hover:text-lime-text"
                 >
-                  <span className="h-2 w-2 rounded-full" style={{ background: palette[i % palette.length] }} />
+                  <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: categoryColor(d.c.id) }} />
                   <span className="flex-1 font-medium">{d.c.name}</span>
                   <span className="tabular font-semibold">{inr(d.v)}</span>
                   <span className="tabular w-10 text-right text-[13px] text-muted">
@@ -661,17 +671,17 @@ export default function ReportsView({
   // ------------------------------------------------------------------ Spending habits
   const habits = () => {
     const cum = (cy: Cycle, upTo: number) => Array.from({ length: upTo + 1 }, (_, k) => flexByDay(cy, k));
-    const curCum = cum(cur, DAY),
-      prevCum = prev ? cum(prev, prev.period.totalDays) : [];
+    const curCum = cum(cur, DAY);
+    const prevCum = hasComparison
+      ? Array.from({ length: N + 1 }, (_, day) => average(comparison, (cy) => flexByDay(cy, day)))
+      : [];
     const top = Math.max(1, budget, ...curCum, ...prevCum) * 1.05;
     const Y = (v: number) => 240 - (v / top) * 240;
     const pts = (arr: number[], n: number) =>
       arr.map((v, k) => `${((k / n) * 600).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-    const paceEntries =
-      grouping === "month" ? transactions.map((entry) => ({ ...entry, counts_from: null })) : transactions;
     const learned = learnForecast({
       entries: paceEntries,
-      settings: grouping === "month" ? { month_start_day: 1 } : settings,
+      settings: paceSettings,
       categories,
       today,
     });
@@ -698,24 +708,16 @@ export default function ReportsView({
     const order = weekStart === 1 ? [0, 1, 2, 3, 4, 5, 6] : [6, 0, 1, 2, 3, 4, 5];
     const lead = (new Date(`${cal.period.startStr}T12:00:00`).getDay() - weekStart + 7) % 7;
     const maxD = Math.max(1, ...cal.daily);
-    // Calendar shade: lime up to the day's share of the flexible budget, --warn above it (the most
-    // spent day otherwise). Kept soft so the --ink text stays readable in both themes.
     const calBudget = withCycleLimits(flex, cycleLimits, cal.period.startStr).reduce(
       (s, c) => s + Number(c.monthly_limit),
       0,
     );
     const dayShare = calBudget / cal.period.totalDays;
-    const calShade = (v: number) => {
-      const high = dayShare > 0 ? v > dayShare : v / maxD > 0.6;
-      return high
-        ? `color-mix(in srgb, var(--spent) ${Math.round(40 + (v / maxD) * 35)}%, transparent)`
-        : `color-mix(in srgb, var(--spent) ${Math.round(10 + (v / maxD) * 18)}%, transparent)`;
-    };
-    const wk = weekdayAverages([prev, cur].filter(Boolean) as Cycle[], today),
+    const wk = weekdayAverages(shown, today),
       wkMax = Math.max(1, ...wk);
     const weekday = (wk[0] + wk[1] + wk[2] + wk[3] + wk[4]) / 5,
       weekend = (wk[5] + wk[6]) / 2;
-    const payees = topPayees(cur, prev, 5, includeTrips),
+    const payees = topPayees(cur, comparison, 5, includeTrips, grouping),
       payMax = Math.max(1, ...payees.map((p) => Math.max(p.amount, p.previous ?? 0)));
     const methods = spendByMethod((cur.entries as Tx[]).filter((t) => includeTrips || !t.trip_id)),
       methodTotal = methods.reduce((s, m) => s + m.amount, 0) || 1;
@@ -727,8 +729,8 @@ export default function ReportsView({
         <section className={CARD}>
           <Head title="Spending pace" sub="Flexible spending added up day by day. Select a day for its entries.">
             <div className="flex flex-wrap gap-3">
-              <Key color="var(--spent)" label={cur.labelLong} />
-              <Key color="var(--ink-2)" label={prevName} />
+              <Key color={SPENDING_PACE} label={cur.labelLong} />
+              {hasComparison && <Key color="var(--ink-2)" label={comparisonName} />}
               <Key color="var(--muted)" label="Budget pace" dashed />
             </div>
           </Head>
@@ -747,9 +749,9 @@ export default function ReportsView({
                 strokeDasharray="5 5"
                 vectorEffect="non-scaling-stroke"
               />
-              {prev && (
+              {hasComparison && (
                 <polyline
-                  points={pts(prevCum, prev.period.totalDays)}
+                  points={pts(prevCum, N)}
                   fill="none"
                   stroke="var(--ink-2)"
                   strokeWidth="1.5"
@@ -759,13 +761,13 @@ export default function ReportsView({
               )}
               <polygon
                 points={`0,240 ${pts(curCum, N)} ${((DAY / N) * 600).toFixed(1)},240`}
-                fill="var(--spent)"
-                fillOpacity={0.12}
+                fill={SPENDING_PACE}
+                fillOpacity={0.1}
               />
               <polyline
                 points={pts(curCum, N)}
                 fill="none"
-                stroke="var(--spent)"
+                stroke={SPENDING_PACE}
                 strokeWidth="3"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
@@ -809,15 +811,19 @@ export default function ReportsView({
                   proj === null || budget <= 0 ? "var(--muted)" : proj <= budget ? "var(--lime-text)" : "var(--warn)",
               },
               {
-                label: `${prevName} at day ${DAY}`,
-                value: inr(prev ? flexByDay(prev, DAY) : 0),
-                note: `Finished at ${inr(prev?.flex ?? 0)}`,
+                label: hasComparison ? `${comparisonName} at day ${DAY}` : "Spending comparison",
+                value: hasComparison ? inr(avgSame) : "—",
+                note: hasComparison
+                  ? `Full month ${inr(average(comparison, (cy) => cy.flex))}`
+                  : "No earlier months yet",
                 color: "var(--muted)",
               },
               {
                 label: "No-spend days",
                 value: `${noSpendIn(cur.period.startStr, DAY)} of ${DAY}`,
-                note: `${prevName} had ${prev ? noSpendIn(prev.period.startStr, DAY) : 0} by day ${DAY}`,
+                note: hasComparison
+                  ? `${comparisonName} had ${Number(average(comparison, (cy) => noSpendIn(cy.period.startStr, Math.min(DAY, cy.period.totalDays))).toFixed(1))} by day ${DAY}`
+                  : "No earlier months yet",
                 color: "var(--muted)",
               },
             ]}
@@ -826,7 +832,14 @@ export default function ReportsView({
 
         <div className="flex flex-wrap gap-3.5">
           <section className={`${CARD} flex-[3_1_440px]`}>
-            <Head title="Spending calendar">
+            <Head
+              title="Spending calendar"
+              sub={
+                dayShare > 0
+                  ? `Compared with your ${inr(dayShare)} daily budget pace.`
+                  : "Compared with the highest-spending day shown."
+              }
+            >
               <div role="group" aria-label="Month" className="flex gap-0.5 rounded-full border border-line p-[3px]">
                 {[false, true].map((p) => (
                   <button
@@ -858,17 +871,19 @@ export default function ReportsView({
                 const date = addDaysStr(cal.period.startStr, i);
                 // Only finished days: today and later are never marked.
                 const none = date < today && noSpend.has(date);
+                const tier = spendingTier(v, { dailyBudget: dayShare, highest: maxD });
+                const level = tier === null ? null : CALENDAR_SPENDING[tier];
                 return (
                   <button
                     key={i}
                     type="button"
                     disabled={date > today}
                     onClick={() => open(dayLabel(date, today), "Flexible spending", dayRows(cal, i + 1))}
-                    aria-label={`${shortDate(date)}: ${none ? "no-spend day" : inr(v)}`}
+                    aria-label={`${shortDate(date)}: ${none ? "no-spend day" : level ? `${inr(v)}, ${level.label.toLowerCase()}` : inr(v)}`}
                     data-no-spend={none || undefined}
                     className="flex aspect-square min-h-9 cursor-pointer flex-col items-start justify-between rounded-lg border p-1.5 text-left disabled:cursor-default disabled:opacity-40"
                     style={{
-                      background: none ? "var(--lime-soft)" : v ? calShade(v) : "var(--track)",
+                      background: none ? "var(--lime-soft)" : level ? spendShade(level) : "var(--track)",
                       borderColor: none ? "var(--lime)" : "var(--line)",
                     }}
                   >
@@ -887,14 +902,9 @@ export default function ReportsView({
               })}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <Key
-                color="color-mix(in srgb, var(--spent) 25%, var(--tile))"
-                label={dayShare > 0 ? `Up to ${inr(dayShare)} a day` : "Lower spend"}
-              />
-              <Key
-                color="color-mix(in srgb, var(--spent) 70%, var(--tile))"
-                label={dayShare > 0 ? "Over the day’s share" : "Higher spend"}
-              />
+              {CALENDAR_SPENDING.map((level) => (
+                <Key key={level.label} color={spendShade(level)} label={level.label} />
+              ))}
               <span className="flex items-center gap-1.5 text-xs text-muted">
                 <span className="h-3 w-[18px] rounded-[4px] border border-lime bg-lime-soft" />
                 No-spend day
@@ -908,24 +918,29 @@ export default function ReportsView({
             )}
           </section>
           <section className={`${CARD} flex-[2_1_300px]`}>
-            <Head title="By weekday" sub={`Average flexible spend, ${prev?.label ?? cur.label}–${cur.label}`} />
-            {order.map((i) => (
-              <div key={i} className="flex items-center gap-3">
-                <span className="w-9 text-[13px] text-muted">{WEEKDAYS[i]}</span>
-                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-track">
-                  <div
-                    data-grow
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${(wk[i] / wkMax) * 100}%`,
-                      background: "var(--spent)",
-                      opacity: i >= 5 ? 1 : 0.65,
-                    }}
-                  />
+            <Head title="By weekday" sub={`Average flexible spend, ${shown[0].label}–${cur.label}`} />
+            {order.map((i) => {
+              const tier = spendingTier(wk[i], { highest: wkMax });
+              const level = tier === null ? null : CALENDAR_SPENDING[tier];
+              return (
+                <div key={i} className="flex items-center gap-3" title={level?.label}>
+                  <span className="w-9 text-[13px] text-muted">{WEEKDAYS[i]}</span>
+                  <div aria-hidden className="h-2.5 flex-1 overflow-hidden rounded-full bg-track">
+                    <div
+                      data-grow
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${(wk[i] / wkMax) * 100}%`,
+                        background: level ? spendShade(level, i >= 5) : undefined,
+                      }}
+                    />
+                  </div>
+                  <span className="tabular w-16 text-right text-[13px] font-semibold">{inr(wk[i])}</span>
+                  {level && <span className="sr-only">{level.label}</span>}
                 </div>
-                <span className="tabular w-16 text-right text-[13px] font-semibold">{inr(wk[i])}</span>
-              </div>
-            ))}
+              );
+            })}
+            <span className={SUB}>Colors compare the weekday averages shown here.</span>
             {weekday > 0 && (
               <span className={SUB}>
                 A weekend day costs {Math.round(Math.abs(weekend / weekday - 1) * 100)}%{" "}
@@ -936,14 +951,23 @@ export default function ReportsView({
         </div>
 
         <section className={CARD}>
-          <Head title="Top payees" sub={`The biggest names in ${cur.labelLong} so far`}>
-            <div className="flex gap-3">
-              <Key color="var(--spent)" label={cur.labelLong} />
-              <Key color="var(--ink-2)" label={prevName} />
-            </div>
+          <Head
+            title="Top payees"
+            sub={`${cur.labelLong} so far${hasComparison ? ` compared with ${comparisonName} by day ${DAY}` : ""}`}
+          >
+            {hasComparison && (
+              <div className="flex flex-wrap gap-3">
+                <Key color={CHANGE_COLOR.below} label="Lower" />
+                <Key color={CHANGE_COLOR.near} label="Within 5%" />
+                <Key color={CHANGE_COLOR.above} label="Higher" />
+                <Key color="var(--ink-2)" label={comparisonName} />
+              </div>
+            )}
           </Head>
           {payees.map((p) => {
             const diff = p.previous === null ? null : p.amount - p.previous;
+            const change =
+              diff === null ? null : Math.abs(diff) <= (p.previous ?? 0) * 0.05 ? "near" : diff < 0 ? "below" : "above";
             return (
               <button
                 key={p.name}
@@ -963,8 +987,11 @@ export default function ReportsView({
                 <span className="relative h-2.5 min-w-[120px] flex-1 rounded-full bg-track">
                   <span
                     data-grow
-                    className="absolute inset-y-0 left-0 rounded-full bg-spent"
-                    style={{ width: `${(p.amount / payMax) * 100}%` }}
+                    className="absolute inset-y-0 left-0 rounded-full"
+                    style={{
+                      width: `${(p.amount / payMax) * 100}%`,
+                      background: change ? CHANGE_COLOR[change] : "var(--report-spending)",
+                    }}
                   />
                   {p.previous !== null && (
                     <span
@@ -974,15 +1001,12 @@ export default function ReportsView({
                   )}
                 </span>
                 <span className="tabular w-20 text-right font-semibold">{inr(p.amount)}</span>
-                <span
-                  className="w-[150px] text-right text-xs"
-                  style={{ color: diff === null ? "var(--muted)" : diff > 0 ? "var(--warn)" : "var(--lime-text)" }}
-                >
+                <span className="w-[150px] text-right text-xs text-muted">
                   {diff === null
-                    ? "New this month"
-                    : diff > 0
-                      ? `${inr(diff)} more than ${prev?.label}`
-                      : `${inr(-diff)} less than ${prev?.label}`}
+                    ? "No comparison yet"
+                    : change === "near"
+                      ? "About the same"
+                      : `${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"}`}
                 </span>
               </button>
             );
@@ -1011,7 +1035,7 @@ export default function ReportsView({
                     className="rounded-md"
                     style={{
                       width: `${((m.amount / methodTotal) * 100).toFixed(2)}%`,
-                      background: METHOD_COLOR[m.key],
+                      background: paymentChartColor(m.key),
                     }}
                   />
                 ))}
@@ -1030,7 +1054,7 @@ export default function ReportsView({
                       <span
                         aria-hidden
                         className="h-2.5 w-2.5 flex-none rounded-full"
-                        style={{ background: METHOD_COLOR[m.key] }}
+                        style={{ background: paymentChartColor(m.key) }}
                       />
                       <span className="flex min-w-0 flex-auto flex-col">
                         <span className="font-semibold">{m.label}</span>
@@ -1074,128 +1098,125 @@ export default function ReportsView({
 
   // ------------------------------------------------------------------ Categories
   const categoriesTab = () => {
-    const last = done[done.length - 1],
-      before = done[done.length - 2];
-    const last3 = done.slice(-3),
-      last6 = done.slice(-6);
-    const cols = shown.filter((c) => !c.partial && c.entries.length);
-    const lastFlex = withCycleLimits(flex, cycleLimits, last.period.startStr);
+    const cols = comparison;
+    const historyLabel = `Last ${monthCount(cols.length)} and ${cur.labelLong} so far`;
+    const sameDayCategories = cols.map((cy) => {
+      const totals = new Map<string, number>();
+      for (const entry of flexEntries(cy, (t) => throughDay(cy, t))) {
+        const id = entry.category_id ?? "none";
+        totals.set(id, (totals.get(id) ?? 0) + Number(entry.amount));
+      }
+      return totals;
+    });
     const limited = flex.filter(
       (c) => Number(c.monthly_limit) > 0 || cols.some((cy) => limIn(c, cy.period.startStr) > 0),
     );
-    const tone = (r: number) => (r > 1 ? "var(--danger)" : r >= 0.8 ? "var(--warn)" : "var(--spent)");
     return (
       <>
         <section className={CARD}>
           <Head
-            title={`${last.labelLong} against your averages`}
-            sub="Last full month. Select a category for its history."
+            title={`${cur.labelLong} against ${comparisonName}`}
+            sub={`Spending through day ${DAY}. Select a category for its history.`}
           />
-          {lastFlex.map((c) => {
-            const v = last.byCat.get(c.id) ?? 0,
-              avg = last3.reduce((s, cy) => s + (cy.byCat.get(c.id) ?? 0), 0) / last3.length;
-            const lim = Number(c.monthly_limit),
-              series = last6.map((cy) => cy.byCat.get(c.id) ?? 0);
-            const top = Math.max(1, lim, v, avg, ...series) * 1.1;
-            const sy = (s: number) => 30 - (s / top) * 28;
-            const spark = series
-              .map((s, i) => `${series.length > 1 ? (i / (series.length - 1)) * 96 : 48},${sy(s)}`)
-              .join(" ");
-            const rising = series.length > 1 && series[series.length - 1] > series[0];
-            const diff = v - avg;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() =>
-                  open(
-                    c.name,
-                    "Last 6 months",
-                    last6.map((cy) => {
-                      const cLim = limIn(c, cy.period.startStr);
-                      return {
-                        a: `${cy.labelLong} ${cy.year}`,
-                        b: cLim ? `limit ${inr(cLim)}` : "no limit",
-                        amt: cy.byCat.get(c.id) ?? 0,
-                      };
-                    }),
-                  )
-                }
-                className={ROW_BTN}
-              >
-                <span className="flex min-w-[140px] flex-col">
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="text-xs text-muted">{lim ? `limit ${inr(lim)}` : "no limit"}</span>
-                </span>
-                <span
-                  role="img"
-                  aria-label={`${c.name}, last 6 months: ${series.map((s) => inr(s)).join(", ")}`}
-                  className="h-[30px] w-24"
+          {curCats
+            .filter((c) => c.type === "flexible")
+            .map((c) => {
+              const v = cur.byCat.get(c.id) ?? 0,
+                avg = average(sameDayCategories, (totals) => totals.get(c.id) ?? 0);
+              const lim = Number(c.monthly_limit),
+                series = shown.map((cy) => cy.byCat.get(c.id) ?? 0);
+              const top = Math.max(1, lim, v, avg, ...series) * 1.1;
+              const sy = (s: number) => 30 - (s / top) * 28;
+              const spark = series
+                .map((s, i) => `${series.length > 1 ? (i / (series.length - 1)) * 96 : 48},${sy(s)}`)
+                .join(" ");
+              const diff = v - avg;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() =>
+                    open(
+                      c.name,
+                      historyLabel,
+                      shown.map((cy) => {
+                        const cLim = limIn(c, cy.period.startStr);
+                        return {
+                          a: `${cy.labelLong} ${cy.year}`,
+                          b: cLim ? `limit ${inr(cLim)}` : "no limit",
+                          amt: cy.byCat.get(c.id) ?? 0,
+                        };
+                      }),
+                    )
+                  }
+                  className={ROW_BTN}
                 >
-                  <svg
-                    viewBox="0 0 96 30"
-                    preserveAspectRatio="none"
-                    aria-hidden
-                    className="h-full w-full overflow-visible"
+                  <span className="flex min-w-[140px] flex-col">
+                    <span className="font-semibold">{c.name}</span>
+                    <span className="text-xs text-muted">{lim ? `limit ${inr(lim)}` : "no limit"}</span>
+                  </span>
+                  <span
+                    role="img"
+                    aria-label={`${c.name}, ${historyLabel.toLowerCase()}: ${series.map((s) => inr(s)).join(", ")}`}
+                    className="h-[30px] w-24"
                   >
-                    {lim > 0 && (
-                      <line
-                        x1="0"
-                        x2="96"
-                        y1={sy(lim)}
-                        y2={sy(lim)}
-                        stroke="var(--muted)"
-                        strokeDasharray="3 3"
+                    <svg
+                      viewBox="0 0 96 30"
+                      preserveAspectRatio="none"
+                      aria-hidden
+                      className="h-full w-full overflow-visible"
+                    >
+                      {lim > 0 && (
+                        <line
+                          x1="0"
+                          x2="96"
+                          y1={sy(lim)}
+                          y2={sy(lim)}
+                          stroke="var(--muted)"
+                          strokeDasharray="3 3"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      <polyline
+                        points={spark}
+                        fill="none"
+                        stroke={categoryColor(c.id)}
+                        strokeWidth="1.5"
                         vectorEffect="non-scaling-stroke"
                       />
-                    )}
-                    <polyline
-                      points={spark}
-                      fill="none"
-                      stroke={rising ? "var(--warn)" : "var(--ink-2)"}
-                      strokeWidth="1.5"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </svg>
-                </span>
-                <span className="relative h-2.5 min-w-[100px] flex-1 rounded-full bg-track">
-                  <span
-                    data-grow
-                    className="absolute inset-y-0 left-0 rounded-full"
-                    style={{
-                      width: `${Math.min(100, (v / top) * 100)}%`,
-                      background: lim ? tone(v / lim) : "var(--spent)",
-                    }}
-                  />
-                  <span
-                    title="3-month average"
-                    className="absolute -top-1 -bottom-1 w-0.5 bg-ink"
-                    style={{ left: `${Math.min(100, (avg / top) * 100)}%` }}
-                  />
-                  {before && (
+                    </svg>
+                  </span>
+                  <span className="relative h-2.5 min-w-[100px] flex-1 rounded-full bg-track">
                     <span
-                      title={before.labelLong}
-                      className="absolute -top-1 -bottom-1 w-0.5 bg-ink-2 opacity-60"
-                      style={{ left: `${Math.min(100, ((before.byCat.get(c.id) ?? 0) / top) * 100)}%` }}
+                      data-grow
+                      className="absolute inset-y-0 left-0 rounded-full"
+                      style={{
+                        width: `${Math.min(100, (v / top) * 100)}%`,
+                        background: categoryColor(c.id),
+                      }}
                     />
-                  )}
-                </span>
-                <span className="tabular w-20 text-right font-semibold">{inr(v)}</span>
-                <span
-                  className="w-[130px] text-right text-xs"
-                  style={{
-                    color: Math.abs(diff) < 100 ? "var(--muted)" : diff > 0 ? "var(--warn)" : "var(--lime-text)",
-                  }}
-                >
-                  {Math.abs(diff) < 100
-                    ? "Same as usual"
-                    : diff > 0
-                      ? `${inr(diff)} above average`
-                      : `${inr(-diff)} below average`}
-                </span>
-              </button>
-            );
-          })}
+                    <span
+                      title={`${comparisonName} by day ${DAY}`}
+                      className="absolute -top-1 -bottom-1 w-0.5 bg-ink"
+                      style={{ left: `${Math.min(100, (avg / top) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="tabular w-20 text-right font-semibold">{inr(v)}</span>
+                  <span
+                    className="w-[130px] text-right text-xs"
+                    style={{
+                      color: Math.abs(diff) < 100 ? "var(--muted)" : diff > 0 ? "var(--warn)" : "var(--lime-text)",
+                    }}
+                  >
+                    {Math.abs(diff) < 100
+                      ? "Same as usual"
+                      : diff > 0
+                        ? `${inr(diff)} above average`
+                        : `${inr(-diff)} below average`}
+                  </span>
+                </button>
+              );
+            })}
         </section>
 
         <section className={`${CARD} overflow-x-auto`}>
@@ -1214,8 +1235,13 @@ export default function ReportsView({
               </span>
             ))}
             {flex.flatMap((c) => [
-              <span key={c.id} className="truncate text-[13px] font-medium">
-                {c.name}
+              <span key={c.id} className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
+                <span
+                  aria-hidden
+                  className="size-2 flex-none rounded-full"
+                  style={{ background: categoryColor(c.id) }}
+                />
+                <span className="truncate">{c.name}</span>
               </span>,
               ...cols.map((cy) => {
                 const lim = limIn(c, cy.period.startStr),
@@ -1237,9 +1263,8 @@ export default function ReportsView({
                     style={{
                       background: !v
                         ? "var(--track)"
-                        : lim
-                          ? `color-mix(in srgb, ${tone(r)} ${Math.round(25 + Math.min(1.2, r) * 50)}%, transparent)`
-                          : "var(--tile-2)",
+                        : `color-mix(in srgb, ${categoryColor(c.id)} ${lim ? Math.round(12 + Math.min(1.2, r) * 24) : 20}%, var(--tile))`,
+                      boxShadow: r > 1 ? "inset 0 0 0 1px var(--danger)" : undefined,
                     }}
                   >
                     {v ? (lim ? `${Math.round(r * 100)}%` : inr(v)) : ""}
@@ -1251,7 +1276,7 @@ export default function ReportsView({
         </section>
 
         <section className={CARD}>
-          <Head title="Budget hit rate" sub={`How often each limit held over the last ${cols.length} months.`} />
+          <Head title="Budget hit rate" sub={`How often each limit held over the last ${monthCount(cols.length)}.`} />
           {limited.map((c) => {
             const curLim = limIn(c, cur.period.startStr),
               checked = cols.filter((cy) => limIn(c, cy.period.startStr) > 0),
@@ -1289,17 +1314,15 @@ export default function ReportsView({
                 <span className="flex gap-1">
                   {cols.map((cy) => {
                     const cLim = limIn(c, cy.period.startStr);
+                    const over = cLim > 0 && (cy.byCat.get(c.id) ?? 0) > cLim;
                     return (
                       <span
                         key={cy.key}
-                        title={cy.labelLong}
+                        title={`${cy.labelLong} · ${!cLim ? "No limit" : over ? "Over limit" : "Within limit"}`}
                         className="h-2.5 w-2.5 rounded-full"
                         style={{
-                          background: !cLim
-                            ? "var(--track)"
-                            : (cy.byCat.get(c.id) ?? 0) <= cLim
-                              ? "var(--lime)"
-                              : "var(--danger)",
+                          background: cLim ? categoryColor(c.id) : "var(--track)",
+                          outline: over ? "1px solid var(--danger)" : undefined,
                         }}
                       />
                     );
@@ -1323,7 +1346,16 @@ export default function ReportsView({
     const nextCats = catsFor(next.startStr);
     const nextFlex = nextCats.filter((c) => c.type === "flexible"),
       nextFixed = nextCats.filter((c) => c.type === "fixed");
-    const history = planAheadHistory({ transactions, settings, categories, recurringItems, today, next });
+    const history = planAheadHistory({
+      transactions: paceEntries,
+      settings: paceSettings,
+      categories,
+      recurringItems,
+      today,
+      next,
+      range,
+      since: comparison[0]?.period.startStr,
+    });
     const f = forecastNext({
       settings: planFor(settings, next.startStr),
       fixed: nextFixed,
@@ -1686,8 +1718,12 @@ export default function ReportsView({
                     {s.values.map((value, i) => (
                       <span
                         key={i}
-                        className={`min-h-px flex-1 rounded-t-sm ${s.from && value > s.from ? "bg-warn" : "bg-line-2"}`}
-                        style={{ height: `${(100 * value) / max}%` }}
+                        className="min-h-px flex-1 rounded-t-sm"
+                        style={{
+                          height: `${(100 * value) / max}%`,
+                          background: categoryColor(s.categoryId),
+                          opacity: s.from && value > s.from ? 1 : 0.55,
+                        }}
                       />
                     ))}
                     {s.from > 0 && (
@@ -1877,7 +1913,7 @@ export default function ReportsView({
             </button>
           )}
           <div role="group" aria-label="Range" className="flex gap-0.5 rounded-full border border-line p-[3px]">
-            {[3, 6, 12].map((r) => (
+            {[1, 3, 6, 12].map((r) => (
               <button
                 key={r}
                 type="button"

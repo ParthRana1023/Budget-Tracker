@@ -9,16 +9,8 @@ import { shortDate } from "@/lib/cycle.mjs";
 import { cardHistory, cardsSummary } from "@/lib/cards.mjs";
 import type { CreditCard, Tx } from "./dashboard/types";
 import CountUp from "@/components/ui/CountUp";
+import { cardChartColor } from "@/lib/chartColors.mjs";
 
-/** One colour per card, in order (as in the handoff). */
-const COLOURS = [
-  "var(--series-1)",
-  "var(--series-2)",
-  "var(--series-3)",
-  "var(--series-4)",
-  "var(--series-5)",
-  "var(--series-6)",
-];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const STATE = {
   on_time: { c: "var(--lime)", fc: "var(--muted)", say: "paid on time" },
@@ -26,11 +18,21 @@ const STATE = {
   none: { c: "var(--track)", fc: "var(--muted)", say: "no payment logged" },
 } as const;
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({
+  label,
+  value,
+  sub,
+  valueColor,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  valueColor?: "text-spent" | "text-debt";
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-tile-2 p-3.5">
       <span className="eyebrow">{label}</span>
-      <span className="tabular truncate font-serif text-[28px] leading-[1.1]">
+      <span className={`tabular truncate font-serif text-[28px] leading-[1.1] ${valueColor ?? ""}`}>
         <CountUp text={value} />
       </span>
       {sub && <span className="text-xs text-muted">{sub}</span>}
@@ -43,14 +45,15 @@ export default function CardsReport({ cards, entries, today }: { cards: CreditCa
   if (!list.length) return null;
   // In the order the cards were added, so each keeps its colour.
   const rows = cards
-    .filter((c) => !c.archived_at)
     .map((c, i) => {
+      if (c.archived_at) return null;
       const s = list.find((x) => x.id === c.id)!;
       const bills = cardHistory(c, entries, today, 6);
       const logged = bills.filter((b) => b.state !== "none").length,
         ok = bills.filter((b) => b.state === "on_time").length;
-      return { ...s, colour: COLOURS[i % COLOURS.length], bills, logged, ok };
-    });
+      return { ...s, colour: cardChartColor(c.id, i), bills, logged, ok };
+    })
+    .filter((card) => card !== null);
   const multi = rows.length > 1;
   const owedAll = rows.reduce((t, r) => t + Math.max(0, r.owed), 0);
   const payN = rows.reduce((t, r) => t + r.payments, 0);
@@ -75,7 +78,12 @@ export default function CardsReport({ cards, entries, today }: { cards: CreditCa
       <div className="flex flex-col gap-3">
         <span className="eyebrow">All cards</span>
         <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3">
-          <Stat label="Card spend" value={inr(rows.reduce((t, r) => t + r.spend, 0))} sub="Already in spending" />
+          <Stat
+            label="Card spend"
+            value={inr(rows.reduce((t, r) => t + r.spend, 0))}
+            sub="Already in spending"
+            valueColor="text-spent"
+          />
           <Stat
             label="Paid"
             value={inr(rows.reduce((t, r) => t + r.paid, 0))}
@@ -85,6 +93,7 @@ export default function CardsReport({ cards, entries, today }: { cards: CreditCa
             label="Still owed"
             value={inr(owedAll)}
             sub={next ? `Next due ${shortDate(next.dueDate)}` : "Nothing owed"}
+            valueColor={owedAll > 0 ? "text-debt" : undefined}
           />
         </div>
         {multi && (
@@ -128,9 +137,13 @@ export default function CardsReport({ cards, entries, today }: { cards: CreditCa
             </span>
           </div>
           <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3">
-            <Stat label="Spend" value={inr(r.spend)} />
+            <Stat label="Spend" value={inr(r.spend)} valueColor="text-spent" />
             <Stat label="Paid" value={inr(r.paid)} />
-            <Stat label="Owed" value={r.owed < 0 ? `${inr(-r.owed)} credit` : inr(r.owed)} />
+            <Stat
+              label="Owed"
+              value={r.owed < 0 ? `${inr(-r.owed)} credit` : inr(r.owed)}
+              valueColor={r.owed > 0 ? "text-debt" : undefined}
+            />
           </div>
           <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
             <span className="eyebrow">Last 6 bills</span>

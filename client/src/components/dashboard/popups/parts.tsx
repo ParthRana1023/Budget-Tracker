@@ -35,6 +35,7 @@ import { errorFields, reportClientError } from "@/lib/log.mjs";
 import DatePicker from "../../ui/DatePicker";
 import type { PopupContext } from "./context";
 import { methodShort, PAYMENT_METHODS, type PaymentMethod } from "@/lib/paymentMethods.mjs";
+import { paymentChartColor } from "@/lib/chartColors.mjs";
 
 export const FIELD =
   "h-12 w-full min-w-0 rounded-xl border border-line-2 bg-tile-2 px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:border-lime focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
@@ -337,6 +338,7 @@ export function MethodPicker({
   label = "Paid with",
   hint,
   required = false,
+  invertedSelection = false,
 }: {
   id: string;
   value: PaymentMethod | null | undefined;
@@ -344,6 +346,7 @@ export function MethodPicker({
   label?: string;
   hint?: string;
   required?: boolean;
+  invertedSelection?: boolean;
 }) {
   const idx = PAYMENT_METHODS.findIndex(([k]) => k === value);
   // Cleared: the indicator fades where it was, so the next pick slides from there.
@@ -377,7 +380,7 @@ export function MethodPicker({
       >
         <span
           aria-hidden
-          className="absolute top-[3px] bottom-[3px] rounded-full bg-ink transition-[left,opacity,transform] duration-[320ms] ease-[cubic-bezier(.3,.8,.25,1)]"
+          className={`absolute top-[3px] bottom-[3px] rounded-full transition-[left,opacity,transform] duration-[320ms] ease-[cubic-bezier(.3,.8,.25,1)] ${invertedSelection ? "bg-ink" : "bg-tile-2 shadow-[inset_0_0_0_1px_var(--line-2)]"}`}
           style={{
             left: `calc(3px + ${pos} * ((100% - 14px) / 5 + 2px))`,
             width: "calc((100% - 14px) / 5)",
@@ -388,6 +391,9 @@ export function MethodPicker({
         {PAYMENT_METHODS.map(([k, full]) => {
           const on = value === k;
           const Icon = METHOD_ICONS[k];
+          const color = paymentChartColor(k);
+          const inverted = on && invertedSelection;
+          const ink = inverted ? "var(--bg)" : "var(--ink)";
           return (
             <button
               key={k}
@@ -397,9 +403,14 @@ export function MethodPicker({
               aria-label={full}
               onClick={() => onChange(k)}
               className="relative z-[1] flex h-9 min-w-0 flex-[1_1_0] cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-transparent px-1 text-[13px] font-semibold whitespace-nowrap transition-colors duration-[250ms] active:scale-95 max-[720px]:h-10"
-              style={{ color: on ? "var(--bg)" : "var(--muted)" }}
+              style={{ color: `color-mix(in srgb, ${color} ${on ? 32 : 18}%, ${ink})` }}
             >
-              <Icon size={14} aria-hidden className="flex-none max-[720px]:hidden" />
+              <Icon
+                size={14}
+                aria-hidden
+                className="flex-none max-[720px]:hidden"
+                style={{ color: `color-mix(in srgb, ${color} ${on && !inverted ? 65 : 48}%, ${ink})` }}
+              />
               {methodShort(k)}
             </button>
           );

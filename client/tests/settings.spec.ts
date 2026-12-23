@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { asAdmin, setUpAccount } from "./helpers";
+import { asAdmin, openLogExpense, setUpAccount } from "./helpers";
 
 // Design handoff v2, Settings.dc.html. Every test starts from setUpAccount:
 // ₹1,00,000 pay, 20% savings, ₹28,000 rent, ₹10,000 groceries limit.
@@ -10,6 +10,76 @@ const section = (page: Page, name: string) =>
   page.getByRole("navigation", { name: /sections/ }).getByRole("button", { name });
 
 test.describe("Settings", () => {
+  test("Colors & palettes save a preset and custom colors across pages", async ({ page }) => {
+    await setUpAccount(page);
+    await page.goto("/settings?s=colours");
+    await page.getByRole("button", { name: "Coastal" }).click();
+    await page.getByLabel("Debt", { exact: true }).fill("#b47731");
+    await page.getByRole("button", { name: "Categories", exact: true }).click();
+    await page.getByLabel("Groceries", { exact: true }).fill("#bf3158");
+    await page.getByRole("button", { name: "Payment methods", exact: true }).click();
+    await page.getByLabel("UPI", { exact: true }).fill("#0044cc");
+    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await page.getByLabel("UPI", { exact: true }).fill("#811983");
+    await page.getByRole("button", { name: "Save colors" }).click();
+    await expect(toast(page, "Colors saved.")).toBeVisible();
+
+    const paletteColor = (property: string) =>
+      page.locator("html").evaluate((root, key) => getComputedStyle(root).getPropertyValue(key).trim(), property);
+    await page.goto("/dashboard");
+    await expect.poll(() => paletteColor("--debt")).toBe("#b47731");
+    await expect(page.locator('[data-name="Groceries"] .rv-bar')).toHaveCSS("background-color", "rgb(191, 49, 88)");
+    const upi = () => paletteColor("--palette-method-upi");
+    await expect.poll(upi).toBe("#0044cc");
+
+    await openLogExpense(page);
+    const expense = page.getByRole("dialog", { name: "Log expense" });
+    const groceries = expense.getByRole("button", { name: /^Groceries/ });
+    const upiOption = expense.getByRole("radio", { name: "UPI" });
+    const computedColor = (color: string) =>
+      expense.evaluate((dialog, value) => {
+        const probe = document.createElement("span");
+        probe.style.color = value;
+        dialog.appendChild(probe);
+        const result = getComputedStyle(probe).color;
+        probe.remove();
+        return result;
+      }, color);
+    const tileTint = await computedColor("color-mix(in srgb, #bf3158 16%, var(--tile))");
+    await groceries.click();
+    await expect(groceries).toHaveCSS("background-color", tileTint);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(groceries).toBeFocused();
+    await expect(groceries).toHaveCSS("outline-color", "rgb(191, 49, 88)");
+    await expect(groceries).toHaveCSS("outline-style", "solid");
+    await upiOption.click();
+    const paymentPill = expense
+      .getByRole("radiogroup", { name: /Paid with/ })
+      .locator(':scope > span[aria-hidden="true"]');
+    await expect(paymentPill).toHaveCSS("background-color", await computedColor("var(--ink)"));
+    await expect(upiOption).toHaveCSS("color", await computedColor("color-mix(in srgb, #0044cc 32%, var(--bg))"));
+    await expect(upiOption.locator("svg")).toHaveCSS(
+      "color",
+      await computedColor("color-mix(in srgb, #0044cc 48%, var(--bg))"),
+    );
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(groceries).toHaveCSS("background-color", tileTint);
+    await page.setViewportSize(viewport);
+
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await expect.poll(upi).toBe("#811983");
+
+    await page.goto("/settings?s=colours");
+    await expect(page.getByRole("button", { name: "Coastal" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Reset custom colors" }).click();
+    await page.getByRole("button", { name: "Save colors" }).click();
+    await expect(toast(page, "Colors saved.")).toBeVisible();
+    await expect.poll(upi).toBe("");
+  });
+
   test("Budget plan: changes wait for Apply from when?, land in history, and Undo", async ({ page }) => {
     await setUpAccount(page);
     await page.getByRole("button", { name: /^Account menu/ }).click();

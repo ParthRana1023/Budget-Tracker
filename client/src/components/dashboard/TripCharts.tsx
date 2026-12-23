@@ -10,6 +10,7 @@ import { inr } from "@/lib/money.mjs";
 import { monotonePath } from "@/lib/untilPayday.mjs";
 import type { allTripsStats, tripStats } from "@/lib/trips.mjs";
 import { vsOthers } from "@/lib/trips.mjs";
+import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 import type { Trip } from "./types";
 import CountUp from "@/components/ui/CountUp";
 
@@ -65,12 +66,20 @@ function Key({ items }: { items: Array<[string, string, "line" | "dash" | "dot" 
 }
 
 /** Category rows with a lime bar against the biggest (§4 By category, §6 Where trip money goes). */
-function CatRows({ rows }: { rows: Array<{ name: string; amount: number; pct: number }> }) {
+function CatRows({
+  rows,
+  catName,
+  categoryColor,
+}: {
+  rows: Stats["byCat"];
+  catName: (id: string | null) => string;
+  categoryColor: CategoryChartColor;
+}) {
   const top = rows[0]?.amount || 1;
   return rows.map((c) => (
-    <div key={c.name} className="flex flex-col gap-1.5 border-t border-line py-[9px]">
+    <div key={c.category_id} className="flex flex-col gap-1.5 border-t border-line py-[9px]">
       <span className="flex justify-between gap-3 text-sm">
-        <span className="font-semibold">{c.name}</span>
+        <span className="font-semibold">{catName(c.category_id)}</span>
         <span className="tabular whitespace-nowrap text-ink-2">
           {inr(c.amount)} · {c.pct}%
         </span>
@@ -78,8 +87,8 @@ function CatRows({ rows }: { rows: Array<{ name: string; amount: number; pct: nu
       <span className="h-1.5 overflow-hidden rounded-full bg-track">
         <span
           data-grow
-          className={`block h-full rounded-full bg-spent ${BAR}`}
-          style={{ width: `${(c.amount / top) * 100}%` }}
+          className={`block h-full rounded-full ${BAR}`}
+          style={{ width: `${(c.amount / top) * 100}%`, background: categoryColor(c.category_id) }}
         />
       </span>
     </div>
@@ -388,6 +397,7 @@ export function TripAnalysis({
   all,
   today,
   catName,
+  categoryColor,
   budgetLabel,
 }: {
   st: Stats;
@@ -395,6 +405,7 @@ export function TripAnalysis({
   all: Stats[];
   today: string;
   catName: (id: string | null) => string;
+  categoryColor: CategoryChartColor;
   budgetLabel: string;
 }) {
   if (st.spent <= 0)
@@ -434,24 +445,13 @@ export function TripAnalysis({
           <h2 id="cat-h" className={`${H2} mb-2`}>
             By category
           </h2>
-          <CatRows rows={st.byCat.map((c) => ({ name: catName(c.category_id), amount: c.amount, pct: c.pct }))} />
+          <CatRows rows={st.byCat} catName={catName} categoryColor={categoryColor} />
         </section>
         {st.dayN > 0 && <PerDay st={st} today={today} />}
       </div>
     </>
   );
 }
-
-// §6 What each trip went on: categories grouped by name.
-const GROUPS = [
-  ["Travel", "var(--ink-2)"],
-  ["Stay", "var(--investment-chart)"],
-  ["Dining out", "var(--lime)"],
-  ["Activities", "var(--warn)"],
-  ["Other", "var(--muted)"],
-] as const;
-const groupOf = (name: string) =>
-  GROUPS.find(([g]) => g !== "Other" && g.toLowerCase() === name.trim().toLowerCase())?.[0] ?? "Other";
 
 const STATUS = {
   active: ["Active now", "var(--lime)"],
@@ -464,10 +464,12 @@ const STATUS = {
 export function AllTrips({
   a,
   catName,
+  categoryColor,
   onOpen,
 }: {
   a: All;
   catName: (id: string | null) => string;
+  categoryColor: CategoryChartColor;
   onOpen: (trip: { id: string; ended_at?: string | null }) => void;
 }) {
   const rows = a.trips as Stats[];
@@ -476,35 +478,17 @@ export function AllTrips({
   const pc = (v: number) => `${(v / maxV) * 100}%`;
   const taken = rows.filter((x) => x.dayN > 0).reverse();
   const maxPD = Math.max(1, ...taken.map((x) => x.perDay), a.avgDay) / 0.82;
-  const shares: Record<string, number[]> = {};
   const mix = rows
     .filter((x) => x.spent > 0)
-    .map((x) => {
-      const g: Record<string, number> = {};
-      const others = new Set<string>();
-      for (const c of x.byCat) {
-        const name = catName(c.category_id);
-        const k = groupOf(name);
-        if (k === "Other") others.add(name);
-        g[k] = (g[k] ?? 0) + c.amount;
-      }
-      const tot = Math.max(1, x.spent);
-      for (const [k] of GROUPS) (shares[k] ??= []).push((g[k] ?? 0) / tot);
-      const topG = Object.entries(g).sort((p, q) => q[1] - p[1])[0] ?? ["", 0];
-      const topName = topG[0] === "Other" ? [...others].join(", ") || "other" : topG[0];
-      return {
-        x,
-        g,
-        tot,
-        others: [...others],
-        top: `Mostly ${topName.toLowerCase()} · ${Math.round((topG[1] / tot) * 100)}%${g.Stay ? ` · stay ${inr(g.Stay / x.nights)} a night` : ""}`,
-      };
-    });
-  const lead = GROUPS.map(([k]) => {
-    const s = shares[k] ?? [];
-    return [k, s.length ? s.reduce((p, q) => p + q, 0) / s.length : 0] as const;
-  }).sort((p, q) => q[1] - p[1])[0];
-  const total = a.categories.reduce((s, c) => s + c.amount, 0);
+    .map((x) => ({ x, spending: new Map(x.byCat.map((c) => [c.category_id, c.amount])) }));
+  const lead = a.categories
+    .map(({ category_id }) => ({
+      name: catName(category_id),
+      fraction:
+        mix.reduce((sum, { x, spending }) => sum + (spending.get(category_id) ?? 0) / x.spent, 0) /
+        Math.max(1, mix.length),
+    }))
+    .sort((a, b) => b.fraction - a.fraction)[0];
   const rowBtn =
     "-mx-2.5 flex w-[calc(100%+20px)] cursor-pointer border-0 border-t border-line bg-transparent px-2.5 text-left text-ink hover:bg-tile-2";
   return (
@@ -684,13 +668,7 @@ export function AllTrips({
           <h2 id="acat-h" className={`${H2} mb-2`}>
             Where trip money goes
           </h2>
-          <CatRows
-            rows={a.categories.map((c) => ({
-              name: catName(c.category_id),
-              amount: c.amount,
-              pct: Math.round((c.amount / Math.max(1, total)) * 100),
-            }))}
-          />
+          <CatRows rows={a.categories} catName={catName} categoryColor={categoryColor} />
         </section>
       </div>
       {mix.length > 0 && (
@@ -700,48 +678,64 @@ export function AllTrips({
               <h2 id="mix-h" className={H2}>
                 What each trip went on
               </h2>
-              {lead && lead[1] > 0 && (
+              {lead && lead.fraction > 0 && (
                 <span className="text-[13px] text-pretty text-muted">
-                  {lead[0]} takes the biggest share on average, {Math.round(lead[1] * 100)}% of a trip. Hover a bar for
-                  the amount.
+                  {lead.name} takes the biggest share on average, {Math.round(lead.fraction * 100)}% of a trip. Hover a
+                  bar for the amount.
                 </span>
               )}
             </span>
-            <Key items={GROUPS.map(([k, c]) => [k, c, "dot"])} />
+            <Key
+              items={a.categories.map(({ category_id }) => [catName(category_id), categoryColor(category_id), "dot"])}
+            />
           </span>
           <span className="flex flex-col">
-            {mix.map(({ x, g, tot, others, top }) => (
-              <button
-                key={x.trip.id}
-                type="button"
-                onClick={() => onOpen(x.trip)}
-                aria-label={`Open ${x.trip.name}`}
-                className={`${rowBtn} grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 py-3`}
-              >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-semibold">{x.trip.name}</span>
-                  <span className="tabular text-xs text-muted">
-                    {x.dayN
-                      ? `${inr(x.spent)} · ${inr(x.spent / Math.max(1, x.status === "upcoming" ? x.len : x.dayN))}/day`
-                      : `${inr(x.spent)} booked`}
+            {mix.map(({ x, spending }) => {
+              const largest = x.byCat[0];
+              const stay = x.byCat.find((c) => catName(c.category_id).trim().toLowerCase() === "stay");
+              return (
+                <button
+                  key={x.trip.id}
+                  type="button"
+                  onClick={() => onOpen(x.trip)}
+                  aria-label={`Open ${x.trip.name}`}
+                  className={`${rowBtn} grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 py-3`}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-semibold">{x.trip.name}</span>
+                    <span className="tabular text-xs text-muted">
+                      {x.dayN
+                        ? `${inr(x.spent)} · ${inr(x.spent / Math.max(1, x.status === "upcoming" ? x.len : x.dayN))}/day`
+                        : `${inr(x.spent)} booked`}
+                    </span>
                   </span>
-                </span>
-                <span className="flex min-w-0 flex-col gap-1.5">
-                  <span className="flex h-3.5 gap-0.5 overflow-hidden rounded-md">
-                    {GROUPS.filter(([k]) => (g[k] ?? 0) > 0).map(([k, c]) => (
-                      <span
-                        key={k}
-                        title={`${k === "Other" && others.length ? others.join(", ") : k} · ${inr(g[k])} · ${Math.round((g[k] / tot) * 100)}%`}
-                        data-grow
-                        className={BAR}
-                        style={{ width: `${(g[k] / tot) * 100}%`, background: c }}
-                      />
-                    ))}
+                  <span className="flex min-w-0 flex-col gap-1.5">
+                    <span className="flex h-3.5 gap-0.5 overflow-hidden rounded-md">
+                      {a.categories.map(({ category_id }) => {
+                        const amount = spending.get(category_id);
+                        if (!amount) return null;
+                        const percent = (amount / x.spent) * 100;
+                        return (
+                          <span
+                            key={category_id}
+                            title={`${catName(category_id)} · ${inr(amount)} · ${Math.round(percent)}%`}
+                            data-grow
+                            className={BAR}
+                            style={{ width: `${percent}%`, background: categoryColor(category_id) }}
+                          />
+                        );
+                      })}
+                    </span>
+                    {largest && (
+                      <span className="tabular text-xs text-pretty text-ink-2">
+                        Mostly {catName(largest.category_id).toLowerCase()} · {largest.pct}%
+                        {stay && ` · stay ${inr(stay.amount / x.nights)} a night`}
+                      </span>
+                    )}
                   </span>
-                  <span className="tabular text-xs text-pretty text-ink-2">{top}</span>
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </span>
         </section>
       )}

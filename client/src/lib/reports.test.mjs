@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cycleHistory,
+  comparisonPeriods,
   flexByDay,
   forecastNext,
   planAheadHistory,
   recentSalary,
   reportSchedule,
+  spendingTier,
   suggestLimits,
   suggestPlanLimits,
   topPayees,
@@ -163,17 +165,58 @@ test("cycle history: oldest first, current cycle partial", () => {
 });
 
 test("payees use the payee field, else a name from the note", () => {
-  const top = topPayees(hist[1], hist[0]);
+  const top = topPayees(hist[1], []);
   const big = top.find((p) => p.name === "BigBasket");
   assert.equal(big.amount, 9000 * R);
   assert.equal(big.previous, null, "new this month");
   assert.ok(top.some((p) => p.name === "Swiggy lunch" && p.amount === 6200 * R));
 });
 
+test("payee comparisons use the selected months and match the elapsed day", () => {
+  const expense = (date, amount) => ({ type: "expense", date, amount, payee: "Market" });
+  const history = cycleHistory({
+    transactions: [
+      expense("2026-08-01", 500),
+      expense("2026-10-01", 100),
+      expense("2026-10-20", 9900),
+      expense("2026-11-01", 150),
+      expense("2026-11-10", 9000),
+    ],
+    categories: [],
+    schedule: [{ payDay: 1 }],
+    today: "2026-11-05",
+    count: 13,
+  });
+  const current = history.at(-1);
+  assert.equal(topPayees(current, comparisonPeriods(history, 1))[0].previous, 100);
+  const periods = comparisonPeriods(history, 12);
+  assert.deepEqual(
+    periods.map((cycle) => cycle.label),
+    ["Aug", "Sep", "Oct"],
+  );
+  const [payee] = topPayees(current, periods);
+  assert.equal(payee.previous, 200, "tracked months with no spend count as zero");
+  assert.equal(payee.amount, 150);
+});
+
 test("weekday averages: Monday 16 Nov had ₹1,820 over three Mondays so far", () => {
   const avg = weekdayAverages([hist[2]], DEMO.today);
   assert.equal(avg.length, 7);
   assert.equal(Math.round(avg[0] / R), Math.round(1820 / 3));
+});
+
+test("spending tiers distinguish weekday averages even when one calendar day costs much more", () => {
+  const averages = [1051, 194, 370, 109, 119, 325, 140].map((amount) => amount * R);
+  const weekdays = { highest: Math.max(...averages) };
+  const calendar = { highest: 6000 * R };
+  assert.deepEqual(
+    averages.map((amount) => spendingTier(amount, weekdays)),
+    [2, 0, 1, 0, 0, 0, 0],
+  );
+  assert.equal(spendingTier(averages[0], calendar), 0, "the calendar still has its own scale");
+  assert.equal(spendingTier(800 * R, { ...calendar, dailyBudget: 1000 * R }), 1);
+  assert.equal(spendingTier(1001 * R, { ...calendar, dailyBudget: 1000 * R }), 2);
+  assert.equal(spendingTier(0, weekdays), null);
 });
 
 test("suggested limits and the next-cycle forecast", () => {
@@ -269,7 +312,7 @@ test("trip expenses stay out of everyday analysis: counted only in the cycle's t
   assert.deepEqual([...after.byCat], [...before.byCat]);
   assert.equal(after.trip - before.trip, 5000 * R);
   assert.equal(
-    topPayees(after, null, 50).some((p) => p.name === "Goa shack"),
+    topPayees(after, [], 50).some((p) => p.name === "Goa shack"),
     false,
   );
 });

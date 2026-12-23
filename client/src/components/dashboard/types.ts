@@ -5,6 +5,7 @@ import type { PaymentMethod } from "@/lib/paymentMethods.mjs";
 
 export interface Category {
   id: string;
+  created_at?: string | null;
   name: string;
   type: "fixed" | "flexible";
   monthly_limit: number;
@@ -142,6 +143,7 @@ export interface Settings {
   week_start?: 0 | 1;
   /** Theme saved to the account; null = not chosen yet. */
   theme?: "dark" | "light" | "system" | null;
+  color_palette?: import("@/lib/colorPalette.mjs").ColorPalette | null;
   take_home_pay?: number | null;
   savings_pct?: number | null;
   /** Fixed amount saved first each cycle (minor units); null = savings_pct of salary. */

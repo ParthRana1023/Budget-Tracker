@@ -25,14 +25,25 @@
   --danger-soft: #2a1513;
   --danger-ink: #1a0806;
   /* Financial chart series and their legend markers. */
-  --income: #76dcbe;
-  --savings: var(--lime-text);
-  --spent: var(--danger);
-  --debt: var(--warn);
+  --income: #62e186;
+  --savings: #c6f432;
+  --spent: #ff7a6b;
+  --debt: #ffb547;
   --bills: #85858f;
   --available: #8fb4ff;
+  --report-spending: #74bdff;
+  --spending-pace: #9edb58;
+  --payday-projection: #c6f432;
   --investment-chart: #df9bea;
-  /* Nominal series, such as individual cards or payment methods. */
+  --calendar-low: #c6f432;
+  --calendar-medium: #ffb547;
+  --calendar-high: #ff7a6b;
+  --investment-dep: #c6f432;
+  --investment-ppf: #8fb4ff;
+  --investment-sav: #a7a7a0;
+  --investment-mkt: #ffb547;
+  --investment-oth: #6f6f78;
+  /* Series for individual cards. */
   --series-1: #8fb4ff;
   --series-2: #df9bea;
   --series-3: #76dcbe;
@@ -69,10 +80,21 @@ html[data-theme="light"] {
   --danger: #c2382b;
   --danger-soft: #fbe5e1;
   --danger-ink: #ffffff;
-  --income: #08705c;
+  --income: #36550a;
+  --savings: #3d5200;
+  --spent: #c2382b;
+  --debt: #9a5c00;
   --bills: #64646d;
   --available: #2959b8;
+  --report-spending: #2468cf;
+  --spending-pace: #427516;
+  --payday-projection: #3d5200;
   --investment-chart: #883b83;
+  --calendar-low: #3d5200;
+  --calendar-medium: #9a5c00;
+  --calendar-high: #c2382b;
+  --investment-ppf: #3b6fe0;
+  --investment-mkt: #9a5c00;
   --series-1: #2959b8;
   --series-2: #883b83;
   --series-3: #08705c;
@@ -151,7 +173,7 @@ html[data-theme="light"] {
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--lime);
+    outline: 2px solid var(--focus-color, var(--lime));
     outline-offset: 2px;
   }
   /* Custom scrollbar (handoff v7): a 6px pill, --line-2 at rest, --muted on hover, --lime while dragging. */
@@ -362,7 +384,7 @@ html[data-links="underline"] a {
   text-underline-offset: 3px;
 }
 html[data-focus="strong"] :focus-visible {
-  outline: 3px solid var(--lime) !important;
+  outline: 3px solid var(--focus-color, var(--lime)) !important;
   outline-offset: 3px !important;
   box-shadow: 0 0 0 6px var(--bg) !important;
 }

@@ -37,6 +37,9 @@ test("week chart: summary, keyboard tooltip, and a Log again chip pre-fills Log 
   const tip = page.getByTestId("week-tip").filter({ visible: true });
   await expect(tip).toContainText("· today");
   await expect(tip).toContainText("₹45 spent");
+  await expect(tip).toContainText("Above usual");
+  const todayBar = chart.locator("[data-bar]").nth(((today.getDay() + 6) % 7) * 2 + 1);
+  await expect(todayBar).toHaveAttribute("style", /var\(--spent\)/);
   await expect(tip).toContainText("Coffee");
   await expect(tip).toContainText(/Top this \w{3}/);
   // ↑ switches to the usual bar: its top spends come from the last 8 weeks (last week's ₹40 coffee).

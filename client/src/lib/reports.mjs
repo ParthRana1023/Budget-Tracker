@@ -5,7 +5,7 @@ import { cycleFor } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, cycleKey, effectiveDate } from "./cycle.mjs";
 import { categoryParts, counted } from "./split.mjs";
 import { saveFirstAmount } from "./plan.mjs";
-import { flexParts, fullCycles, MIN_CYCLES, quantile, rankSuggestions, usual } from "./forecast.mjs";
+import { flexParts, fullCycles, FULL_CYCLES, MIN_CYCLES, quantile, rankSuggestions, usual } from "./forecast.mjs";
 import { cardsSummary } from "./cards.mjs";
 import { schedule } from "./debts.mjs";
 
@@ -126,12 +126,21 @@ export function cycleHistory({
 /** Flexible spend up to and including cycle day `day`. */
 export const flexByDay = (cy, day) => cy.daily.slice(0, day).reduce((a, b) => a + b, 0);
 
-/** Biggest payees in a cycle: the payee field, or a name guessed from the note. */
-export function topPayees(current, previous, limit = 5, includeTrips = false) {
+/** Use the chosen number of prior periods, skipping months before tracking began. */
+/** @template {{ entries: any[] }} T @param {T[]} history @param {number} range */
+export function comparisonPeriods(history, range) {
+  const first = history.findIndex((cycle) => cycle.entries.length > 0);
+  return first < 0 ? [] : history.slice(Math.max(first, history.length - 1 - range), -1);
+}
+
+/** Biggest payees this cycle, compared with each prior cycle through the same day. */
+export function topPayees(current, previous, limit = 5, includeTrips = false, grouping = "cycle") {
   const group = (cy) => {
     const g = new Map();
-    for (const t of cy?.entries ?? []) {
+    const cutoff = addDaysStr(cy.period.startStr, Math.min(current.period.daysElapsed, cy.period.totalDays) - 1);
+    for (const t of cy.entries) {
       if (t.type !== "expense" || t.from_reserve || (t.trip_id && !includeTrips) || counted(t) <= 0) continue;
+      if ((grouping === "month" ? t.date : effectiveDate(t)) > cutoff) continue;
       const name = (t.payee || (t.note ?? "").split(/[,·]| - | at | from /i)[0] || "Other").trim().replace(/\s+/g, " ");
       const key = name.toLowerCase();
       const row = g.get(key) ?? { name, amount: 0, count: 0, entries: [] };
@@ -142,10 +151,13 @@ export function topPayees(current, previous, limit = 5, includeTrips = false) {
     }
     return g;
   };
-  const now = group(current),
-    before = group(previous);
+  const now = group(current);
+  const before = previous.map(group);
   return [...now.entries()]
-    .map(([key, r]) => ({ ...r, previous: before.get(key)?.amount ?? null }))
+    .map(([key, r]) => ({
+      ...r,
+      previous: before.length ? before.reduce((sum, g) => sum + (g.get(key)?.amount ?? 0), 0) / before.length : null,
+    }))
     .sort((a, b) => b.amount - a.amount)
     .slice(0, limit);
 }
@@ -165,6 +177,17 @@ export function weekdayAverages(cycles, today) {
     }
   }
   return sum.map((s, i) => (cnt[i] ? s / cnt[i] : 0));
+}
+
+/**
+ * Low, moderate, or high spend relative to the daily budget or the largest value in this chart.
+ * @param {number} amount @param {{ highest: number, dailyBudget?: number }} scale
+ */
+export function spendingTier(amount, { highest, dailyBudget = 0 }) {
+  if (!(amount > 0)) return null;
+  const lowCap = dailyBudget > 0 ? dailyBudget * 0.8 : highest / 3;
+  const moderateCap = dailyBudget > 0 ? dailyBudget : (highest * 2) / 3;
+  return amount < lowCap ? 0 : amount <= moderateCap ? 1 : 2;
 }
 
 /**
@@ -196,10 +219,19 @@ export function recentSalary(transactions, periods) {
 }
 
 /** Spending evidence for next cycle, using Until Payday's cycle coverage and big-buy rules. */
-export function planAheadHistory({ transactions, settings, categories, recurringItems, today, next }) {
-  const { cycles, bigLine } = fullCycles({ entries: transactions, settings, categories, today });
-  const usable = cycles.filter((cycle) => !cycle.patchy);
-  if (usable.length < MIN_CYCLES) return { cycles: [], typical: null, observed: new Set() };
+export function planAheadHistory({
+  transactions,
+  settings,
+  categories,
+  recurringItems,
+  today,
+  next,
+  range = FULL_CYCLES,
+  since = "",
+}) {
+  const { cycles, bigLine } = fullCycles({ entries: transactions, settings, categories, today, n: range });
+  const usable = cycles.filter((cycle) => !cycle.patchy && cycle.start >= since);
+  if (usable.length < (range === 1 ? 1 : MIN_CYCLES)) return { cycles: [], typical: null, observed: new Set() };
 
   const byId = new Map(categories.map((category) => [category.id, category]));
   const samples = usable.map((cycle) => ({ ...cycle, everyday: new Map(), large: new Map() }));
@@ -238,7 +270,9 @@ export function planAheadHistory({ transactions, settings, categories, recurring
     return { byCat, spend };
   });
   const observed = new Set(
-    [...observedCycles].filter(([, count]) => count >= Math.ceil(samples.length / 2)).map(([id]) => id),
+    [...observedCycles]
+      .filter(([, count]) => samples.length >= MIN_CYCLES && count >= Math.ceil(samples.length / 2))
+      .map(([id]) => id),
   );
   return { cycles: comparable, typical: usual(comparable.map((cycle) => cycle.spend)), observed };
 }

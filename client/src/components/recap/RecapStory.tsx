@@ -13,7 +13,12 @@ import RecapShareSheet from "./RecapShareSheet";
 import type { ShareContent } from "@/lib/recapShare.mjs";
 
 const THEME: Record<Theme, { bg: string; fg: string; btn: string; track: string }> = {
-  lime: { bg: "#c6f432", fg: "#0b0b0c", btn: "rgba(11,11,12,.12)", track: "rgba(11,11,12,.18)" },
+  lime: {
+    bg: "var(--lime)",
+    fg: "var(--lime-ink)",
+    btn: "color-mix(in srgb, var(--lime-ink) 12%, transparent)",
+    track: "color-mix(in srgb, var(--lime-ink) 18%, transparent)",
+  },
   dark: { bg: "#1a1a1d", fg: "#f2f2ee", btn: "rgba(242,242,238,.1)", track: "rgba(242,242,238,.16)" },
   paper: { bg: "#f2f2ee", fg: "#0b0b0c", btn: "rgba(11,11,12,.08)", track: "rgba(11,11,12,.12)" },
 };

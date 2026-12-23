@@ -30,7 +30,7 @@ const W = 1000,
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${inr(Math.abs(n))}`;
 const tone = (n: number) => (n >= 0 ? "var(--lime-text)" : "var(--danger)");
 const groupName = (g: string) => GROUPS.find((x) => x[0] === g)?.[1] ?? "";
-const groupColour = (g: string) => GROUPS.find((x) => x[0] === g)?.[2] ?? "var(--lime)";
+const groupColour = (g: string) => `var(--investment-${g}, var(--investment-chart))`;
 
 /** A pill of radio buttons, as in the prototype. */
 function Segmented<T extends string>({
@@ -186,7 +186,7 @@ export function ValueChart({
         />
         {present.length > 1 && (
           <div className="flex flex-wrap gap-1.5">
-            {present.map(([g, l, c]) => {
+            {present.map(([g, l]) => {
               const on = type === g;
               return (
                 <button
@@ -204,7 +204,7 @@ export function ValueChart({
                     opacity: !type || on ? 1 : 0.5,
                   }}
                 >
-                  <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: c }} />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: groupColour(g) }} />
                   {l}
                 </button>
               );
@@ -467,10 +467,10 @@ export function TypeSplit({
   type: string | null;
   setType: (g: string | null) => void;
 }) {
-  const rows = GROUPS.filter(([g]) => items.some((v) => groupOf(v.kind) === g)).map(([g, l, c]) => ({
+  const rows = GROUPS.filter(([g]) => items.some((v) => groupOf(v.kind) === g)).map(([g, l]) => ({
     g,
     l,
-    c,
+    c: groupColour(g),
     val: items.filter((v) => groupOf(v.kind) === g).reduce((a, v) => a + valueAt(v, cur), 0),
   }));
   const all = Math.max(

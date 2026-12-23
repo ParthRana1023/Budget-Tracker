@@ -46,6 +46,23 @@ test("Sunday is the last day of its week", () => {
   assert.equal(w.todayIndex, 6);
 });
 
+test("day comparisons treat spending within 5% of usual as near and skip future days", () => {
+  const week = run(
+    [
+      ...["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map((date) => ex(date, 100)),
+      ex("2026-12-07", 94),
+      ex("2026-12-08", 95),
+      ex("2026-12-09", 105),
+      ex("2026-12-10", 106),
+    ],
+    { today: "2026-12-12" },
+  );
+  assert.deepEqual(
+    week.days.map((day) => day.comparison),
+    ["below", "near", "near", "above", "below", "near", null],
+  );
+});
+
 test("no history: usual is flexible budget over cycle length for every day", () => {
   const w = run([ex("2026-12-08", 40)]);
   assert.deepEqual(

@@ -35,6 +35,7 @@ import type { PopupContext } from "./popups/context";
 import type { Contribution, Goal, Trip, Tx } from "./types";
 import { TripDialog, TripExpenseDialog } from "./TripDialogs";
 import { AllTrips, TripAnalysis } from "./TripCharts";
+import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 import ReimburseDialog, { type ReimburseOpen } from "./TripReimburse";
 import CountUp from "@/components/ui/CountUp";
 import { useNewRows } from "@/lib/motion";
@@ -175,6 +176,7 @@ export function TripsCard({
 /** The Trips page. */
 export default function Trips({
   ctx,
+  categoryColor,
   trips,
   goals,
   contributions,
@@ -183,6 +185,7 @@ export default function Trips({
   onPlanned,
 }: {
   ctx: PopupContext;
+  categoryColor: CategoryChartColor;
   trips: Trip[];
   goals: Goal[];
   /** In today's base currency. */
@@ -611,7 +614,14 @@ export default function Trips({
   const budgetLabel = (t: Trip, budget: number) => `${t.fund === "goal" ? "Goal" : "Limit"} ${inr(budget)}`;
   let body;
   if (view === "all") {
-    body = <AllTrips a={stats} catName={catOf} onOpen={(t) => (t.ended_at ? go(t.id) : go(null, t.id))} />;
+    body = (
+      <AllTrips
+        a={stats}
+        catName={catOf}
+        categoryColor={categoryColor}
+        onOpen={(t) => (t.ended_at ? go(t.id) : go(null, t.id))}
+      />
+    );
   } else if (pastTrip) {
     const st = statsOf(pastTrip);
     const diff = st.budget - st.spent;
@@ -645,6 +655,7 @@ export default function Trips({
           all={stats.trips}
           today={today}
           catName={catOf}
+          categoryColor={categoryColor}
           budgetLabel={budgetLabel(pastTrip, st.budget)}
         />
         {st.outstanding > 0 && owedSection(pastTrip, st)}
@@ -765,6 +776,7 @@ export default function Trips({
           all={stats.trips}
           today={today}
           catName={catOf}
+          categoryColor={categoryColor}
           budgetLabel={budgetLabel(trip, sm.budget)}
         />
 

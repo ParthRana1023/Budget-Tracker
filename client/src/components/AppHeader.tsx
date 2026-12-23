@@ -28,6 +28,7 @@ import ThemeToggle from "./ThemeToggle";
 import Dialog from "./ui/Dialog";
 import FeedbackSheet from "./FeedbackSheet";
 import Logo from "./Logo";
+import PaletteStyle from "./PaletteStyle";
 import { Avatar } from "./settings/parts";
 
 /** The shell's top-level views (handoff v9 §1.1; Debts since v12, after Investments). */
@@ -42,7 +43,13 @@ export const TABS: Array<[Tab, string]> = [
 ];
 export const tabHref = (t: Tab) => `/${t}`;
 /** Who is signed in, for the avatar and its menu. */
-export type HeaderAccount = { name: string | null; email: string; avatarUrl: string | null; verified: boolean };
+export type HeaderAccount = {
+  name: string | null;
+  email: string;
+  avatarUrl: string | null;
+  verified: boolean;
+  palette?: unknown;
+};
 
 const TAB =
   "relative isolate flex h-full cursor-pointer items-center whitespace-nowrap rounded-full border-0 bg-transparent px-4 text-sm font-semibold hover:text-ink";
@@ -106,6 +113,7 @@ export default function AppHeader({
   };
   return (
     <>
+      <PaletteStyle value={account.palette} />
       {/* Sticky, and drawn under the notch in the installed app (padding takes the top inset). */}
       {/* Settings and Account (Settings.dc.html) draw a divider under it; the Dashboard doesn't. */}
       <header

@@ -6,10 +6,12 @@ import { shortDate } from "@/lib/cycle.mjs";
 import Reveal from "../ui/Reveal";
 import { CARD_H2, LINK_BUTTON, PILL_LINE, type Category } from "./types";
 import { useNewRows } from "@/lib/motion";
+import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 
 /** Budgets card: flexible categories, spent against their limits. */
 export default function Budgets({
   flex,
+  categoryColor,
   spentByCat,
   flexSpent,
   flexBudget,
@@ -19,6 +21,7 @@ export default function Budgets({
   /** Limits the review set for the next cycle, and the day they apply (handoff v4.1 C). */
   pending?: { limits: Map<string, number>; from: string };
   flex: Category[];
+  categoryColor: CategoryChartColor;
   spentByCat: Map<string, number>;
   flexSpent: number;
   flexBudget: number;
@@ -92,7 +95,7 @@ export default function Budgets({
                 className="rv-bar h-full rounded-full"
                 style={{
                   width: limit ? `${Math.min(100, (spent / limit) * 100)}%` : "0%",
-                  background: over ? "var(--danger)" : hot ? "var(--warn)" : "var(--spent)",
+                  background: categoryColor(c.id),
                   transitionDuration: "1.1s",
                   transitionDelay: `${0.7 + i * 0.07}s`,
                 }}

@@ -57,7 +57,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **One app shell**: Dashboard, Reports, Trips, Investments, Debts and People switch in place, with Back and Forward working.
 - **Phone-first PWA** opens from your Home Screen with a lightweight branded launch page, followed by the Dashboard. The app caches the launch and offline pages and public assets. Budget entries require a connection.
 - **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
-- **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them.
+- **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them. **Colors & palettes** has presets and account-synced light and dark overrides for chart colors, categories, payment methods and credit cards.
 - **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
 - **Emails**: welcome, new sign-in, sign-in paused and policy updates. Reminders, weekly summary and recaps are optional, with one-click unsubscribe.
 - **Site and support**: About, FAQ, Help, What's new, Contact and the policy pages. Feedback gets a reference number.

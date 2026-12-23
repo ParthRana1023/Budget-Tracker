@@ -66,11 +66,11 @@ export default function UntilPayday({
   const hasForecast = p.hasEstimate || dailySpend !== null;
   const short = hasForecast && p.shortDay !== null;
   const tight = p.state === "tight";
-  const stroke = short ? "var(--danger)" : "var(--available)";
+  const stroke = short ? "var(--danger)" : "var(--payday-projection)";
   // Likely range (v13): 8 in 10 from the user's own cycles; lime, warn when tight, danger when short.
   const lin = (pts: Array<[number, number]>) =>
     pts.map(([k, v], i) => `${i ? "L" : "M"}${X(k).toFixed(2)} ${Y(v).toFixed(2)}`).join(" ");
-  const tone = short ? "var(--danger)" : tight ? "var(--warn)" : "var(--available)";
+  const tone = tight && !short ? "var(--warn)" : stroke;
   const bandFill = `color-mix(in oklab, ${tone} ${short ? 18 : 20}%, transparent)`;
   const band =
     p.bestPoints && p.worstPoints
@@ -506,7 +506,7 @@ export default function UntilPayday({
           What happened
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-[18px] border-t-2 border-dashed border-lime" />
+          <span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: stroke }} />
           {weekPattern ? "Projection, following your usual week" : "Projection, same amount each day"}
         </span>
         {band && (

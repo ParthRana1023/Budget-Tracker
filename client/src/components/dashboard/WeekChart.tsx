@@ -9,6 +9,11 @@ import type { weekVsUsual } from "@/lib/weekSpend.mjs";
 type Week = ReturnType<typeof weekVsUsual>;
 const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const R = (v: number) => inr(Math.round(v));
+const COMPARISON = {
+  below: { label: "Below usual", color: "var(--savings)" },
+  near: { label: "Near usual", color: "var(--warn)" },
+  above: { label: "Above usual", color: "var(--spent)" },
+};
 
 /** Safe to spend: flexible spending this week against the usual for each weekday (handoff v9 §3.1). */
 export default function WeekChart({ week }: { week: Week }) {
@@ -129,9 +134,9 @@ export default function WeekChart({ week }: { week: Week }) {
                 className="flex-1 origin-bottom rounded-t-[3px] transition-[height,opacity] duration-[560ms]"
                 style={{
                   opacity: hover === i && show === "usual" ? 0.55 : 1,
-                  // No spending (or a day still ahead) shows no bar; any spend keeps a visible sliver.
-                  height: !day.spent ? "0%" : `max(1.5%, ${h(day.spent)})`,
-                  background: "var(--spent)",
+                  // Mark zero-spend days when there is a usual amount to compare against.
+                  height: day.spent ? `max(1.5%, ${h(day.spent)})` : day.spent === 0 && day.usual > 0 ? "3px" : "0%",
+                  background: day.comparison ? COMPARISON[day.comparison].color : undefined,
                   transitionTimingFunction: spring,
                 }}
               />
@@ -156,7 +161,7 @@ export default function WeekChart({ week }: { week: Week }) {
             </span>
             {show === "week" && d.spent !== null ? (
               <span
-                className={`tabular font-serif text-2xl leading-none ${d.spent > d.usual ? "text-danger" : "text-ink"}`}
+                className={`tabular font-serif text-2xl leading-none ${d.comparison === "above" ? "text-danger" : "text-ink"}`}
               >
                 {R(d.spent)} spent
               </span>
@@ -170,11 +175,13 @@ export default function WeekChart({ week }: { week: Week }) {
               <>
                 <Row a={`This ${d.label}`} b={R(d.spent)} c="text-ink" />
                 <Divider />
-                <Row
-                  a={d.usual >= d.spent ? "Under usual" : "Over usual"}
-                  b={R(Math.abs(d.usual - d.spent))}
-                  c={`font-semibold ${d.usual >= d.spent ? "text-lime-text" : "text-danger"}`}
-                />
+                {d.comparison && (
+                  <Row
+                    a={COMPARISON[d.comparison].label}
+                    b={R(Math.abs(d.usual - d.spent))}
+                    c="font-semibold text-ink"
+                  />
+                )}
               </>
             )}
             <Divider />
@@ -191,15 +198,17 @@ export default function WeekChart({ week }: { week: Week }) {
           </div>
         )}
       </div>
-      <div aria-hidden className="flex gap-3.5 text-xs text-muted">
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-[2px] bg-line-2" />
+          <span aria-hidden className="size-2 rounded-[2px] bg-line-2" />
           Usual day
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-[2px] bg-spent" />
-          This week
-        </span>
+        {Object.values(COMPARISON).map(({ label, color }) => (
+          <span key={label} className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2 rounded-[2px]" style={{ background: color }} />
+            {label}
+          </span>
+        ))}
       </div>
     </div>
   );

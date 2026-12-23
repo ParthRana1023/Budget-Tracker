@@ -4,6 +4,7 @@ import { Calendar, CalendarRange, ChevronLeft, ChevronRight } from "lucide-react
 import { recapList } from "@/lib/recap.mjs";
 import { recapRange, recapTitle } from "@/components/recap/recapCards";
 import { loadRecapData } from "./load";
+import PaletteStyle from "@/components/PaletteStyle";
 
 export const metadata: Metadata = { title: "Recaps · SaveFirst" };
 
@@ -24,6 +25,7 @@ export default async function RecapsPage() {
       data-testid="recap-list"
       className="mx-auto flex max-w-[720px] flex-col gap-2.5 px-4 pt-6 pb-[calc(48px+env(safe-area-inset-bottom,0px))] text-[15px] leading-normal"
     >
+      <PaletteStyle value={d.settings?.color_palette} />
       <Link
         href="/dashboard"
         className="-ml-2 flex min-h-11 items-center gap-1 self-start rounded-full pr-3 pl-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink"

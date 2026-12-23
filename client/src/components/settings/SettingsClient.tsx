@@ -23,6 +23,7 @@ import type { PopupContext } from "../dashboard/popups/context";
 import type { Category, CreditCard, CycleLimit, RecurringItem, Settings, Trip, Tx } from "../dashboard/types";
 import PlanSection from "./PlanSection";
 import PrefsSection from "./PrefsSection";
+import ColorPaletteSection from "./ColorPaletteSection";
 import ProfileSection, { type AccountUser } from "./ProfileSection";
 import DataSection, { downloadAllData } from "./DataSection";
 import NotifSection from "./NotifSection";
@@ -58,6 +59,7 @@ const SECTIONS = {
     ["card", "Credit cards"],
     ["notif", "Notifications"],
     ["prefs", "Preferences"],
+    ["colours", "Colors & palettes"],
     ["a11y", "Accessibility"],
     ["priv", "Cookies & privacy"],
     ["data", "Data"],
@@ -77,6 +79,7 @@ const WHERE: Record<Section, string> = {
   card: "Credit cards",
   notif: "Notifications",
   prefs: "Preferences",
+  colours: "Colors & palettes",
   a11y: "Accessibility",
   priv: "Cookies & privacy",
   data: "Data",
@@ -110,6 +113,12 @@ const INDEX: [string, Section, string | null, string][] = [
   ["Likely short before payday", "notif", null, "push forecast run out money pace payday"],
   ["Monthly payment found", "notif", null, "push recurring subscription detect repeat"],
   ["Theme", "prefs", null, "dark light mode appearance"],
+  [
+    "Colors & palettes",
+    "colours",
+    null,
+    "colour theme preset appearance charts graphs categories payment methods colours",
+  ],
   ["Base currency", "prefs", "f-cur", "currency rupee inr dollar usd euro symbol"],
   ["Number format", "prefs", "f-num", "commas decimal lakh thousands separator"],
   ["Week starts on", "prefs", "f-wk", "monday sunday"],
@@ -308,6 +317,7 @@ export default function SettingsClient({
             email: data.user.email,
             avatarUrl: settings.avatar_url ?? null,
             verified: data.user.verified,
+            palette: settings.color_palette,
           }}
         />
         <div className="flex flex-wrap gap-x-12 gap-y-8 pt-[22px] max-[860px]:gap-y-4 max-[860px]:pt-4">
@@ -454,6 +464,16 @@ export default function SettingsClient({
                 today={today}
                 onSaved={(patch) => setSettings((s) => ({ ...s, ...patch }))}
                 onBaseChanged={refresh}
+              />
+            )}
+
+            {section === "colours" && (
+              <ColorPaletteSection
+                userId={userId}
+                settings={settings}
+                categories={categories}
+                cards={cards}
+                onSaved={(palette) => setSettings((s) => ({ ...s, color_palette: palette }))}
               />
             )}
 
