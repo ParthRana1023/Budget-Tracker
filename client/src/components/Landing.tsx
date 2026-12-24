@@ -97,7 +97,7 @@ const FAQ: Array<[string, string]> = [
   ],
   [
     "What counts as safe to spend?",
-    "Confirmed income, minus your savings target, minus fixed bills not yet paid, minus flexible spending so far. Divided by the days left, it becomes your daily number.",
+    "Safe to spend starts with confirmed income and any money carried in. It accounts for money set aside for savings, bills, debt and trips, along with spending already logged. What’s left is divided by the days remaining in the cycle.",
   ],
   [
     "How are bonuses and incentives handled?",
@@ -453,12 +453,13 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             <div className="flex max-w-[620px] flex-col gap-3">
               <span className="eyebrow">Reports</span>
               <h2 className={H2}>
-                A savings rate bonuses <em>can’t inflate.</em>
+                See where the money <em>went.</em>
               </h2>
             </div>
             <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-              Monthly trends use regular take-home pay. In Plan ahead, you can review suggested category limits and try
-              one for a single pay cycle.
+              Compare recent cycles or your full history. Monthly bars show savings, investments, bills and spending,
+              with income as a reference and unpaid card spending highlighted. Plan ahead suggests category limits you
+              can try for a single pay cycle.
             </p>
           </div>
           <Reveal landing className={`${CARD} overflow-hidden`}>

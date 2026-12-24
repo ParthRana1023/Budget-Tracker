@@ -44,7 +44,11 @@ export default function AboutPage() {
             ],
             [
               "A number you can trust",
-              "Safe to spend only counts money that has arrived. Bonuses and incentives wait until they’re in your account.",
+              "Income counts once it arrives. Safe to spend sets aside money for bills and unpaid card debt carried over from earlier cycles.",
+            ],
+            [
+              "See how your spending changes",
+              "Compare pay cycles in Reports and see what went to savings, investments, bills and spending. Plan ahead uses your recorded history to suggest limits you can try for one cycle.",
             ],
             [
               "Shared costs count your share",

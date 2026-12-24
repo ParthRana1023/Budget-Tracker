@@ -34,7 +34,7 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "What counts as safe to spend?",
-        "Confirmed income, minus your savings target, minus fixed bills not yet paid, minus flexible spending so far. Divided by the days left, it becomes your daily number.",
+        "Safe to spend starts with confirmed income and any money carried in. It accounts for money set aside for savings, bills, debt and trips, along with spending already logged. What’s left is divided by the days remaining in the cycle.",
       ],
       [
         "What’s a cycle?",
@@ -59,6 +59,14 @@ const GROUPS: FaqGroup[] = [
       [
         "Can I set a reminder for my credit card bill?",
         "Open the card in Settings › Credit cards and choose a Monthly reminder day. It adds a push reminder while the statement is unpaid. Short months use the last day, and dates that overlap the automatic reminders send one push.",
+      ],
+      [
+        "Why does my card debt show up in the next cycle?",
+        "The unpaid card balance carries across payday and reduces what’s available to spend. On the Dashboard, Safe to spend shows how much card debt carried over. The Debt total includes outstanding card balances and loans. Recording a card bill payment reduces your bank balance and debt without counting the original purchases again.",
+      ],
+      [
+        "What if the cash in my wallet is different from Cash in hand?",
+        "Open Count my cash on the Dashboard. Choose Fix old entries to correct a recorded amount, Log new expense for missing cash or Record income for extra cash. A missing entry can be dated in this cycle or the previous one, and deleting it from Ledger reverses its effect on Cash in hand.",
       ],
       [
         "Where do reimbursements show up?",
@@ -88,7 +96,7 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "How do loans fit into my budget?",
-        "Add each loan in Debts. Its EMI can be one of your fixed bills, so it’s set aside on payday like rent. Debts shows what’s left, the interest and your debt-free date.",
+        "Add each loan in Debts. You can link its EMI to a recurring payment so the budget sets money aside for it. Plan ahead shows scheduled loan payments under Debt, separately from bills such as rent. Debts shows what’s left on the loan, the interest and your debt-free date.",
       ],
       [
         "How is net worth worked out?",
@@ -97,6 +105,28 @@ const GROUPS: FaqGroup[] = [
       [
         "Does What if change my plan?",
         "Not until you apply it. Save first and salary changes go back to your Budget plan, where you choose when they start; an extra loan payment is added to your payoff plan. Cuts and purchases stay a what-if.",
+      ],
+    ],
+  },
+  {
+    id: "q-reports",
+    title: "Reports and chart colors",
+    qs: [
+      [
+        "Why don’t I see every report range?",
+        "1M compares with the previous cycle and All time uses your full available history. 3M, 6M and 12M appear once there are entries in each of the preceding months for that range. The tabs, range selector and Include trips switch stay below the navbar as you scroll.",
+      ],
+      [
+        "What counts toward Savings in Month over month?",
+        "The chart includes the savings set aside under your plan when income arrived or money carried in. It also includes any leftover you sent to savings at rollover. Amounts moved into investments appear under Invested. With no income or carryover, there’s no automatic savings set-aside for that cycle.",
+      ],
+      [
+        "What’s the difference between Debt and the orange part of Spent?",
+        "The orange part shows spending from that period still unpaid on a card. It’s included in the Spent total. The Debt row shows the full outstanding balance at the end of the period, or today for the current one, including earlier debt and loans.",
+      ],
+      [
+        "Can I change the colors used in charts?",
+        "In Settings › Colors & palettes, pick a preset or customize colors for light and dark mode. You can set colors for chart series, categories, payment methods and credit cards. They sync with your account.",
       ],
     ],
   },

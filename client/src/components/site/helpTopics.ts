@@ -77,6 +77,27 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "h-balances",
+    title: "Bank balance and cash",
+    guides: [
+      [
+        "Check your bank balance",
+        [
+          "On the Dashboard, choose Check against my bank and enter the amount and date shown by your bank.",
+          "If the figures differ, choose Fix old entries. Select the entries with incorrect amounts and enter the correct figures.",
+        ],
+      ],
+      [
+        "Reconcile a cash difference",
+        [
+          "On the Dashboard, choose Count my cash and enter what’s in your wallet.",
+          "Choose Fix old entries to correct amounts you already logged. For a missing entry, choose Log new expense or Record income to open a cash entry with the difference filled in.",
+          "Give the new entry its actual date in this pay cycle or the previous one, then save. Editing or deleting it in Ledger updates Cash in hand.",
+        ],
+      ],
+    ],
+  },
+  {
     id: "h-bills",
     title: "Bills and recurring",
     guides: [
@@ -89,6 +110,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       ],
       ["Stop a recurring bill", ["Open Bills.", "Find the bill.", "Tap Stop. Resume brings it back."]],
+      [
+        "Track card spending and payments",
+        [
+          "When you log a card purchase, it counts toward spending and increases what you owe. Use Mark bill paid to record the payment and update your bank balance and card debt.",
+          "Unpaid card debt can carry into your next pay cycle. Safe to spend shows the carried amount and the separate Debt total includes current card balances and loans.",
+        ],
+      ],
       [
         "Set a monthly credit card reminder",
         [
@@ -226,6 +254,23 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Reports and recaps",
     guides: [
       [
+        "Compare spending across cycles",
+        [
+          "Open Reports. Overview, Spending habits, Categories and Plan ahead stay below the navbar with the filters as you scroll.",
+          "Choose 1M to compare with the previous cycle, or All time to use all available history. 3M, 6M and 12M appear when each month in that range has entries.",
+          "If you’ve logged trip expenses, turn on Include trips to add them to everyday averages, categories and limits. Trip spending always counts in cycle totals.",
+          "In Spending habits, the calendar and By weekday use separate scales for low, moderate and high spending. The calendar fill shows each day relative to the highest-spend day shown.",
+        ],
+      ],
+      [
+        "Read the Month over month chart",
+        [
+          "In Overview, each stack shows Savings, Invested, Bills and Spent on the same scale. The dashed line marks recorded income. Select a month to see its entries.",
+          "The orange part of Spent shows purchases from that period still unpaid on a card at the cutoff. The Debt row shows total outstanding debt at that point, including debt carried over.",
+          "Savings includes money set aside under your plan in funded cycles and leftover money sent to savings at rollover. Transfers into investments appear under Invested.",
+        ],
+      ],
+      [
         "Read the Until payday forecast",
         [
           "Open Until payday on Home. The line estimates what you’ll have left after upcoming bills and everyday spending.",
@@ -276,6 +321,14 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "h-account",
     title: "Account and data",
     guides: [
+      [
+        "Customize chart and expense colors",
+        [
+          "Open Settings › Colors & palettes and choose a preset.",
+          "Customize the light and dark colors for chart series, categories, payment methods and credit cards. Your choices sync to your account.",
+          "In Log expense, selected category tiles use their assigned color for the background and focus ring. The selected payment method gets a subtle background tint.",
+        ],
+      ],
       [
         "Download your data",
         ["Go to Settings › Data.", "Tap Download all my data.", "Choose JSON, or CSV for a spreadsheet."],

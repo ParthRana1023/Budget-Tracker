@@ -56,7 +56,8 @@ export default function PrivacyPage() {
           <li>
             <strong>What you enter.</strong> Income, expenses, payees, categories, bills, savings goals, payment methods
             and the nicknames you give your cards, trips, the names of people you split costs with, investment values,
-            loans and their EMIs, net worth months you fill in, and your settings.
+            loans and their EMIs, net worth months you fill in, and your settings, including chart color and palette
+            preferences saved to your account.
           </li>
           <li>
             <strong>Your forecast choices.</strong> Category limits you set for a single pay cycle and suggestions you

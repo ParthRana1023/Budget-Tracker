@@ -14,7 +14,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 ### Budgeting
 
 - **Save first**: on payday your savings (a % of salary or a fixed amount) and bills are set aside before anything else.
-- **Safe to spend** gives you a daily allowance for the rest of your pay cycle and compares this week with your usual week. **Log again** prefills the original payee, note, amount and category.
+- **Safe to spend** gives you a daily allowance for the rest of your pay cycle. It shows how much credit card debt carried over and breaks out total debt separately from bills. The weekly bars compare each day with your usual spending for that day. **Log again** prefills the original payee, note, amount and category.
 - **Pay cycles**: any payday (1st–28th or month end). Salary, payday and savings changes apply this cycle or next, with history and a 15-minute undo.
 - **Income**: counted once it reaches your bank. Income arriving up to 5 days early can count toward the next cycle.
 - **Cycle review**: near payday, place the leftover in the next cycle, savings or goals. A payday job applies it.
@@ -23,9 +23,9 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ### Money
 
-- **Account balance**: worked out from your entries, to the paisa. Check it against your bank and fix old entries in one go.
-- **Cash in hand** (optional): withdrawals, cash spending and a quick recount, kept off the bank balance.
-- **Credit cards** track statement and due dates and the unpaid balance. Push reminders can arrive three days before and on the due date, with an optional extra monthly reminder while the statement is unpaid.
+- **Account balance**: worked out from your entries, to the paisa. Enter the amount your bank shows and use **Fix old entries** to correct a difference.
+- **Cash in hand** (optional): track withdrawals, cash income and spending separately from the bank balance. In **Count my cash**, correct old entries, log a new cash expense for a shortfall or record extra cash as income. You can date a missing entry in the current or previous pay cycle. Deleting the resulting Ledger entry reverses its effect on cash.
+- **Credit cards** track statement and due dates and the unpaid balance. Card purchases count against safe to spend when logged, and paying the bill reduces bank balance and card debt. Unpaid card debt still outstanding at payday carries into the next cycle. Push reminders can arrive three days before and on the due date, with an optional extra monthly reminder while the statement is unpaid.
 - **Payment methods**: tag how you paid, with defaults per bill, a Ledger filter and a Reports breakdown.
 - **Multiple currencies**: 30 base currencies (ECB rates). Entries keep the rate from the day the cycle started; a new base starts next cycle.
 - **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Interest and maturity reminders, value charts with projections, and close with a gain or loss.
@@ -35,7 +35,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 
 ### Sharing
 
-- **Trips**: plan ahead, pay from a goal or a limit, and compare trips. Trip spending stays out of everyday reports unless you include it.
+- **Trips**: plan ahead, pay from a goal or a limit, and compare trips. Trip spending always counts in cycle totals. Turn on **Include trips** in Reports to include it in everyday averages, categories and limits too.
 - **Shared expenses**: choose **I paid** or **Someone else paid** for an everyday or trip expense. Split equally, enter custom amounts, or use a ratio. Only your share counts toward spending.
 - **Reimbursements**: record money paid or received. Each payment appears separately in Ledger, with a breakdown when it covers multiple shares. The original expense keeps its repayment summary.
 - **People**: one balance per person across trips, splits and shared bills. Settle up, merge names and keep notes.
@@ -46,7 +46,10 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Ledger tools** include search, bulk editing and deletion with Undo, and same-day reordering. In **Log expense**, split one transaction across two to five categories using **Equally**, **Custom amounts** or **By ratio**.
 - **Bank message drafts** turn incoming and outgoing bank SMS alerts into items to review on the Dashboard. The parser handles formats such as HSBC’s Paid and HDFC’s Sent and skips unsupported alerts and duplicates. Payee is filled when available and Note starts blank. For a credit, choose **Record income** or **Link reimbursement**.
 - **Until payday**: see what you might have left after upcoming bills. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
-- **Reports**: month-over-month comparisons, savings rate, spending pace, a calendar heatmap and top payees. Plan ahead and cycle review share limits based on up to six completed cycles with regular entries. They adapt to cycle length and separate one-off purchases from regular spending. Apply a suggestion for the next pay cycle only or change the regular limit.
+- **Reports** keeps Overview, Spending habits, Categories and Plan ahead below the navbar as you scroll, along with Include trips and the range selector. Compare the current cycle with **1M**, **3M**, **6M**, **12M** or **All time**. Longer fixed ranges appear when every month in the range has entries. The selected history drives comparisons where they’re available.
+- **Month over month** stacks Savings, Invested, Bills and Spent on a shared scale with an income reference line. Orange marks the unpaid card portion of Spent. The Debt row shows total outstanding debt at the period cutoff, including balances carried forward. Savings includes the amount set aside under your plan for a funded cycle and any leftover money you send to savings at rollover. Money transferred into investments is shown under Invested.
+- **Spending habits** includes spending pace, a calendar that fills each tile in proportion to the highest-spend day shown, a weekday breakdown with its own color scale, and top payee comparisons. Charts replay when Include trips changes.
+- **Plan ahead** shows planned bills and debt separately. It and cycle review use completed cycles with regular entries to suggest limits, adjust for cycle length and separate one-off purchases from regular spending. Apply a suggestion for the next pay cycle only or change the regular limit.
 - **Forecasts**: Until Payday and Reports use recorded spending and show when history is too sparse for an estimate. Goal completion dates need a repeat saving pattern. Trip forecasts separate booked costs from daily spending, and investment projections follow the entered terms and payout dates.
 - **Dashboard insights**: turn a detected monthly payment into a recurring bill, or use a seasonal spending heads-up to start a savings goal.
 - **No-spend streaks**, **category alerts** when a category runs above your usual, and **recaps** for each cycle and year, shareable as an image with amounts hidden by default.
@@ -57,7 +60,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **One app shell**: Dashboard, Reports, Trips, Investments, Debts and People switch in place, with Back and Forward working.
 - **Phone-first PWA** opens from your Home Screen with a lightweight branded launch page, followed by the Dashboard. The app caches the launch and offline pages and public assets. Budget entries require a connection.
 - **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
-- **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them. **Colors & palettes** has presets and account-synced light and dark overrides for chart colors, categories, payment methods and credit cards.
+- **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them. **Settings › Colors & palettes** has presets and account-synced light and dark overrides for chart colors, categories, payment methods and credit cards. Category tiles use their assigned color when selected, and selected payment methods get a subtle tint in the expense form.
 - **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
 - **Emails**: welcome, new sign-in, sign-in paused and policy updates. Reminders, weekly summary and recaps are optional, with one-click unsubscribe.
 - **Site and support**: About, FAQ, Help, What's new, Contact and the policy pages. Feedback gets a reference number.
@@ -241,6 +244,11 @@ To update a project that already has data, run only the migrations it doesn't ha
 1. Apply pending migrations through [`20270115000000_card_monthly_reminder.sql`](server/supabase/migrations/20270115000000_card_monthly_reminder.sql). The [credit confirmation migration](server/supabase/migrations/20270114000000_confirm_bank_credits.sql) saves an income or linked repayment with its draft status in one transaction and retains the key needed to reject duplicate credits.
 2. Deploy the client and the `send-notifications` Edge Function after the database update. The job reads the extra reminder day per card. Days beyond the end of a month use that month’s last day, and an extra reminder that overlaps the existing schedule sends once.
 3. Open the installed app from the Home Screen and check the branded launch page, Dashboard handoff and offline fallback. On an iPhone, an existing Home Screen installation may need to be re-added to pick up the new manifest start URL.
+
+### Cash reconciliation, debt carryover and color palettes
+
+1. For an existing database, apply pending migrations through [`20270120000000_color_palette.sql`](server/supabase/migrations/20270120000000_color_palette.sql). This includes the split trigger fix, the cash balance fixes and support for recording cash differences on earlier dates.
+2. Deploy the client, `cycle-rollover` and `send-notifications` from the same revision so the dashboard, payday job and alerts use the updated debt and forecast calculations.
 
 ### Setup Checklist
 

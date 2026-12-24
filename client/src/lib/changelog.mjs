@@ -11,6 +11,51 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-24",
+    date: "2026-12-24",
+    label: "24 Dec 2026",
+    headline: "Compare more pay cycles and see what you still owe",
+    highlights: ["Compare recent cycles or all available history", "See what card debt carried over", "Choose your chart colors"],
+    items: [
+      [
+        "Improved",
+        "Report tabs, Include trips and the month filters stay below the navbar. Compare with the previous cycle or all available history. The 3M, 6M and 12M ranges appear when each month in the range has entries.",
+      ],
+      [
+        "Improved",
+        "Month over month uses stacked bars for Savings, Invested, Bills and Spent, with a dashed income line and a separate outstanding Debt figure. Unpaid card spending is highlighted inside Spent. Savings includes the money set aside under your plan and any leftover you send to savings on payday.",
+      ],
+      [
+        "Improved",
+        "Monthly bars grow one segment at a time, income lines drop and settle, and spending calendar tiles fill from the bottom. Changing Include trips replays the charts as they come into view.",
+      ],
+      [
+        "Improved",
+        "Spending calendar tiles and weekday bars each have their own low, moderate and high spending scale. Weekly spending and top payee bars show lower, similar or higher spending compared with the relevant baseline.",
+      ],
+      [
+        "Fixed",
+        "Unpaid card debt carries across payday. Safe to spend shows the amount carried over and the total outstanding debt, and Plan ahead sets out debt payments separately from bills.",
+      ],
+      [
+        "Improved",
+        "Forecasts, alerts and limit suggestions use more of your recorded spending patterns and distinguish one-off spending from usual spending when there is enough history.",
+      ],
+      [
+        "New",
+        "Colors & palettes in Settings lets you pick a preset or customize chart, category, payment method and card colors for light and dark mode. Your choices sync across devices. Expense category tiles and payment method selections use those colors.",
+      ],
+      [
+        "Fixed",
+        "Count my cash lets you correct old entries or prefill a missing cash expense or income in either of the two most recent cycles. Cash in hand updates when you save, edit or delete the entry.",
+      ],
+      [
+        "Fixed",
+        "Split category selection uses the tiles at the top of Log expense, split saves avoid the database error, and discard confirmation buttons stay together.",
+      ],
+    ],
+  },
+  {
     id: "r-2026-12-22",
     date: "2026-12-22",
     label: "22 Dec 2026",
