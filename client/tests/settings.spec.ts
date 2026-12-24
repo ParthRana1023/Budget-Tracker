@@ -57,12 +57,14 @@ test.describe("Settings", () => {
     const paymentPill = expense
       .getByRole("radiogroup", { name: /Paid with/ })
       .locator(':scope > span[aria-hidden="true"]');
-    await expect(paymentPill).toHaveCSS("background-color", await computedColor("var(--ink)"));
-    await expect(upiOption).toHaveCSS("color", await computedColor("color-mix(in srgb, #0044cc 32%, var(--bg))"));
-    await expect(upiOption.locator("svg")).toHaveCSS(
-      "color",
-      await computedColor("color-mix(in srgb, #0044cc 48%, var(--bg))"),
+    await expect(paymentPill).toHaveCSS(
+      "background-color",
+      await computedColor("color-mix(in srgb, #0044cc 14%, var(--ink))"),
     );
+    const selectedInk = await computedColor("var(--bg)");
+    await expect(upiOption).toHaveCSS("color", selectedInk);
+    await expect(upiOption.locator("svg")).toHaveCSS("color", selectedInk);
+    await expect(expense.getByRole("radio", { name: "Cash" })).toHaveCSS("color", await computedColor("var(--muted)"));
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(groceries).toHaveCSS("background-color", tileTint);

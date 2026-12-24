@@ -250,7 +250,7 @@ test("line bars wait for their card, then fill from empty one after another", as
 
 test("column bars grow up from empty: a stacked column rises as one, the next column follows", async ({ page }) => {
   await setUpAccount(page);
-  // Two columns like Month over month: a stacked one (two segments) and a single bar.
+  // Two columns using the simultaneous vertical animation.
   await page.evaluate(() => {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -275,6 +275,64 @@ test("column bars grow up from empty: a stacked column rises as one, the next co
   expect(delays).toEqual([300, 300, 380]); // a column's segments together, the next column after
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(heights, { timeout: 3000 }).toEqual([30, 50, 60]);
+});
+
+test("month over month stacks grow one segment at a time from the bottom", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="probe" style="margin-top:300vh;display:flex;flex-direction:column;justify-content:flex-end;height:100px;width:100px">
+        <span data-grow="stack" style="height:30%;background:red"></span>
+        <span data-grow="stack" style="height:0%;background:green"></span>
+        <span data-grow="stack" style="height:50%;background:blue"></span>
+      </section>`,
+    );
+  });
+  const segments = page.locator("#probe [data-grow]");
+  await expect
+    .poll(() =>
+      segments.evaluateAll((elements) =>
+        elements.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay ?? null),
+      ),
+    )
+    .toEqual([520, null, 300]);
+  await page.locator("#probe").scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => segments.evaluateAll((elements) => elements.map((el) => Math.round(el.getBoundingClientRect().height))))
+    .toEqual([30, 0, 50]);
+});
+
+test("report income bounces and calendar fills rise once their charts come into view", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="probe" style="margin-top:300vh;height:120px;position:relative">
+        <span data-grow="drop" style="display:block;position:absolute;bottom:35%;width:100px;border-top:2px dashed"></span>
+        <span data-grow="liquid" style="display:block;height:50%;background:blue">
+          <span data-water-surface><span></span></span>
+        </span><span data-water-inlet></span>
+      </section>`,
+    );
+  });
+  const frames = (selector: string) =>
+    page
+      .locator(`#probe ${selector}`)
+      .evaluate((el) => (el.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes() ?? []);
+  await expect
+    .poll(async () =>
+      (await frames('[data-grow="drop"]')).map((f) => String(f.transform).match(/rotate\((-?\d+)deg\)/)?.[1]),
+    )
+    .toEqual(["-17", "-17", "-12", "0", "9", "0", "-5", "3", "-1", "0"]);
+  const water = () => frames('[data-grow="liquid"]');
+  await expect
+    .poll(async () => (await water()).map((f) => f.height).filter((height) => height === "50%"))
+    .toHaveLength(2);
+  await expect.poll(async () => (await water()).some((f) => String(f.clipPath).includes("12px"))).toBe(true);
+  await expect
+    .poll(async () => (await frames("[data-water-inlet]")).map((f) => f.transform))
+    .toContain("translateY(-16px) scale(0.5)");
 });
 
 test("reaching a goal bursts confetti, adding below the target doesn't", async ({ page }) => {

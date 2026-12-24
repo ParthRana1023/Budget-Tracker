@@ -338,7 +338,6 @@ export function MethodPicker({
   label = "Paid with",
   hint,
   required = false,
-  invertedSelection = false,
 }: {
   id: string;
   value: PaymentMethod | null | undefined;
@@ -346,7 +345,6 @@ export function MethodPicker({
   label?: string;
   hint?: string;
   required?: boolean;
-  invertedSelection?: boolean;
 }) {
   const idx = PAYMENT_METHODS.findIndex(([k]) => k === value);
   // Cleared: the indicator fades where it was, so the next pick slides from there.
@@ -380,8 +378,9 @@ export function MethodPicker({
       >
         <span
           aria-hidden
-          className={`absolute top-[3px] bottom-[3px] rounded-full transition-[left,opacity,transform] duration-[320ms] ease-[cubic-bezier(.3,.8,.25,1)] ${invertedSelection ? "bg-ink" : "bg-tile-2 shadow-[inset_0_0_0_1px_var(--line-2)]"}`}
+          className="absolute top-[3px] bottom-[3px] rounded-full transition-[background-color,left,opacity,transform] duration-[320ms] ease-[cubic-bezier(.3,.8,.25,1)]"
           style={{
+            backgroundColor: `color-mix(in srgb, ${paymentChartColor(PAYMENT_METHODS[pos][0])} 14%, var(--ink))`,
             left: `calc(3px + ${pos} * ((100% - 14px) / 5 + 2px))`,
             width: "calc((100% - 14px) / 5)",
             opacity: idx >= 0 ? 1 : 0,
@@ -391,9 +390,6 @@ export function MethodPicker({
         {PAYMENT_METHODS.map(([k, full]) => {
           const on = value === k;
           const Icon = METHOD_ICONS[k];
-          const color = paymentChartColor(k);
-          const inverted = on && invertedSelection;
-          const ink = inverted ? "var(--bg)" : "var(--ink)";
           return (
             <button
               key={k}
@@ -403,14 +399,9 @@ export function MethodPicker({
               aria-label={full}
               onClick={() => onChange(k)}
               className="relative z-[1] flex h-9 min-w-0 flex-[1_1_0] cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-transparent px-1 text-[13px] font-semibold whitespace-nowrap transition-colors duration-[250ms] active:scale-95 max-[720px]:h-10"
-              style={{ color: `color-mix(in srgb, ${color} ${on ? 32 : 18}%, ${ink})` }}
+              style={{ color: on ? "var(--bg)" : "var(--muted)" }}
             >
-              <Icon
-                size={14}
-                aria-hidden
-                className="flex-none max-[720px]:hidden"
-                style={{ color: `color-mix(in srgb, ${color} ${on && !inverted ? 65 : 48}%, ${ink})` }}
-              />
+              <Icon size={14} aria-hidden className="flex-none max-[720px]:hidden" />
               {methodShort(k)}
             </button>
           );

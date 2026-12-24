@@ -710,7 +710,6 @@ export default function ExpenseDialog({
       {!fromCashCount && !itemThem && !form.other && (
         <MethodPicker
           id="ex-method"
-          invertedSelection
           value={form.method}
           required
           onChange={(method) => set({ method })}

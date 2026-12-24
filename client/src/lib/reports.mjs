@@ -1,13 +1,15 @@
 // Reports numbers (design handoff, Reports), built from real transactions, one entry per
 // pay-day cycle (same as calendar months when salary lands on the 1st). Amounts in paise.
 
-import { cycleFor } from "./periods.mjs";
+import { cycleFor, toLocalDateString } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, cycleKey, effectiveDate } from "./cycle.mjs";
 import { categoryParts, counted } from "./split.mjs";
-import { saveFirstAmount } from "./plan.mjs";
+import { planFor, saveFirstAmount } from "./plan.mjs";
 import { flexParts, fullCycles, FULL_CYCLES, MIN_CYCLES, quantile, rankSuggestions, usual } from "./forecast.mjs";
 import { cardsSummary } from "./cards.mjs";
 import { schedule } from "./debts.mjs";
+import { bankMoves } from "./investments.mjs";
+import { netWorthOn } from "./netWorth.mjs";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_L = [
@@ -42,12 +44,13 @@ const CALENDAR_MONTHS = [{ payDay: 1 }];
 export const reportSchedule = (schedule, grouping = "cycle") => (grouping === "month" ? CALENDAR_MONTHS : schedule);
 
 /**
- * The last `count` periods (pay-day cycles or calendar months), oldest first; the last one
+ * The last `count` periods (pay-day cycles or calendar months), oldest first. Without a count,
+ * start in the period of the earliest transaction. The last period
  * is the current (partial) period. In cycle mode an entry counts in the cycle of
  * counts_from ?? date (early income); in month mode by its real date, as on a bank statement.
  * Trip expenses always count in `trip` and `spent` (the cycle's total, v7 decision B); in flex,
  * fixed, daily and byCat (averages, categories, forecast) only with includeTrips (Reports' switch).
- * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], today: string, count: number, grouping?: Grouping, includeTrips?: boolean }} input
+ * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], today: string, count?: number, grouping?: Grouping, includeTrips?: boolean }} input
  */
 export function cycleHistory({
   transactions,
@@ -63,7 +66,14 @@ export function cycleHistory({
   const periodSchedule = reportSchedule(schedule, grouping);
   // Walk back one period at a time, so cycles keep their real dates across pay-day changes.
   const periods = [];
-  for (let ref = today; periods.length < count;) {
+  const earliest =
+    count === undefined
+      ? transactions.reduce((first, t) => {
+          const date = placeOn(t);
+          return date < first ? date : first;
+        }, today)
+      : today;
+  for (let ref = today; count === undefined ? ref >= earliest : periods.length < count;) {
     const [y, m, d] = ref.split("-").map(Number);
     const p = cycleFor(new Date(y, m - 1, d, 12), periodSchedule);
     periods.unshift(p);
@@ -125,6 +135,90 @@ export function cycleHistory({
 
 /** Flexible spend up to and including cycle day `day`. */
 export const flexByDay = (cy, day) => cy.daily.slice(0, day).reduce((a, b) => a + b, 0);
+
+/**
+ * Recorded flows for each period, and the outstanding debt balance at its end (or today).
+ * @param {ReturnType<typeof cycleHistory>} cycles
+ * @param {{ transactions: any[], categories: Array<{ id: string, type: string }>,
+ * settings?: Parameters<typeof planFor>[0],
+ * investments: Parameters<typeof bankMoves>[0],
+ * cards: Array<import("./cards.mjs").Card & { created_at?: string }>,
+ * debts: import("./debts.mjs").Debt[], payments: Array<{ transaction_id?: string | null }>, today: string }} input
+ */
+export function monthOverMonth(
+  cycles,
+  { transactions, categories, settings, investments, cards, debts, payments, today },
+) {
+  const fixed = new Set(categories.filter((c) => c.type === "fixed").map((c) => c.id));
+  const loanItems = new Set(debts.map((debt) => debt.recurring_item_id).filter(Boolean));
+  const loanEntries = new Set(payments.map((payment) => payment.transaction_id).filter(Boolean));
+  const cardCharges = transactions
+    .filter((entry) => entry.type === "expense" && entry.payment_method === "credit_card" && entry.card_id)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  return cycles.map((cycle) => {
+    const cutoff = cycle.partial ? today : cycle.period.endStr;
+    const invested = Math.max(0, -bankMoves(investments, cycle.period.startStr, cutoff));
+    const hasCarryIn = transactions.some((entry) => {
+      if (entry.type !== "carry_over" || amt(entry) <= 0) return false;
+      const date = effectiveDate(entry);
+      return date >= cycle.period.startStr && date <= cutoff;
+    });
+    const target = cycle.income > 0 || hasCarryIn ? saveFirstAmount(planFor(settings, cycle.period.startStr)) : 0;
+    const savings = Math.max(0, Math.max(target, cycle.saved) + cycle.extraSaved - invested);
+    let bills = 0;
+    let spent = 0;
+    const cardSpending = new Map();
+    for (const entry of cycle.entries) {
+      if (entry.type !== "expense" || entry.from_reserve || entry.date > cutoff) continue;
+      const itemId = entry.external_id?.startsWith("recurring:") ? entry.external_id.split(":")[1] : null;
+      if (entry.debt_id || loanEntries.has(entry.id) || loanItems.has(itemId)) continue;
+      let entrySpent = 0;
+      for (const { category_id, amount } of categoryParts(entry)) {
+        if (!entry.trip_id && fixed.has(category_id)) bills += amount;
+        else entrySpent += amount;
+      }
+      spent += entrySpent;
+      if (entry.payment_method === "credit_card" && entry.card_id) cardSpending.set(entry, entrySpent);
+    }
+    const periodCards = cards.map((card) => ({
+      ...card,
+      opening_balance:
+        card.created_at && toLocalDateString(new Date(card.created_at)) > cutoff ? 0 : card.opening_balance,
+      archived_at:
+        card.archived_at && toLocalDateString(new Date(card.archived_at)) <= cutoff ? card.archived_at : null,
+    }));
+    const debt = netWorthOn(
+      { settings: null, entries: transactions, cards: periodCards, debts, payments },
+      cutoff,
+    ).liabilitiesTotal;
+    const entriesToDate = transactions.filter((entry) => entry.date <= cutoff);
+    const remaining = new Map(
+      cardsSummary(periodCards, entriesToDate, cutoff).cards.map((card) => [card.id, card.owed]),
+    );
+    let unpaidSpent = 0;
+    // Payments cover the oldest charges first. Only the unpaid share of this period's spending goes in the stack.
+    for (const charge of cardCharges) {
+      const amount = amt(charge);
+      const balance = remaining.get(charge.card_id) ?? 0;
+      if (charge.date > cutoff || amount <= 0 || balance <= 0) continue;
+      const unpaid = Math.min(balance, amount);
+      remaining.set(charge.card_id, balance - unpaid);
+      unpaidSpent += ((cardSpending.get(charge) ?? 0) * unpaid) / amount;
+    }
+    unpaidSpent = Math.min(spent, Math.round(unpaidSpent));
+    return {
+      cycle,
+      savings,
+      invested,
+      bills,
+      debt,
+      spent,
+      unpaidSpent,
+      otherSpent: spent - unpaidSpent,
+      income: cycle.income,
+    };
+  });
+}
 
 /** Use the chosen number of prior periods, skipping months before tracking began. */
 /** @template {{ entries: any[] }} T @param {T[]} history @param {number} range */

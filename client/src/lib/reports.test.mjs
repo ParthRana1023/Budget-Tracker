@@ -5,6 +5,7 @@ import {
   comparisonPeriods,
   flexByDay,
   forecastNext,
+  monthOverMonth,
   planAheadHistory,
   recentSalary,
   reportSchedule,
@@ -162,6 +163,60 @@ test("cycle history: oldest first, current cycle partial", () => {
   assert.equal(nov.flex, 12900 * R);
   assert.equal(nov.fixed, (28000 + 1200 + 600) * R);
   assert.equal(flexByDay(nov, 8), (1620 + 1860) * R, "the ₹2,400 DMart run was on the 10th");
+});
+
+test("month over month separates savings, investments, bills, spending and outstanding debt", () => {
+  const categories = [{ id: "rent", type: "fixed" }];
+  const transactions = [
+    { type: "savings_transfer", date: "2026-10-02", amount: 1000 },
+    { type: "savings_transfer", date: "2026-10-31", amount: 300, source: "rollover" },
+    { type: "income", date: "2026-10-01", amount: 5000 },
+    { type: "expense", date: "2026-10-03", amount: 400, category_id: "rent" },
+    { type: "expense", date: "2026-10-06", amount: 300, card_id: "a", payment_method: "credit_card" },
+    { id: "emi", type: "expense", date: "2026-10-07", amount: 800, category_id: "rent" },
+    { type: "card_payment", date: "2026-10-10", amount: 100, card_id: "a" },
+    { type: "card_payment", date: "2026-11-02", amount: 100, card_id: "a" },
+    { type: "expense", date: "2026-11-03", amount: 50, card_id: "a", payment_method: "credit_card" },
+    { type: "carry_over", date: "2026-11-30", counts_from: "2026-12-01", amount: 3000 },
+  ];
+  const today = "2026-12-10";
+  const cycles = cycleHistory({ transactions, categories, schedule: [{ payDay: 1 }], today, count: 3 });
+  const cards = [
+    { id: "a", name: "Card A", statement_day: 1, due_day: 20 },
+    { id: "b", name: "Card B", statement_day: 1, due_day: 20, opening_balance: 50, created_at: "2026-11-04T12:00:00Z" },
+  ];
+  const investments = [{ id: "fd", name: "Deposit", kind: "fd", amount: 200, start_date: "2026-10-08" }];
+  const rows = monthOverMonth(cycles, {
+    transactions,
+    categories,
+    settings: {
+      plan_changes: [
+        { field: "save_amt", applies: "start", effective_from: "2026-10-01", to_value: 800 },
+        { field: "save_amt", applies: "next", effective_from: "2026-11-01", to_value: 2000 },
+      ],
+    },
+    investments,
+    cards,
+    debts: [],
+    payments: [{ transaction_id: "emi" }],
+    today,
+  });
+  assert.deepEqual(
+    rows.map(({ savings, invested, bills, debt, spent, unpaidSpent, otherSpent }) => [
+      savings,
+      invested,
+      bills,
+      debt,
+      spent,
+      unpaidSpent,
+      otherSpent,
+    ]),
+    [
+      [1100, 200, 400, 200, 300, 200, 100],
+      [0, 0, 0, 200, 50, 50, 0],
+      [2000, 0, 0, 200, 0, 0, 0],
+    ],
+  );
 });
 
 test("payees use the payee field, else a name from the note", () => {
