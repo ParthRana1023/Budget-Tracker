@@ -1,29 +1,33 @@
 "use client";
 
-// Settings › Cookies & privacy (handoff v4 §4, plus Analytics as agreed): what this device keeps.
+// Settings › Cookies & privacy: what this device keeps.
 // Saved in sf_consent (lib/consent.mjs). Preferences off clears its keys; Offline copy off drops the
-// service worker and its cache (PwaRegister); changing Analytics reloads the page after 0.7s (v4.1 B).
+// service worker and its cache (PwaRegister).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { clearPrefs, parseConsent, saveConsent, type Consent } from "@/lib/consent.mjs";
+import MeasurementChoice from "@/components/site/MeasurementChoice";
+import { clearPrefs, CONSENT_EVENT, parseConsent, saveConsent, type Consent } from "@/lib/consent.mjs";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { Switch } from "../dashboard/popups/parts";
 import { Card, Row, SectionHead } from "./parts";
 
 export default function PrivacySection() {
   const [c, setC] = useState<Consent | null>(null);
-  useEffect(() => setC(parseConsent(document.cookie)), []);
-  const now = c ?? { analytics: false, prefs: true, offline: true, date: "" };
-  const put = (patch: Partial<Omit<Consent, "date">>) => {
-    const next = { ...now, ...patch };
+  useEffect(() => {
+    const read = () => setC(parseConsent(document.cookie));
+    read();
+    window.addEventListener(CONSENT_EVENT, read);
+    return () => window.removeEventListener(CONSENT_EVENT, read);
+  }, []);
+  const now = c ?? { analytics: false, prefs: false, offline: false, date: "" };
+  const put = (patch: Partial<Pick<Consent, "prefs" | "offline">>) => {
+    const next = { ...now, ...patch, analytics: false };
     saveConsent(next, toLocalDateString(new Date()));
     if (patch.prefs === false)
       try {
         clearPrefs(localStorage);
       } catch {}
-    setC(parseConsent(document.cookie));
-    if (patch.analytics !== undefined) setTimeout(() => window.location.reload(), 700); // loads or unloads its scripts
   };
   const when = c?.date
     ? `Choice saved ${new Date(`${c.date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} on this device.`
@@ -46,15 +50,10 @@ export default function PrivacySection() {
           <Switch on={now.offline} onToggle={() => put({ offline: !now.offline })} label="Offline copy" />
         </Row>
         <Row
-          label="Analytics"
-          help={
-            <>
-              Anonymous page views and loading speed, to find what to improve. No ads, nothing sold.
-              <span className="mt-1 block text-xs">Changing this reloads the page.</span>
-            </>
-          }
+          label="Site measurement"
+          help="Allow Vercel Analytics and Speed Insights on selected public pages after signing out. This choice lasts up to 24 hours in this tab."
         >
-          <Switch on={now.analytics} onToggle={() => put({ analytics: !now.analytics })} label="Analytics" />
+          <MeasurementChoice signedIn />
         </Row>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-6 py-4 text-[13px] text-muted">
           <span>{when}</span>

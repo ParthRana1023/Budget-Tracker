@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import DocPage, { DocSection, LIME_BUTTON } from "@/components/site/DocPage";
+import MeasurementChoice from "@/components/site/MeasurementChoice";
 import { CONSENT_COOKIE, parseConsent } from "@/lib/consent.mjs";
+import { hasMeasurementAuthCookie } from "@/lib/siteMeasurement.mjs";
 
 export const metadata: Metadata = { title: "Cookies & storage · SaveFirst" };
 
@@ -14,6 +16,11 @@ const ESSENTIAL: Row[] = [
   ["sb-…-auth-token", "Keeps you signed in (Supabase). Split into .0/.1 when long.", "Until you sign out"],
   ["sb-…-auth-token-code-verifier", "Finishes a Google or email-link sign-in.", "A few minutes"],
   ["sf_consent", "Your storage choice on this device, so we don’t ask again.", "180 days"],
+  [
+    "sf-site-measurement (session storage)",
+    "Remembers that you confirmed you’re 18 or older and allowed site measurement in this tab.",
+    "Until the tab closes, you turn it off, or 24 hours pass",
+  ],
   ["sf-a11y", "Settings › Accessibility: motion, text size, contrast, links, focus ring.", "Until cleared"],
   [
     "sf-seen:… (session storage)",
@@ -50,10 +57,14 @@ const OFFLINE: Row[] = [
 const ANALYTICS: Row[] = [
   [
     "Vercel Analytics",
-    "Counts anonymous page views. No cookies, no profile of you, nothing shared with advertisers.",
+    "Counts views of our homepage, About, FAQ and What’s New. Vercel may receive the public URL, an eligible referrer, approximate location and browser or device details.",
     "Not stored on device",
   ],
-  ["Speed Insights", "Measures how fast pages load, so slow screens can be fixed.", "Not stored on device"],
+  [
+    "Speed Insights",
+    "Measures how quickly those public pages load and respond. Vercel uses technical browser and device details and a device identifier that changes daily.",
+    "Not stored on device",
+  ],
 ];
 
 const TOC = [
@@ -63,7 +74,19 @@ const TOC = [
   { id: "k-analytics", title: "Analytics" },
 ];
 
-function Group({ n, status, on, rows }: { n: number; status: string; on: boolean; rows: Row[] }) {
+function Group({
+  n,
+  status,
+  on,
+  rows,
+  children,
+}: {
+  n: number;
+  status: string;
+  on: boolean;
+  rows: Row[];
+  children?: React.ReactNode;
+}) {
   const { id, title } = TOC[n - 1];
   return (
     <DocSection
@@ -90,12 +113,15 @@ function Group({ n, status, on, rows }: { n: number; status: string; on: boolean
           </div>
         ))}
       </div>
+      {children}
     </DocSection>
   );
 }
 
 export default async function CookiesPage() {
-  const raw = (await cookies()).get(CONSENT_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(CONSENT_COOKIE)?.value;
+  const signedIn = hasMeasurementAuthCookie(cookieStore.toString());
   const c = parseConsent(raw ? `${CONSENT_COOKIE}=${raw}` : "");
   const state = (on: boolean) => (on ? "On for this device" : "Off for this device");
   return (
@@ -106,13 +132,21 @@ export default async function CookiesPage() {
           What SaveFirst keeps <em>on your device.</em>
         </>
       }
-      lede="Only what it needs to sign you in and remember your choices. Analytics stays off unless you allow it, and you can change any of this in Settings › Cookies & privacy."
+      lede="Manage optional site measurement here. Change preferences and offline storage in Settings › Cookies & privacy."
       toc={TOC}
     >
       <Group n={1} status="Always on" on rows={ESSENTIAL} />
-      <Group n={2} status={state(c?.prefs !== false)} on={c?.prefs !== false} rows={PREFERENCES} />
-      <Group n={3} status={state(c?.offline !== false)} on={c?.offline !== false} rows={OFFLINE} />
-      <Group n={4} status={state(!!c?.analytics)} on={!!c?.analytics} rows={ANALYTICS} />
+      <Group n={2} status={state(c?.prefs === true)} on={c?.prefs === true} rows={PREFERENCES} />
+      <Group n={3} status={state(c?.offline === true)} on={c?.offline === true} rows={OFFLINE} />
+      <Group n={4} status="Optional" on={false} rows={ANALYTICS}>
+        <p>
+          Both tools are off by default. If you’re 18 or older, you can opt in to help us understand how often these
+          public pages are visited and how well they perform. You can opt in here, from the cookie banner or in
+          Settings. It stays off on signed-in, sign-in and account pages. Turn it off here, in Settings or from the
+          cookie banner when it appears.
+        </p>
+        <MeasurementChoice signedIn={signedIn} />
+      </Group>
       <div className="flex flex-wrap gap-2.5 border-t border-line pt-8">
         <Link href="/settings?s=priv" className={LIME_BUTTON}>
           Change your choices

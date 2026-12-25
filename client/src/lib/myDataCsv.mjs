@@ -1,5 +1,4 @@
-// "Download all my data" as one CSV for Excel, Google Sheets or Numbers: the same document as the
-// JSON (export_my_data), one titled section per part, separated by a blank line. Amounts are in
+// Spreadsheet sections from the account export, separated by a blank line. Amounts are in
 // currency units ("1234.50"), each in its own currency: an entry in the base it was recorded in,
 // an original amount in its original currency.
 import { escapeCsv } from "./csvExport.mjs";

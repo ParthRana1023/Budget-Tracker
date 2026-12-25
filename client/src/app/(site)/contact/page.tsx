@@ -4,8 +4,6 @@ import ContactForm from "@/components/site/ContactForm";
 
 export const metadata: Metadata = { title: "Contact · SaveFirst" };
 
-// App-faithful: there are no public email addresses or Grievance Officer details to list, so the
-// form is the one way in. Messages go to the feedback table through /api/feedback.
 export default function ContactPage() {
   return (
     <DocPage
@@ -22,6 +20,10 @@ export default function ContactPage() {
         id="c-form"
         className="scroll-mt-[88px] rounded-[24px] border border-line bg-tile p-[clamp(20px,4vw,32px)]"
       >
+        <p className="mb-5 text-sm text-ink-2">
+          For a privacy request or complaint, choose Privacy and keep the reference number. Leave out passwords, bank
+          alerts and identity documents.
+        </p>
         <ContactForm />
       </section>
     </DocPage>

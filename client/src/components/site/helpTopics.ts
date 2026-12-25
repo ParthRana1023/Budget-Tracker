@@ -331,7 +331,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       [
         "Download your data",
-        ["Go to Settings › Data.", "Tap Download all my data.", "Choose JSON, or CSV for a spreadsheet."],
+        [
+          "Go to Settings › Data.",
+          "Tap Download account data.",
+          "Choose JSON for the account export, or CSV for selected spreadsheet sections. Use Contact to request other records.",
+        ],
       ],
       [
         "Change which emails you get",

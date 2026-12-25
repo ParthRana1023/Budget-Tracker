@@ -38,6 +38,7 @@ import { Card, Row, SaveState, SELECT, SectionHead, useSave } from "./parts";
 import BankSmsCard from "./BankSmsCard";
 import { currencySymbol, inr, toMajor, toMinor } from "@/lib/money.mjs";
 import { ALERT_PCTS } from "@/lib/categoryPace.mjs";
+import { offlineAllowed } from "@/lib/consent.mjs";
 
 const EMAIL_ON = process.env.NEXT_PUBLIC_EMAIL_NOTIFICATIONS === "1";
 const VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
@@ -110,6 +111,10 @@ export default function NotifSection({
   const remindCards = liveCards.filter((c) => c.reminders).length;
 
   const allow = async () => {
+    if (!offlineAllowed(document.cookie)) {
+      setAskError("Turn on Offline copy in Settings › Cookies & privacy to use push notifications.");
+      return;
+    }
     setAskError(null);
     setAsk("wait");
     try {

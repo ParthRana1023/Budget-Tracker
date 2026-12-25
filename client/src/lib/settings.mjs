@@ -221,43 +221,46 @@ export const avatarProblem = (file) =>
       : null;
 
 /**
- * Remove the user's photo files (avatars/<user id>/…), except `keep`.
- * @param {any} supabase @param {string} userId @param {string} [keep] path to leave
+ * Remove the user's photo files (avatars/<user id>/…).
+ * @param {any} supabase @param {string} userId
  * @returns {Promise<{ error: any }>}
  */
-export async function removeAvatarFiles(supabase, userId, keep) {
+export async function removeAvatarFiles(supabase, userId) {
   const store = supabase.storage.from("avatars");
-  const { data, error } = await store.list(userId);
-  if (error) return { error };
-  const paths = (data ?? [])
-    .map((/** @type {{ name: string }} */ f) => `${userId}/${f.name}`)
-    .filter((p) => p !== keep);
-  if (!paths.length) return { error: null };
-  return { error: (await store.remove(paths)).error ?? null };
+  while (true) {
+    const { data, error } = await store.list(userId, { limit: 100 });
+    if (error || !data?.length) return { error: error ?? null };
+    const paths = data.map((/** @type {{ name: string }} */ file) => `${userId}/${file.name}`);
+    const removed = await store.remove(paths);
+    if (removed.error) return { error: removed.error };
+    if (!removed.data?.length) return { error: new Error("Profile photo cleanup did not remove any files") };
+  }
 }
 
 /**
- * Upload a new profile photo, save its link to the account, then remove the old file.
+ * Upload a new profile photo, save its storage path, then remove the old file.
  * @param {any} supabase @param {string} userId @param {File} file
  * @returns {Promise<{ url: string | null, error: any }>}
  */
 export async function uploadAvatar(supabase, userId, file) {
   const problem = avatarProblem(file);
   if (problem) return { url: null, error: { message: problem } };
+  const { data: settings, error } = await supabase.from("user_settings").select("avatar_url").eq("user_id", userId).single();
+  if (error) return { url: null, error };
   const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[file.type];
-  const path = `${userId}/${Date.now()}.${ext}`;
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
   const store = supabase.storage.from("avatars");
-  const up = await store.upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false });
+  const up = await store.upload(path, file, { contentType: file.type, cacheControl: "0", upsert: false });
   if (up.error) return { url: null, error: up.error };
-  const url = store.getPublicUrl(path).data.publicUrl;
-  const saved = await savePreferences(supabase, { avatar_url: url });
+  const saved = await savePreferences(supabase, { avatar_url: path });
   if (saved.error) {
     await store.remove([path]);
     return { url: null, error: saved.error };
   }
-  // A leftover old file is harmless (unlinked); the next upload or account deletion clears it.
-  await removeAvatarFiles(supabase, userId, path);
-  return { url, error: null };
+  // Only remove the photo this request replaced. Another upload may already be in progress.
+  const previous = settings?.avatar_url;
+  if (typeof previous === "string" && previous.startsWith(`${userId}/`)) await store.remove([previous]);
+  return { url: path, error: null };
 }
 
 /** Remove the profile photo: unlink it from the account, then delete the files. @param {any} supabase @param {string} userId */
@@ -308,7 +311,7 @@ export async function exportAllJson(supabase) {
 }
 
 /**
- * "Download all my data": profile, plan, plan history, preferences, categories, entries,
+ * Account export: profile, plan, plan history, preferences, categories, entries,
  * recurring items and goals, as one JSON document (export_my_data).
  * @param {any} supabase
  * @returns {Promise<{ json: string, error: any }>}

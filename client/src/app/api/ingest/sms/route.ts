@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { dedupeKey, parseBankSms } from "@/lib/bankSms.mjs";
-import { errorFields, log } from "@/lib/log.mjs";
+import { log } from "@/lib/log.mjs";
 import { overLimit } from "@/lib/rateLimit.mjs";
 
 const ROUTE = "/api/ingest/sms";
@@ -54,14 +54,13 @@ export async function POST(request: Request) {
       last4: parsed.last4,
       upi_ref: parsed.upiRef,
       sms_date: parsed.date,
-      raw: text.slice(0, 500),
       dedupe_key: await dedupeKey(parsed, text),
     },
   });
   if (error) {
     const status = error.code === "28000" ? 401 : error.code === "54000" ? 429 : 500;
     const code = status === 401 ? "invalid_token" : status === 429 ? "draft_limit" : "server_error";
-    if (status === 500) log.error("ingest_sms_failed", { ...errorFields(error), route: ROUTE });
+    if (status === 500) log.error("ingest_sms_failed", { code: error.code, route: ROUTE });
     else log.info("ingest_sms", { route: ROUTE, code });
     return NextResponse.json({ error: { code } }, { status });
   }

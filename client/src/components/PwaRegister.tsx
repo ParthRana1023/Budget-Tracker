@@ -42,38 +42,46 @@ export default function PwaRegister() {
     // Only after "Refresh": the first install also changes controller (clients.claim).
     const onSwap = () => reloadOnSwap && window.location.reload();
     navigator.serviceWorker.addEventListener("controllerchange", onSwap);
-    // Offline copy turned off (Settings › Cookies & privacy): no service worker and no cache.
-    const dropOffline = () => {
-      if (offlineAllowed(document.cookie)) return;
-      void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
-      if ("caches" in window) void caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
-    };
-    window.addEventListener(CONSENT_EVENT, dropOffline);
-    // Dev chunks keep their URL when the code changes, so a cached one hydrates old code.
-    if (!offlineAllowed(document.cookie) || process.env.NODE_ENV !== "production") {
-      void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
-      if ("caches" in window) void caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
-      return () => {
-        navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
-        window.removeEventListener(CONSENT_EVENT, dropOffline);
-      };
-    }
+    let active = true;
+    let enabled: boolean | undefined;
+    let pending = Promise.resolve();
+    const syncOffline = () => {
+      // Keep dev chunks out of the offline cache because their URLs can stay the same after edits.
+      const allowed = process.env.NODE_ENV === "production" && offlineAllowed(document.cookie);
+      if (allowed === enabled) return;
+      enabled = allowed;
+      if (!allowed) setWaiting(null);
 
-    navigator.serviceWorker
-      .register(`/sw.js?v=${encodeURIComponent(BUILD)}`)
-      .then((reg) => {
-        if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
-        reg.addEventListener("updatefound", () => {
-          const worker = reg.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) setWaiting(worker);
+      // Serialize registration and removal when someone changes their choice in quick succession.
+      pending = pending
+        .then(async () => {
+          if (!active || allowed !== enabled) return;
+          if (!allowed) {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(registrations.map((registration) => registration.unregister()));
+            if ("caches" in window) await Promise.all((await caches.keys()).map((key) => caches.delete(key)));
+            return;
+          }
+
+          const registration = await navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(BUILD)}`);
+          if (!active || !enabled) return;
+          if (registration.waiting && navigator.serviceWorker.controller) setWaiting(registration.waiting);
+          registration.addEventListener("updatefound", () => {
+            const worker = registration.installing;
+            worker?.addEventListener("statechange", () => {
+              if (active && enabled && worker.state === "installed" && navigator.serviceWorker.controller)
+                setWaiting(worker);
+            });
           });
-        });
-      })
-      .catch((err) => console.debug("ServiceWorker registration failed:", err));
+        })
+        .catch((err) => console.debug("Service worker setup failed:", err));
+    };
+    window.addEventListener(CONSENT_EVENT, syncOffline);
+    syncOffline();
     return () => {
+      active = false;
       navigator.serviceWorker.removeEventListener("controllerchange", onSwap);
-      window.removeEventListener(CONSENT_EVENT, dropOffline);
+      window.removeEventListener(CONSENT_EVENT, syncOffline);
     };
   }, []);
 

@@ -40,6 +40,10 @@ test.describe("Authentication and Landing Flow", () => {
   test("navigation to signup page works and form elements exist", async ({ page }) => {
     await page.goto("/signup");
     await expect(page.getByRole("heading", { name: /Pay yourself first/ })).toBeVisible();
+    await page.getByRole("radio", { name: /I’m under 18/ }).check();
+    await expect(page.getByText(/require a verified parent or guardian/)).toBeVisible();
+    await expect(page.locator("#signup-email")).toHaveCount(0);
+    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
     await expect(page.locator("#signup-email")).toBeVisible();
     await expect(page.locator("#signup-password")).toBeVisible();
     await expect(page.locator("#signup-confirm-password")).toBeVisible();
@@ -61,8 +65,36 @@ test.describe("Authentication and Landing Flow", () => {
     }
   });
 
+  test("site measurement remains a separate choice outside signup", async ({ page }) => {
+    await page.goto("/signup");
+    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    const storedChoice = () => page.evaluate(() => sessionStorage.getItem("sf-site-measurement"));
+    await expect(page.getByRole("checkbox")).toHaveCount(1);
+    await expect(page.getByRole("checkbox", { name: /I agree to the Terms of service/ })).not.toBeChecked();
+    expect(await storedChoice()).toBeNull();
+
+    await page.goto("/cookies");
+    await page.getByRole("button", { name: "I’m 18 or older and allow site measurement" }).click();
+    expect(await storedChoice()).toMatch(/^v1\.\d{13}$/);
+    await page.goto("/signup");
+    await page.getByRole("radio", { name: /I’m under 18/ }).check();
+    expect(await storedChoice()).toBeNull();
+
+    await page.goto("/cookies");
+    await page.getByRole("button", { name: "I’m 18 or older and allow site measurement" }).click();
+    await page.goto("/");
+    const banner = page.getByRole("region", { name: "Cookies and storage" });
+    await banner.getByRole("button", { name: "Customize" }).click();
+    const measurement = banner.getByRole("switch", { name: "Site measurement (18+)" });
+    await expect(measurement).toHaveAttribute("aria-checked", "true");
+    await measurement.click();
+    await banner.getByRole("button", { name: "Save choices" }).click();
+    expect(await storedChoice()).toBeNull();
+  });
+
   test("signup checks the two passwords match before calling the server", async ({ page }) => {
     await page.goto("/signup");
+    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
     await page.fill("#signup-email", "testuser@example.com");
     await page.fill("#signup-password", "password123");
     await page.fill("#signup-confirm-password", "passwordXYZ");

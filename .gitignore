@@ -64,5 +64,8 @@ server/supabase/.branches/
 /.playwright-mcp
 /design_handoff_savefirst
 /graphify-out
+
+# Internal privacy operations runbook
+/PRIVACY-OPERATIONS.md
 CLAUDE.md
 AGENTS.md

@@ -2,6 +2,7 @@ import { expect, Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { DEFAULT_BILLS, ONBOARDING_CATEGORIES, onboardingPayload } from "../src/lib/onboarding.mjs";
+import { POLICY_VERSION, TERMS_VERSION } from "../src/lib/policy.mjs";
 
 /**
  * Specs that sign up need a real Supabase with the redesign migrations applied and email
@@ -18,9 +19,11 @@ export async function signUpFreshUser(page: Page): Promise<string> {
   const password = "e2e-password-123";
 
   await page.goto("/signup");
+  await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
   await page.fill("#signup-email", email);
   await page.fill("#signup-password", password);
   await page.fill("#signup-confirm-password", password);
+  await page.getByRole("checkbox", { name: /I agree to the Terms of service/ }).check();
   await page.click("#signup-submit-btn");
 
   // A new account is sent to onboarding before it sees the dashboard.
@@ -68,7 +71,12 @@ export async function setUpAccount(page: Page): Promise<string> {
   const password = "e2e-password-123";
 
   const admin = createClient(url, env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
-  const made = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const made = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { adult_declared: true, policy_version: POLICY_VERSION, terms_version: TERMS_VERSION },
+  });
   if (made.error) throw made.error;
 
   // Sign in the way the app does on the server, collecting the cookies it would set.

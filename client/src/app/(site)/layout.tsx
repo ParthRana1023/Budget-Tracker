@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import CookieBanner from "@/components/CookieBanner";
+import ConsentedAnalytics from "@/components/ConsentedAnalytics";
 import AppHeader from "@/components/AppHeader";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
@@ -9,6 +11,7 @@ import { getHeaderAccount } from "@/utils/headerAccount";
 // wrapped the way the signed-in landing page wraps it.
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const account = await getHeaderAccount();
+  const measure = !account && process.env.VERCEL_ENV === "production" && (await headers()).get("sec-gpc") !== "1";
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       {account ? (
@@ -23,6 +26,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       {children}
       <SiteFooter />
       <CookieBanner />
+      {measure && <ConsentedAnalytics />}
     </div>
   );
 }

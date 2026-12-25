@@ -15,6 +15,8 @@ import { shortDate } from "@/lib/cycle.mjs";
 import { Switch } from "../dashboard/popups/parts";
 import { SAVE_ERROR, SaveState, useSave } from "./parts";
 
+const NOTICE_VERSION = "bank-sms-v1";
+
 const day = (iso: string) => `${shortDate(iso.slice(0, 10))} ${iso.slice(0, 4)}`;
 const ROW = "flex flex-col gap-3 px-6 py-[18px] max-[480px]:px-[18px]";
 
@@ -28,6 +30,7 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
   const [note, setNote] = useState<Note>("default");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cleared, setCleared] = useState(false);
   const [last4, setLast4] = useState<Record<string, string>>({});
   const { status, run } = useSave();
   const live = cards.filter((c) => !c.archived_at);
@@ -49,7 +52,7 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
   const make = async (first: boolean) => {
     let made: unknown = null;
     const ok = await run(async () => {
-      const r = await createClient().rpc("create_ingest_token");
+      const r = await createClient().rpc("set_bank_sms_privacy", { p_enabled: true, p_notice_version: NOTICE_VERSION });
       made = r.data;
       return { error: r.error ?? (typeof r.data === "string" ? null : new Error("no token")) };
     });
@@ -60,11 +63,19 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
     setToken({ created_at: new Date().toISOString(), last_used_at: null });
   };
   const turnOff = async () => {
-    const ok = await run(async () => createClient().from("ingest_tokens").delete().not("user_id", "is", null));
+    const ok = await run(async () =>
+      createClient().rpc("set_bank_sms_privacy", { p_enabled: false, p_notice_version: NOTICE_VERSION }),
+    );
     if (!ok) return;
     setFresh(null);
     setNote("default");
     setToken(null);
+  };
+
+  const clearPending = async () => {
+    setCleared(false);
+    const ok = await run(async () => createClient().from("bank_drafts").delete().eq("status", "new"));
+    if (ok) setCleared(true);
   };
   const saveLast4 = async (id: string, value: string) => {
     if (value !== "" && !/^\d{4}$/.test(value)) return setError("Enter the card’s last 4 digits, or leave it empty.");
@@ -91,7 +102,9 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="text-sm font-semibold">Turn bank texts into drafts</span>
             <span className="text-[13px] text-pretty text-muted">
-              An iPhone Shortcut forwards your bank texts. Each one shows up on the Dashboard as a draft to review.
+              Your iPhone sends the full text of matching alerts to SaveFirst. We read it to prepare a draft and store
+              the transaction details without storing the message text. Turning this on authorizes forwarding. Turn it
+              off any time to stop new drafts.
             </span>
           </div>
           <SaveState status={status} />
@@ -101,6 +114,21 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
             disabled={token === undefined || status === "saving"}
             onToggle={() => void (on ? turnOff() : make(true))}
           />
+        </div>
+        <div className={`${ROW} flex-wrap items-center justify-between gap-3`}>
+          <p className="m-0 text-[13px] text-muted" role="status">
+            {cleared
+              ? "Pending bank drafts cleared."
+              : "Clearing pending drafts removes them from your review list. Logged entries stay in Ledger."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void clearPending()}
+            disabled={status === "saving"}
+            className="h-10 flex-none cursor-pointer rounded-full border border-line-2 px-4 text-[13px] font-semibold disabled:opacity-60"
+          >
+            Clear pending drafts
+          </button>
         </div>
 
         {on && (

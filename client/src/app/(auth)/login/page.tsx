@@ -44,7 +44,7 @@ function LoginForm() {
     setBusy("Sending link…");
     const { error } = await createClient().auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/auth/confirm?next=/dashboard` },
+      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/auth/confirm?next=/dashboard` },
     });
     if (error) return fail(authErrorFor(error));
     setBusy(null);

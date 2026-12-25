@@ -185,7 +185,7 @@ test.describe("Site pages", () => {
     await expect(bar).toHaveAttribute("aria-hidden", "true");
     await page
       .getByRole("region", { name: "Cookies and storage" })
-      .getByRole("button", { name: "Essential only" })
+      .getByRole("button", { name: "Reject all" })
       .click();
     await page.evaluate(() => window.scrollTo(0, 1100));
     await expect(bar).toHaveAttribute("aria-hidden", "false");

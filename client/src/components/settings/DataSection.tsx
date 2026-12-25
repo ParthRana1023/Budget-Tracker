@@ -17,7 +17,7 @@ import { BTN_LINE, Card, Row, SectionHead, download } from "./parts";
 const FAILED = "Couldn’t reach SaveFirst. Check your connection and try again.";
 
 /**
- * "Download all my data": one JSON file, or the same as one CSV for a spreadsheet
+ * Account data as JSON, with selected account and budget sections available as a spreadsheet CSV
  * (lib/myDataCsv.mjs). JSON is shared with the Delete account card.
  */
 export async function downloadAllData(kind: "json" | "csv" = "json"): Promise<boolean> {
@@ -73,8 +73,8 @@ export default function DataSection({
       <SectionHead title="Data" lede="Take your data with you, or bring entries in." />
       <Card>
         <Row
-          label="Download all my data"
-          help="Profile, plan, plan history, categories, recurring items, goals, every entry and your settings. JSON keeps everything as stored; CSV opens in Excel or Google Sheets."
+          label="Download account data"
+          help="JSON includes your budget, settings, bank drafts, sign-in history and privacy choices. CSV includes your profile, plan, categories, entries, recurring items, goals and preferences."
         >
           <div className="flex gap-2">
             <button

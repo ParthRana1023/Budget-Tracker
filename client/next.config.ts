@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { MEASURED_PAGE_PATHS } from "./src/lib/siteMeasurement.mjs";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -26,6 +27,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...MEASURED_PAGE_PATHS.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
     ];
   },
 };

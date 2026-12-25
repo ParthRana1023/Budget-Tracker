@@ -129,7 +129,7 @@ const INDEX: [string, Section, string | null, string][] = [
   ["Focus ring", "a11y", null, "keyboard outline accessibility"],
   ["Cookies", "priv", null, "storage privacy consent analytics tracking"],
   ["Offline copy", "priv", null, "cache service worker"],
-  ["Download all my data", "data", null, "export account backup json"],
+  ["Download account data", "data", null, "export account backup json"],
   ["Export entries", "data", null, "csv json spreadsheet download"],
   ["Import CSV", "data", null, "upload bring in spreadsheet"],
   ["Signed-in devices", "sec", null, "sessions sign out everywhere"],
@@ -500,6 +500,13 @@ export default function SettingsClient({
                   lede="This removes your plan, every entry, your goals and your login. It can’t be undone."
                 />
                 <div className="flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-6 max-[480px]:p-[18px]">
+                  <p className="m-0 text-sm text-muted">
+                    Support correspondence, security logs and backups can have separate retention periods. See the{" "}
+                    <a href="/privacy#p-keep" className="underline underline-offset-2">
+                      Privacy policy
+                    </a>
+                    .
+                  </p>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl bg-tile-2 px-4 py-3.5">
                     <span className="flex-[1_1_240px] text-sm">
                       Want a copy first? Download your entries before you go.

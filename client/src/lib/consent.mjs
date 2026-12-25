@@ -2,9 +2,8 @@
 // Four groups: Essential (sign-in, this choice, accessibility; always on), Preferences (theme, layout
 // and last-used choices), Offline copy (the service worker's cache) and Analytics (Vercel Analytics
 // and Speed Insights). The choice lives on this device in a first-party cookie, so the server can
-// read it too: sf_consent = v2.a<0|1>.p<0|1>.o<0|1>.<YYYY-MM-DD>. A v1 cookie (analytics only) keeps
-// Preferences and Offline on. No choice yet: Preferences and Offline work, Analytics stays off, and
-// the banner asks.
+// read it too: sf_consent = v2.a<0|1>.p<0|1>.o<0|1>.<YYYY-MM-DD>. The legacy analytics bit is
+// not used for site measurement. Without a storage choice, optional features stay off.
 
 export const CONSENT_COOKIE = "sf_consent";
 const MAX_AGE = 60 * 60 * 24 * 180; // 180 days, then ask again
@@ -43,17 +42,15 @@ export function parseConsent(cookies) {
     .find((c) => c.startsWith(`${CONSENT_COOKIE}=`));
   const v = raw?.slice(CONSENT_COOKIE.length + 1) ?? "";
   const v2 = /^v2\.a([01])\.p([01])\.o([01])\.(\d{4}-\d{2}-\d{2})$/.exec(v);
-  if (v2) return { analytics: v2[1] === "1", prefs: v2[2] === "1", offline: v2[3] === "1", date: v2[4] };
-  const v1 = /^v1\.a([01])\.(\d{4}-\d{2}-\d{2})$/.exec(v);
-  return v1 ? { analytics: v1[1] === "1", prefs: true, offline: true, date: v1[2] } : null;
+  return v2 ? { analytics: v2[1] === "1", prefs: v2[2] === "1", offline: v2[3] === "1", date: v2[4] } : null;
 }
 
 /** Analytics may load only after an explicit yes. @param {string} cookies */
 export const analyticsAllowed = (cookies) => parseConsent(cookies)?.analytics === true;
-/** Preferences may be stored unless the visitor said no. @param {string} cookies */
-export const prefsAllowed = (cookies) => parseConsent(cookies)?.prefs !== false;
-/** The offline copy (service worker) unless the visitor said no. @param {string} cookies */
-export const offlineAllowed = (cookies) => parseConsent(cookies)?.offline !== false;
+/** Preferences may be stored after the visitor opts in. @param {string} cookies */
+export const prefsAllowed = (cookies) => parseConsent(cookies)?.prefs === true;
+/** The offline copy is saved after the visitor opts in. @param {string} cookies */
+export const offlineAllowed = (cookies) => parseConsent(cookies)?.offline === true;
 
 /**
  * The Set-Cookie / document.cookie string for a choice.

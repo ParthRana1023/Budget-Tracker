@@ -139,6 +139,9 @@ export function Avatar({
   size: number;
   className?: string;
 }) {
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const file = url?.split("/").at(-1);
+  const src = file && /^[\w-]+\.(png|jpg|jpeg|webp)$/i.test(file) ? `/api/account/avatar?v=${file}` : null;
   return (
     <span
       className={clsx(
@@ -147,7 +150,11 @@ export function Avatar({
       )}
       style={{ width: size, height: size }}
     >
-      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : initials(name)}
+      {src && failedPhoto !== src ? (
+        <img src={src} alt="" className="h-full w-full object-cover" onError={() => setFailedPhoto(src)} />
+      ) : (
+        initials(name)
+      )}
     </span>
   );
 }

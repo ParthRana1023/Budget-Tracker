@@ -92,7 +92,13 @@ test.describe("PWA", () => {
   });
 
   test("service worker caches only public files and shows /offline without a network", async ({ page, context }) => {
-    await page.goto("/login");
+    await page.goto("/");
+    const banner = page.getByRole("region", { name: "Cookies and storage" });
+    await expect(banner).toBeVisible();
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+    await banner.getByRole("button", { name: "Customize" }).click();
+    await banner.getByRole("switch", { name: "Offline copy" }).click();
+    await banner.getByRole("button", { name: "Save choices" }).click();
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await page.reload();
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -184,6 +190,10 @@ test.describe("PWA", () => {
     });
     await setUpAccount(page);
     await page.goto("/settings?s=notif");
+    const banner = page.getByRole("region", { name: "Cookies and storage" });
+    await banner.getByRole("button", { name: "Customize" }).click();
+    await banner.getByRole("switch", { name: "Offline copy" }).click();
+    await banner.getByRole("button", { name: "Save choices" }).click();
 
     const toggle = page.getByRole("switch", { name: "Push notifications on this device" });
     await toggle.click();

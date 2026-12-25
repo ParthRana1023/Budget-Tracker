@@ -159,11 +159,11 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "Who can see my data?",
-        "Only you. Each account can only read its own entries, and we never sell data or use it for advertising. The Privacy policy has the details.",
+        "Your budget entries and profile photo require access to your account. SaveFirst and the providers listed in the Privacy policy process data to operate the service. We never sell it or use it for advertising.",
       ],
       [
         "How do I download or delete my data?",
-        "Settings › Data › Download all my data gives you JSON or CSV. Settings › Delete account removes everything.",
+        "Go to Settings › Data › Download account data for JSON or a spreadsheet CSV. Delete account removes your active account and budget entries. Support, security and backup records can have separate retention periods. Use the Contact page to request other records.",
       ],
       [
         "I forgot my password.",

@@ -72,7 +72,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 - **Lockout**: 5 wrong tries in 15 minutes pause tries; 10 in a day pause password sign-in for 24 hours and email an unlock link. Email codes and Google still work, and the answer is the same whether or not the account exists.
 - **Sessions**: new sign-in emails, sign-in history without raw IPs, and signing out single devices or all others.
 - **Hardened app**: row level security on every table, links between rows kept within one account, and headers that block framing and type sniffing.
-- **Your data**: JSON export, CSV export and import, and permanent deletion. Cookie choices per device; analytics off by default.
+- **Your data**: JSON account export, CSV spreadsheet export and import, and deletion of active account data. Privacy requests go through Contact. Adults can opt in to measurement on selected public pages while signed out.
 
 ---
 
@@ -85,7 +85,7 @@ SaveFirst flips traditional budgeting on its head. Instead of tracking expenses 
 | **Auth & Security** | Supabase Auth via `@supabase/ssr` (PKCE, cookie sessions)                                                                                                               |
 | **Background Jobs** | Supabase Edge Functions (Deno), `pg_cron`, `pg_net`, Resend API, Web Push (VAPID)                                                                                       |
 | **Exchange Rates**  | [Frankfurter](https://frankfurter.dev/) (ECB reference rates), cached in Postgres                                                                                       |
-| **Hosting**         | Vercel, with Vercel Analytics and Speed Insights (only after the user allows analytics)                                                                                 |
+| **Hosting**         | Vercel                                                                                                                                                                  |
 | **Tooling & Tests** | pnpm workspaces, TypeScript, Playwright (E2E), Node.js native test runner, Prettier                                                                                     |
 
 ---
@@ -249,6 +249,14 @@ To update a project that already has data, run only the migrations it doesn't ha
 
 1. For an existing database, apply pending migrations through [`20270120000000_color_palette.sql`](server/supabase/migrations/20270120000000_color_palette.sql). This includes the split trigger fix, the cash balance fixes and support for recording cash differences on earlier dates.
 2. Deploy the client, `cycle-rollover` and `send-notifications` from the same revision so the dashboard, payday job and alerts use the updated debt and forecast calculations.
+
+### India privacy rollout
+
+1. Apply the [`privacy baseline migration`](server/supabase/migrations/20270121000000_privacy_baseline.sql) to a local or staging database first. Back up the database and confirm retention and legal holds before applying it to a live database. It makes the avatar bucket private, backfills owner-scoped photo paths, and clears legacy raw bank-message text. Coordinate the migration and client release so old clients can reload before uploading a new photo or issuing a token. Keep the avatar bucket private on rollback.
+2. Configure Supabase Auth’s Before User Created hook as `pg-functions://postgres/public/require_adult_signup` before opening signup. New users sign up with email after declaring they are 18 or older and accepting the terms. Existing Google sign-in and account linking remain available. New Google-only signup and minor enrollment stay closed. Exercise all login methods locally, including passwordless login for existing users.
+3. Verify that previous public avatar URLs stop serving images, including cached copies. Invalidate cached public responses with the storage provider where needed. Test that signed-in users see their own photos and cannot read another account’s files. Deploy the updated client and `send-notifications` from the same revision to keep the privacy notice and email in sync.
+4. Review retention obligations and legal holds before installing the optional [bank draft cleanup schedule](server/supabase/cron/privacy-retention.sql). The schedule purges untouched drafts older than 30 days. Logged transactions and their duplicate detection keys remain in Ledger.
+5. Complete the operator contact, vendor inventory, rights request procedures, incident-response setup and readiness checks before publication or enrolment changes. Keep operational details in the operator’s private runbook.
 
 ### Setup Checklist
 

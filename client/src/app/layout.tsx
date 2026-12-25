@@ -15,7 +15,6 @@ const SPLASH: Array<[number, number, number]> = [
   [375, 667, 2],
 ];
 import localFont from "next/font/local";
-import ConsentedAnalytics from "@/components/ConsentedAnalytics";
 import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -145,8 +144,6 @@ export default function RootLayout({
             {children}
           </ToastProvider>
         </MotionProvider>
-        {/* Their scripts live at /_vercel/*, which only exists on Vercel. */}
-        {process.env.VERCEL && <ConsentedAnalytics />}
       </body>
     </html>
   );

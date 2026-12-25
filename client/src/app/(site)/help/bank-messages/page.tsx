@@ -28,6 +28,12 @@ export default function BankMessagesGuide() {
           <strong> Turn bank texts into drafts</strong>. Keep Settings open so you can copy the token when your Shortcut
           is ready. The token is shown once. For manual setup, you’ll also need the <strong>Shortcut URL</strong>.
         </p>
+        <p>
+          The Shortcut sends the full text of any message that matches your keywords. Use phrases specific to
+          transaction alerts and leave verification codes out of your automations. SaveFirst stores the transaction
+          details without storing the original text. Turn bank messages off to revoke the token, and use Clear pending
+          drafts to remove alerts you haven’t reviewed.
+        </p>
       </DocSection>
 
       <DocSection {...SECTIONS[1]} n={2}>

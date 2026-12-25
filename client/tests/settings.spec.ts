@@ -241,17 +241,23 @@ test.describe("Settings", () => {
       "base64",
     );
     await page.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
-    await expect(page.getByRole("main").locator('img[src*="/avatars/"]')).toBeVisible();
+    await expect(page.getByRole("main").locator('img[src^="/api/account/avatar"]')).toBeVisible();
     await expect(page.getByText("Change photo")).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("main").locator('img[src*="/avatars/"]')).toBeVisible();
-    await expect(page.getByRole("button", { name: "Account menu" }).locator("img")).toHaveAttribute("src", /avatars/);
+    await expect(page.getByRole("main").locator('img[src^="/api/account/avatar"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "Account menu" }).locator("img")).toHaveAttribute(
+      "src",
+      /^\/api\/account\/avatar/,
+    );
+    const ownerPhoto = await page.request.get("/api/account/avatar");
+    expect(ownerPhoto.ok()).toBe(true);
+    expect(ownerPhoto.headers()["cache-control"]).toContain("no-store");
 
     await page.locator('input[type="file"]').setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: png });
     await expect(page.getByText("Choose a PNG, JPG or WebP image.")).toBeVisible();
 
     await page.getByRole("button", { name: "Remove" }).click();
-    await expect(page.getByRole("main").locator('img[src*="/avatars/"]')).toHaveCount(0);
+    await expect(page.getByRole("main").locator('img[src^="/api/account/avatar"]')).toHaveCount(0);
     await expect(page.getByText("Upload photo")).toBeVisible();
   });
 

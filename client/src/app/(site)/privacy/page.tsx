@@ -36,14 +36,14 @@ export default function PrivacyPage() {
         <ul className="!gap-2 !text-ink">
           <li>We store what you enter so your budget works. We don’t collect anything else about your finances.</li>
           <li>We never ask for bank logins, and never sell your data or use it for advertising.</li>
-          <li>Analytics is off unless you turn it on, and it’s anonymous when it is.</li>
+          <li>Optional site measurement is off unless you’re 18 or older and opt in. It stays off in your account.</li>
           <li>You can download or delete everything from Settings at any time.</li>
         </ul>
       </div>
       <DocSection id="p-who" n={1} title="Who we are">
         <p>
-          SaveFirst (“we”, “us”) decides how the personal data described here is used, which makes us its Data Fiduciary
-          under India’s Digital Personal Data Protection Act, 2023.
+          SaveFirst is operated independently by its developer in India. The operator decides how the personal data
+          described here is used and is responsible for handling privacy requests.
         </p>
       </DocSection>
       <DocSection id="p-collect" n={2} title="What we collect">
@@ -66,8 +66,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Bank messages, if you set them up.</strong> Your Shortcut forwards texts that match the keywords you
-            choose. For alerts that become drafts, we keep up to 500 characters and the details we read, which can
-            include the amount, currency, payee, last four digits, UPI reference and date.
+            choose. SaveFirst receives matching text and reads it to make a draft. We store the transaction details,
+            which can include the amount, currency, payee, last four digits, UPI reference and date. Drafts do not store
+            the message text.
           </li>
           <li>
             <strong>Sign-in history.</strong> For each sign-in: when, how, whether it worked, your browser and device,
@@ -95,13 +96,16 @@ export default function PrivacyPage() {
             message) and your IP address in server logs.
           </li>
           <li>
-            <strong>Analytics, only if you allow it.</strong> Anonymous page views and page load times. See{" "}
-            <Link href="/cookies">Cookies &amp; storage</Link>.
+            <strong>Site measurement, if you opt in.</strong> On eligible signed-out visits to our homepage, About, FAQ
+            and What’s New, Vercel counts page views and measures performance. It can receive the public URL, an
+            eligible referrer, coarse location, and technical browser and device information. Speed Insights uses
+            pseudonymous performance data. SaveFirst does not attach account IDs or budget entries to these events. See{" "}
+            <Link href="/cookies#k-analytics">site measurement and your choices</Link>.
           </li>
         </ul>
         <p>
-          We don’t collect bank passwords, full card numbers, your contacts or your location, and we don’t use
-          advertising trackers.
+          We don’t ask for bank passwords, full card numbers, your address book or precise device location. Our host
+          estimates the city from the sign-in connection for your security history. We don’t use advertising trackers.
         </p>
       </DocSection>
       <DocSection id="p-use" n={3} title="How we use it">
@@ -125,12 +129,11 @@ export default function PrivacyPage() {
             be turned off in Settings › Notifications or from the link in each email.
           </li>
           <li>To read and reply to feedback and messages you send us.</li>
-          <li>To find and fix bugs, and, if analytics is on, to see which screens are slow.</li>
+          <li>To find and fix bugs and keep the service running.</li>
         </ul>
         <p>
-          We rely on your consent, given when you create an account and when you turn on optional features, and on the
-          need to provide the service you asked for. We don’t use your data for advertising, profiling or training AI
-          models.
+          We use account details and budget entries to provide the service you request. Optional bank-message forwarding
+          and notifications have their own controls. We don’t use your data for advertising or to train AI models.
         </p>
       </DocSection>
       <DocSection id="p-share" n={4} title="Who we share it with">
@@ -141,7 +144,7 @@ export default function PrivacyPage() {
               "Supabase",
               "Database, sign-in and file storage. Your account, entries and profile photo are stored with them.",
             ],
-            ["Vercel", "Hosts the app. Runs analytics and speed measurement only if you allow it."],
+            ["Vercel", "Hosts the app and processes operational logs and optional public-site measurement."],
             ["Google", "Only if you sign in with Google. They confirm who you are; they don’t see your budget."],
             ["Resend", "Sends our emails. They get your email address and the content of each email."],
             [
@@ -161,10 +164,13 @@ export default function PrivacyPage() {
           strong={false}
           rows={[
             ["Account and entries", "While your account is open"],
-            ["After you delete your account", "Deleted straight away"],
             [
-              "Bank message text",
-              "Cleared when you log the draft. Dismissed drafts are removed on a later ingest after 30 days.",
+              "After account deletion",
+              "Your active account, budget entries and profile photo are removed. Support correspondence, security logs, backups and records that need to be kept by law can remain for their separate retention periods.",
+            ],
+            [
+              "Bank message drafts",
+              "Unreviewed drafts can be cleared in Settings. The scheduled cleanup expires pending drafts after 30 days when the retention job is enabled. Dismissed drafts are removed on a later ingest after 30 days.",
             ],
             [
               "Logged bank credits",
@@ -180,18 +186,21 @@ export default function PrivacyPage() {
       <DocSection id="p-rights" n={6} title="Your rights">
         <ul>
           <li>
-            <strong>See and take your data.</strong> Settings › Data › Download all my data gives you everything as
-            JSON, or as CSV for a spreadsheet.
+            <strong>See and take your data.</strong> Settings › Data › Download account data includes budgeting data,
+            bank drafts, sign-in history and privacy choices in JSON. CSV is a spreadsheet export of selected account
+            and budget sections. For other records, such as support correspondence, make a privacy request.
           </li>
           <li>
             <strong>Correct it.</strong> Edit any entry or setting in the app, or ask us.
           </li>
           <li>
-            <strong>Delete it.</strong> Settings › Delete account removes your account and everything in it.
+            <strong>Delete it.</strong> Settings › Delete account removes your active account and entries. The retention
+            section explains which records can remain.
           </li>
           <li>
-            <strong>Withdraw consent.</strong> Turn off analytics, notifications, optional emails or bank messages in
-            Settings whenever you like.
+            <strong>Withdraw consent.</strong> Turn off notifications, optional emails or bank messages in Settings.
+            Turning off bank messages stops new imports. You can also clear pending drafts there. Turn off optional site
+            measurement on the <Link href="/cookies#k-analytics">Cookies &amp; storage page</Link>.
           </li>
           <li>
             <strong>Nominate someone</strong> to act for you if you die or can’t act yourself.
@@ -205,9 +214,9 @@ export default function PrivacyPage() {
       </DocSection>
       <DocSection id="p-security" n={7} title="Security">
         <p>
-          Everything travels over encrypted connections, the database is encrypted at rest, and each account can only
-          read its own data. If we ever find a breach that affects you, we’ll tell you and the Data Protection Board
-          without delay. More on the <Link href="/security">Security</Link> page.
+          We use encrypted connections, database encryption at rest and account-level access controls for budget entries
+          and profile photos. We respond to incidents and notify affected users and authorities when required. More on
+          the <Link href="/security">Security</Link> page.
         </p>
       </DocSection>
       <DocSection id="p-children" n={8} title="Children">
@@ -224,8 +233,9 @@ export default function PrivacyPage() {
       </DocSection>
       <DocSection id="p-contact" n={10} title="Questions and complaints">
         <p>
-          Privacy questions, requests and complaints go through the{" "}
-          <Link href="/contact?topic=privacy">Contact page</Link>.
+          Use the <Link href="/contact?topic=privacy">Contact page</Link> for access, correction, deletion, consent
+          withdrawal, nomination or a complaint. Keep the reference number. We may verify your identity before we
+          disclose or change records. Please leave passwords, bank texts and identity documents out of the form.
         </p>
       </DocSection>
     </DocPage>

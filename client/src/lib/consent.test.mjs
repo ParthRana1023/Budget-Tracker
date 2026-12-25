@@ -10,31 +10,27 @@ import {
   saveConsent,
 } from "./consent.mjs";
 
-test("parseConsent reads sf_consent; v1 keeps Preferences and Offline on; anything unknown is no choice", () => {
+test("parseConsent reads the storage choice and asks again for legacy analytics-only cookies", () => {
   assert.deepEqual(parseConsent("a=1; sf_consent=v2.a1.p0.o1.2026-11-26; b=2"), {
     analytics: true,
     prefs: false,
     offline: true,
     date: "2026-11-26",
   });
-  assert.deepEqual(parseConsent("sf_consent=v1.a0.2026-11-26"), {
-    analytics: false,
-    prefs: true,
-    offline: true,
-    date: "2026-11-26",
-  });
+  assert.equal(parseConsent("sf_consent=v1.a0.2026-11-26"), null);
   assert.equal(parseConsent(""), null, "no cookie: no choice yet");
   assert.equal(parseConsent("sf_consent=v3.a1.2026-11-26"), null, "another version asks again");
   assert.equal(parseConsent("sf_consent=yes"), null);
   assert.equal(parseConsent("xsf_consent=v1.a1.2026-11-26"), null, "only the exact name");
 });
 
-test("analytics only with an explicit yes; Preferences and Offline unless a no", () => {
+test("optional features require an explicit choice", () => {
   assert.equal(analyticsAllowed("sf_consent=v2.a1.p1.o1.2026-11-26"), true);
   assert.equal(analyticsAllowed(""), false, "no choice yet: off");
   assert.equal(analyticsAllowed("sf_consent=garbage"), false);
-  assert.equal(prefsAllowed(""), true, "no choice yet: the app still remembers your theme");
-  assert.equal(prefsAllowed("sf_consent=v2.a0.p0.o0.2026-11-26"), false, "Essential only");
+  assert.equal(prefsAllowed(""), false, "no choice yet: preferences stay off");
+  assert.equal(offlineAllowed(""), false, "no choice yet: offline storage stays off");
+  assert.equal(prefsAllowed("sf_consent=v2.a0.p0.o0.2026-11-26"), false, "Reject all");
   assert.equal(offlineAllowed("sf_consent=v2.a0.p0.o0.2026-11-26"), false);
   assert.equal(offlineAllowed("sf_consent=v2.a0.p0.o1.2026-11-26"), true);
 });

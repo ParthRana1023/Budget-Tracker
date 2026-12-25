@@ -10,7 +10,8 @@ const latest = RELEASES[0];
 test.describe("Policy acceptance and notices", () => {
   test("email sign-up shows the agreement line and records the policy version", async ({ page }) => {
     await page.goto("/signup");
-    await expect(page.getByText(/By creating an account, with email or Google, you agree to the/)).toBeVisible();
+    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    await expect(page.getByRole("checkbox", { name: /I agree to the Terms of service/ })).not.toBeChecked();
     await expect(page.getByRole("link", { name: "Terms of service" })).toHaveAttribute("href", "/terms");
     const email = await signUpFreshUser(page);
     const { admin, userId } = await asAdmin(email);
