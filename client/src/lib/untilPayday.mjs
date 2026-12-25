@@ -24,6 +24,7 @@ const weekdayOf = (/** @type {string} */ dateStr) => parseLocalDate(dateStr).get
  *   dailySpend?: number | null,
  *   weekPattern?: boolean,
  *   learned?: ReturnType<typeof import("./forecast.mjs").learnForecast> | null,
+ *   currency?: string,
  * }} input  transactions: all of the user's (history drives the weekday pattern);
  *   dailySpend: slider value in paise a day, null = the user's own pace; weekPattern: "My week" (true) or "Even";
  *   learned: what forecast.mjs learnForecast found in the user's finished cycles. With it, big buys stay
@@ -39,7 +40,9 @@ export function projectUntilPayday({
   dailySpend = null,
   weekPattern = true,
   learned = null,
+  currency,
 }) {
+  const sliderStep = toMinor(500, currency);
   const DAY = period.daysElapsed,
     N = period.totalDays;
   const amt = (t) => Number(t.amount);
@@ -188,7 +191,7 @@ export function projectUntilPayday({
     burn,
     hasEstimate,
     /** Slider range: 0 to twice the user's pace, at least 500 whole units (₹500), in steps of 500. */
-    sliderMax: Math.max(toMinor(500), Math.ceil((Math.max(pace, ownBurn) * 2) / toMinor(500)) * toMinor(500)),
+    sliderMax: Math.max(sliderStep, Math.ceil((Math.max(pace, ownBurn) * 2) / sliderStep) * sliderStep),
     openValue,
     todayValue,
     pastPoints,

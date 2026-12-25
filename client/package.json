@@ -1,6 +1,6 @@
 {
   "name": "budget-tracker-client",
-  "version": "0.181.0",
+  "version": "0.183.0",
   "description": "Frontend web client for Personal Budget Tracker, built with Next.js 16.4.4, Tailwind CSS, and Supabase SSR.",
   "private": true,
   "license": "MIT",
@@ -23,7 +23,7 @@
     "@vercel/speed-insights": "^2.1.1",
     "botid": "^1.5.17",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "next": "^16.5.3",
     "react": "^19.3.1",

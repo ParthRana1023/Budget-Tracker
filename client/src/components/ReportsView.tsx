@@ -5,7 +5,7 @@
 
 import { InvestmentsReport } from "./dashboard/Investments";
 import type { Investment, InvestmentInterest } from "./dashboard/types";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { formatExact, inr, inrShort, toMinor } from "@/lib/money.mjs";
 import { addDaysStr, dayLabel, effectiveDate, shortDate } from "@/lib/cycle.mjs";
@@ -35,7 +35,6 @@ import { Info } from "lucide-react";
 import Drawer from "./ui/Drawer";
 import { useToast } from "./ui/Toast";
 import {
-  CARD_H2,
   type Category,
   type CreditCard,
   type CycleLimit,
@@ -51,22 +50,11 @@ import { withCycleLimits } from "@/lib/cycleLimits.mjs";
 import { everydayPace, hiddenKeys, learnForecast } from "@/lib/forecast.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import CountUp from "@/components/ui/CountUp";
+import { REPORT_CARD as CARD, ReportHead as Head, ReportKey as Key } from "./ReportCard";
+import MonthOverMonth from "./MonthOverMonth";
+import PlanBreakdown from "./PlanBreakdown";
 
 const SPENDING_PACE = "var(--spending-pace)";
-const MONTH_SERIES = [
-  ["savings", "Savings", "var(--savings)"],
-  ["invested", "Invested", "var(--investment-chart)"],
-  ["bills", "Bills", "var(--bills)"],
-  ["debt", "Debt", "var(--debt)"],
-  ["spent", "Spent", "var(--spent)"],
-  ["income", "Income", "var(--income)"],
-] as const;
-const MONTH_STACK = [
-  ...MONTH_SERIES.filter(([key]) => key !== "debt" && key !== "spent" && key !== "income"),
-  ["unpaidSpent", "Unpaid spend", "var(--debt)"],
-  ["otherSpent", "Other spent", "var(--spent)"],
-] as const;
-const MONTH_AMOUNT_ROW = "flex min-h-8 items-center border-b border-line px-2 py-1 text-xs last:border-b-0";
 const CHANGE_COLOR = { below: "var(--savings)", near: "var(--warn)", above: "var(--spent)" };
 const monthCount = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
 const average = <T,>(items: T[], value: (item: T) => number) =>
@@ -113,7 +101,6 @@ const EMPTY: Record<Tab, [string, string]> = {
     "Next month’s forecast and suggested limits are built from what you actually spent.",
   ],
 };
-const CARD = "min-w-0 flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(20px,4vw,26px)]";
 const SUB = "text-[13px] text-muted";
 const ROW_BUTTON_STYLE =
   "cursor-pointer items-center gap-x-4 gap-y-1.5 border-0 border-b border-line bg-transparent py-2.5 text-left";
@@ -121,26 +108,6 @@ const ROW_BTN = `flex flex-wrap ${ROW_BUTTON_STYLE}`;
 const ROMAN = ["i", "ii", "iii", "iv"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function Head({ title, sub, children }: { title: ReactNode; sub?: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line-2 pb-2.5">
-      <div className="flex flex-col gap-1">
-        <h2 className={CARD_H2}>{title}</h2>
-        {sub && <span className={SUB}>{sub}</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
-const Key = ({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) => (
-  <span className="flex items-center gap-1.5 text-xs text-muted">
-    <span
-      className="h-2 w-2 rounded-full"
-      style={dashed ? { border: `1.5px dashed ${color}` } : { background: color }}
-    />
-    {label}
-  </span>
-);
 function Stats({ items }: { items: Array<{ label: string; value: string; note: string; color: string }> }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 border-t border-line pt-3.5">
@@ -453,23 +420,6 @@ export default function ReportsView({
       payments: debtPayments,
       today,
     });
-    const peak =
-      Math.max(
-        toMinor(1),
-        ...monthRows.map((row) =>
-          Math.max(
-            row.income,
-            MONTH_STACK.reduce((sum, [key]) => sum + row[key], 0),
-          ),
-        ),
-      ) * 1.08;
-    const tickTarget = Math.max(1, peak / (4 * toMinor(1)));
-    const magnitude = 10 ** Math.floor(Math.log10(tickTarget));
-    const step = [1, 2, 2.5, 5, 10].find((value) => value * magnitude >= tickTarget) ?? 10;
-    const tickStep = toMinor(Math.ceil(step * magnitude));
-    const top = tickStep * 4;
-    const ticks = Array.from({ length: 5 }, (_, i) => i * tickStep);
-    const monthHeight = (value: number) => `${(value / top) * 100}%`;
     const year = shown;
     const sum = (f: (c: Cycle) => number) => year.reduce((s, c) => s + f(c), 0);
     const yIncome = sum((c) => c.income),
@@ -547,117 +497,18 @@ export default function ReportsView({
           </section>
         </div>
 
-        <section className={CARD}>
-          <Head
-            title="Month over month"
-            sub="Unpaid spend is included in Spent. Debt includes balances from earlier periods."
-          >
-            <div className="flex flex-wrap gap-3">
-              {MONTH_STACK.map(([key, label, color]) => (
-                <Key key={key} color={color} label={label} />
-              ))}
-              <Key color="var(--income)" label="Income" dashed />
-            </div>
-          </Head>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)]">
-            <div aria-hidden className="pt-7">
-              <div className="relative h-[220px] px-2 text-right text-xs text-muted">
-                {ticks.map((value) => (
-                  <span key={value} className="tabular block whitespace-nowrap" style={{ visibility: "hidden" }}>
-                    {inr(value)}
-                  </span>
-                ))}
-                {ticks.map((value) => (
-                  <span
-                    key={value}
-                    data-month-axis-tick
-                    className="tabular absolute right-2 translate-y-1/2 whitespace-nowrap"
-                    style={{ bottom: monthHeight(value) }}
-                  >
-                    {inr(value)}
-                  </span>
-                ))}
-              </div>
-              <div className="h-[38px]" />
-              <div data-month-row-labels className="border-t border-line-2">
-                {MONTH_SERIES.map(([key, label]) => (
-                  <div key={key} className={`${MONTH_AMOUNT_ROW} justify-end text-muted`}>
-                    {label}
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="overflow-x-auto pt-7">
-              <div className="relative flex w-max min-w-full">
-                <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[220px]">
-                  {ticks.map((value) => (
-                    <span
-                      key={value}
-                      data-month-gridline
-                      className="absolute inset-x-0 border-t border-line-2 opacity-40 last:translate-y-px"
-                      style={{ bottom: monthHeight(value) }}
-                    />
-                  ))}
-                </div>
-                {monthRows.map((row) => {
-                  const c = row.cycle;
-                  return (
-                    <div key={c.key} data-month-column className="min-w-36 flex-1 border-l border-line-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          open(
-                            `${c.labelLong} ${c.year}`,
-                            `${c.entries.length} entries`,
-                            rowsOf((c.entries as Tx[]).filter((t) => t.type !== "income")),
-                          )
-                        }
-                        aria-label={`See entries for ${c.labelLong} ${c.year}`}
-                        className="relative flex h-[220px] w-full cursor-pointer justify-center border-0 bg-transparent px-2 py-0 hover:opacity-80"
-                      >
-                        <span
-                          className="relative flex h-full w-full max-w-36 flex-col justify-end"
-                          aria-hidden
-                          data-month-stack
-                        >
-                          {row.income > 0 && (
-                            <span
-                              data-income-reference
-                              data-grow="drop"
-                              className="absolute -inset-x-2 z-[1] border-t-2 border-dashed border-income"
-                              style={{ bottom: monthHeight(row.income) }}
-                            />
-                          )}
-                          {MONTH_STACK.map(([key, , color]) => (
-                            <span
-                              key={key}
-                              data-grow="stack"
-                              style={{ height: monthHeight(row[key]), background: color }}
-                            />
-                          ))}
-                        </span>
-                      </button>
-                      <div className="flex h-[38px] items-center justify-center font-serif text-[15px] text-muted italic">
-                        {c.label} {c.year}
-                      </div>
-                      <dl aria-label={`${c.labelLong} ${c.year} amounts`} className="m-0 border-t border-line-2">
-                        {MONTH_SERIES.map(([key, label]) => (
-                          <div key={key} className={`${MONTH_AMOUNT_ROW} justify-center`}>
-                            <dt className="sr-only">{label}</dt>
-                            <dd className="tabular m-0 whitespace-nowrap text-ink">{inr(row[key])}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-          <span className={SUB}>
-            Select a month to see where it went. {cur.labelLong} is partial (day {DAY}).
-          </span>
-        </section>
+        <MonthOverMonth
+          monthRows={monthRows}
+          currentLabel={cur.labelLong}
+          currentDay={DAY}
+          onMonth={(c) =>
+            open(
+              `${c.labelLong} ${c.year}`,
+              `${c.entries.length} entries`,
+              rowsOf((c.entries as Tx[]).filter((t) => t.type !== "income")),
+            )
+          }
+        />
 
         <section className={CARD}>
           <Head title="Savings rate" sub="From what reached your bank. Bonuses moved to savings count too.">
@@ -1674,7 +1525,6 @@ export default function ReportsView({
         go: () => setTab("categories"),
       },
     ];
-    let cursor = f.income;
     const saveSuggestion = async (write: () => PromiseLike<{ error: unknown }>, done: () => void | Promise<void>) => {
       if (savingSuggestion) return;
       setSavingSuggestion(true);
@@ -1778,48 +1628,7 @@ export default function ReportsView({
                     ? `Your usual spending fits with ${inr(f.gap)} to spare.`
                     : `Everyday spending would need to come down by ${inr(-f.gap)} to fit ${nextName}’s forecast.`}
           </span>
-          <div className="flex flex-col">
-            {rows.map((r, k) => {
-              const base = Math.max(1, f.income);
-              let left = 0;
-              // A part of savings (investments) sits inside the savings bar instead of taking its own share.
-              if ("part" in r && r.part) left = (cursor / base) * 100;
-              else if (k > 0 && k < rows.length - 1) {
-                cursor += r.amount;
-                left = (cursor / base) * 100;
-              }
-              return (
-                <button
-                  key={r.label}
-                  type="button"
-                  onClick={r.go}
-                  className={`${ROW_BUTTON_STYLE} grid grid-cols-[minmax(0,1fr)_auto] min-[720px]:grid-cols-[clamp(12rem,18vw,16rem)_minmax(0,1fr)_6.5rem]`}
-                >
-                  <span className="col-start-1 row-start-1 flex min-w-0 flex-col">
-                    <span className="font-semibold">{r.label}</span>
-                    <span className="text-xs text-muted">{r.sub}</span>
-                  </span>
-                  <span className="relative col-span-2 col-start-1 row-start-2 h-3 rounded-md bg-track min-[720px]:col-span-1 min-[720px]:col-start-2 min-[720px]:row-start-1">
-                    <span
-                      data-grow
-                      className="absolute inset-y-0 rounded-md"
-                      style={{
-                        left: `${Math.max(0, left)}%`,
-                        width: `${Math.max(0, Math.min(100, (Math.abs(r.amount) / base) * 100))}%`,
-                        background: r.color,
-                      }}
-                    />
-                  </span>
-                  <span
-                    className="tabular col-start-2 row-start-1 text-right font-semibold whitespace-nowrap min-[720px]:col-start-3"
-                    style={{ color: k === rows.length - 1 ? "var(--lime-text)" : "var(--ink)" }}
-                  >
-                    {r.amount < 0 ? `−${inr(-r.amount)}` : inr(r.amount)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <PlanBreakdown rows={rows} income={f.income} />
         </section>
 
         <section

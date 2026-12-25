@@ -1,14 +1,13 @@
 "use client";
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { shortDate } from "@/lib/cycle.mjs";
-import { inr } from "@/lib/money.mjs";
 import { spring, useFromServer, useReducedMotion } from "@/lib/motion";
 import type { weekVsUsual } from "@/lib/weekSpend.mjs";
 
 type Week = ReturnType<typeof weekVsUsual>;
 const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const R = (v: number) => inr(Math.round(v));
 const COMPARISON = {
   below: { label: "Below usual", color: "var(--savings)" },
   near: { label: "Near usual", color: "var(--warn)" },
@@ -17,6 +16,8 @@ const COMPARISON = {
 
 /** Safe to spend: flexible spending this week against the usual for each weekday (handoff v9 §3.1). */
 export default function WeekChart({ week }: { week: Week }) {
+  const { inr } = useExampleMoney();
+  const R = (v: number) => inr(Math.round(v));
   const { days, todayIndex: now, thisWeek, usualToDate, diff } = week;
   const [hover, setHover] = useState<number | null>(null);
   // Which bar the tooltip explains: the grey usual (top spends behind the 8-week average) or this week's.
@@ -101,7 +102,7 @@ export default function WeekChart({ week }: { week: Week }) {
         onBlur={() => setHover(null)}
         onPointerLeave={() => setHover(null)}
         onKeyDown={onKey}
-        className="relative flex min-h-[70px] flex-[1_1_auto] items-end gap-2.5 rounded-md outline-none focus-visible:shadow-[0_0_0_2px_var(--lime)]"
+        className="relative flex h-[70px] min-h-[70px] flex-[1_1_auto] gap-2.5 rounded-md outline-none focus-visible:shadow-[0_0_0_2px_var(--lime)]"
       >
         {days.map((day, i) => (
           <div
@@ -111,11 +112,11 @@ export default function WeekChart({ week }: { week: Week }) {
               setBar("week");
             }}
             onPointerDown={() => setHover(i)}
-            className="flex h-full flex-1 flex-col items-center justify-end gap-1.5 transition-opacity duration-150"
+            className="flex min-w-0 flex-1 flex-col items-center gap-1.5 transition-opacity duration-150"
             style={{ opacity: hover !== null && hover !== i ? 0.45 : 1 }}
           >
             {/* Heights morph on data changes (§2 chart data change) through the height transition. */}
-            <div className="flex w-full flex-1 items-end gap-[3px]">
+            <div className="flex w-full min-h-0 flex-1 items-end gap-[3px]">
               <span
                 data-bar
                 onPointerEnter={() => setBar("usual")}

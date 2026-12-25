@@ -134,16 +134,16 @@ const NOTES_OFF_KEY = "sf-notes-off";
  * /ledger, /more and, from More, /bills, /budgets, /goals. They switch in place with the URL kept
  * in step; on 720px and wider a phone page becomes /dashboard#section.
  */
-export type View = Tab | "ledger" | "more" | MoreView | "people";
+export type View = Tab | "ledger" | "more" | MoreView;
 const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
-const SHELL_VIEWS: View[] = TABS.map(([t]) => t);
+const SHELL_VIEWS: Tab[] = [...TABS.map(([t]) => t), "people"];
 /** Trips, Investments, People, Debts and Net worth sit under More on a phone. */
 const FROM_MORE: View[] = ["bills", "budgets", "goals", "trips", "investments", "people", "debts", "networth"];
 const urlFor = (v: View) => (v === "networth" ? "/net-worth" : `/${v}`);
 const viewAt = (path: string, search: string): View => {
   if (path === "/net-worth") return "networth";
   const v = path.slice(1) as View;
-  if (PHONE_VIEWS.includes(v) || SHELL_VIEWS.includes(v)) return v;
+  if (PHONE_VIEWS.includes(v) || SHELL_VIEWS.some((tab) => tab === v)) return v;
   // /dashboard?view=reports (the old Reports address), budgets or bills (push taps).
   return viewParam(new URLSearchParams(search).get("view"));
 };
@@ -1255,7 +1255,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             verified: props.initialUser.verified,
             palette: settings?.color_palette,
           }}
-          current={SHELL_VIEWS.includes(view) ? (view as Tab) : view === "networth" ? null : "dashboard"}
+          current={SHELL_VIEWS.find((tab) => tab === view) ?? (view === "networth" ? null : "dashboard")}
           onTab={go}
         >
           {view === "dashboard" && (

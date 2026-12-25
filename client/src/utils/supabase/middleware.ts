@@ -67,7 +67,9 @@ export const updateSession = async (request: NextRequest) => {
 
   // A supervised account has its own shell. The database also enforces these permissions
   // for older clients and requests that do not pass through this middleware.
-  const wasInvitedAsTeen = Boolean(user?.user_metadata?.supervised_invitation || user?.app_metadata?.savefirst_supervised);
+  const wasInvitedAsTeen = Boolean(
+    user?.user_metadata?.supervised_invitation || user?.app_metadata?.savefirst_supervised,
+  );
   const supervision = wasInvitedAsTeen ? await supabase.rpc("my_supervised_status") : null;
   const useTeenShell = wasInvitedAsTeen && supervision?.data !== "adult";
   if (user && (isAuthPage || (useTeenShell && !isPublicPage && path !== "/teen" && path !== "/reset-password"))) {

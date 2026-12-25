@@ -5,8 +5,8 @@
 // amounts, By ratio), impact rows and a note. The maths is lib/moneySplit.mjs; the dialog using it
 // blocks saving on check() and saves exact().
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useId, useRef } from "react";
-import { currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
 import { cleanAmount, FIELD } from "./dashboard/popups/parts";
 
@@ -54,6 +54,7 @@ export default function MoneySplit({
   extra?: Array<{ k: string; v: string; c: string }>;
   note?: string;
 }) {
+  const { inr, toMinor } = useExampleMoney();
   const id = useId();
   const L = Math.round(total || 0);
   const v = value;
@@ -196,7 +197,7 @@ export function SplitAllocation({
   invalid: bad,
   heading = "Pick where it goes",
   showChoices = true,
-  formatAmount = inr,
+  formatAmount: formatOverride,
 }: {
   total: number;
   options: { key: string; label: string }[];
@@ -208,6 +209,8 @@ export function SplitAllocation({
   showChoices?: boolean;
   formatAmount?: (amount: number) => string;
 }) {
+  const { currencySymbol, showTyped, inr } = useExampleMoney();
+  const formatAmount = formatOverride ?? inr;
   const id = useId();
   const ds = v.dests;
   const custom = v.smode === "custom";

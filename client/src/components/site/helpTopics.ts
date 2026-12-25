@@ -12,11 +12,20 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Set up your first cycle",
         [
-          "Create an account with your email.",
+          "Create an adult account with your email or with Google where it’s available.",
           "Enter your regular take-home pay. Bonuses are added later, when they arrive.",
           "Set how much to save first, as a share of pay or a fixed amount.",
           "Pick a goal and add fixed bills such as rent, EMIs and insurance.",
           "Choose the flexible categories you use. Your safe-to-spend number appears on the dashboard.",
+        ],
+      ],
+      [
+        "Read your Safe to spend card",
+        [
+          "Open the Dashboard and look for Safe to spend this cycle. The large amount is what’s left for the whole cycle. The line below shows how much that gives you per day and how much is set aside for savings and bills still due.",
+          "Compare this week’s flexible spending with your usual spending for each weekday. The bar legend marks days below, near or above usual.",
+          "Look below the chart for the cycle breakdown and Income this cycle. Any card debt carried into the cycle appears beneath the main amount.",
+          "Try the example on the home page or on wide-screen signup and sign-in pages. All three use the same fictional cycle.",
         ],
       ],
       [

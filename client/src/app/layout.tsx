@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 
 /** iPhone screens with launch images in public/splash: CSS width, height, pixel ratio. */
 const SPLASH: Array<[number, number, number]> = [
@@ -64,7 +65,7 @@ const instrument = localFont({
 
 export const metadata: Metadata = {
   title: "SaveFirst - Personal Budget Tracker",
-  description: "Savings-first budgeting web app with live Safe-to-Spend tracking",
+  description: "Budget by pay cycle, set a savings target, log expenses, and see what’s safe to spend until payday.",
   manifest: "/manifest.json",
   // Link previews (v11): absolute image URLs from APP_URL (Vercel's own address when unset), and
   // the large card on X; each site route's opengraph-image.tsx supplies the image.
@@ -114,14 +115,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" data-theme="dark" className={`${hanken.variable} ${instrument.variable}`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: DASHBOARD_LAUNCH_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: IOS_NO_FOCUS_ZOOM_SCRIPT }} />
-        {/* Settings › Accessibility, before first paint (handoff v4 §10). */}
-        <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-screen antialiased flex flex-col has-[.auth-layout]:min-h-svh">
+        <Script id="savefirst-theme" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
+        <Script id="savefirst-dashboard-launch" strategy="beforeInteractive">
+          {DASHBOARD_LAUNCH_SCRIPT}
+        </Script>
+        <Script id="savefirst-ios-viewport" strategy="beforeInteractive">
+          {IOS_NO_FOCUS_ZOOM_SCRIPT}
+        </Script>
+        <Script id="savefirst-accessibility" strategy="beforeInteractive">
+          {A11Y_INIT_SCRIPT}
+        </Script>
         <div
           aria-hidden="true"
           className="sf-dashboard-launch pointer-events-none fixed inset-0 z-80 grid place-items-center bg-bg"

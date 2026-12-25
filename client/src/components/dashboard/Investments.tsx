@@ -1198,6 +1198,40 @@ export const savingsPlace = (card: string): SplitPlace => ({
   label: "Savings",
 });
 
+export function InterestAllocation({
+  total,
+  investment,
+  goals,
+  value,
+  onChange,
+}: {
+  total: number;
+  investment: string;
+  goals: SplitGoal[];
+  value: SplitValue;
+  onChange: (value: SplitValue) => void;
+}) {
+  return (
+    <MoneySplit
+      total={total}
+      heading="Where should the interest go?"
+      places={[
+        {
+          key: KEEP,
+          card: "Keep it invested",
+          sub: `Adds to ${investment}`,
+          label: "Kept invested",
+        },
+        savingsPlace("To savings"),
+        SPEND_PLACE,
+      ]}
+      goals={goals}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
 /** Record interest (handoff v6 §8, D18): where it goes, with Money Split. */
 function InterestDialog({
   state,
@@ -1308,19 +1342,9 @@ function InterestDialog({
         max={today}
         kind="past"
       />
-      <MoneySplit
+      <InterestAllocation
         total={amount}
-        heading="Where should the interest go?"
-        places={[
-          {
-            key: KEEP,
-            card: "Keep it invested",
-            sub: `Adds to ${inv?.name ?? "the investment"}`,
-            label: "Kept invested",
-          },
-          savingsPlace("To savings"),
-          SPEND_PLACE,
-        ]}
+        investment={inv?.name ?? "the investment"}
         goals={goals}
         value={split}
         onChange={(v) => {

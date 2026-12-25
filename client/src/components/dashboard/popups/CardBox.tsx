@@ -35,6 +35,7 @@ export default function CardBox({
   onChange,
   missing,
   exceptId,
+  allowAdd = true,
 }: {
   ctx: Pick<PopupContext, "cards" | "transactions" | "refreshCards">;
   id: string;
@@ -43,6 +44,7 @@ export default function CardBox({
   onChange: (cardId: string) => void;
   missing: boolean;
   exceptId?: string | null;
+  allowAdd?: boolean;
 }) {
   // Live cards, plus an archived one the entry is already on.
   const cards = ctx.cards.filter((c) => !c.archived_at || c.id === value);
@@ -98,15 +100,17 @@ export default function CardBox({
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              aria-haspopup="dialog"
-              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line-2 bg-transparent px-4 text-sm font-semibold text-ink-2 hover:border-ink-2 hover:text-ink"
-            >
-              <Plus size={14} aria-hidden />
-              New card
-            </button>
+            {allowAdd && (
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                aria-haspopup="dialog"
+                className="flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line-2 bg-transparent px-4 text-sm font-semibold text-ink-2 hover:border-ink-2 hover:text-ink"
+              >
+                <Plus size={14} aria-hidden />
+                New card
+              </button>
+            )}
           </div>
           <span className="text-xs text-pretty text-muted">
             {cards.length === 1
@@ -122,21 +126,27 @@ export default function CardBox({
               So this goes on the right card bill. What you’ve typed here stays put.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            aria-haspopup="dialog"
-            className="flex h-11 cursor-pointer items-center gap-2 self-start rounded-full border-0 bg-ink px-[18px] text-sm font-bold text-bg"
-          >
-            <Plus size={15} aria-hidden />
-            Add a new card
-          </button>
+          {allowAdd && (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              aria-haspopup="dialog"
+              className="flex h-11 cursor-pointer items-center gap-2 self-start rounded-full border-0 bg-ink px-[18px] text-sm font-bold text-bg"
+            >
+              <Plus size={15} aria-hidden />
+              Add a new card
+            </button>
+          )}
         </>
       )}
       {errOn && (
         <span role="alert" className="flex items-center gap-1.5 text-[13px] font-semibold text-danger">
           <CircleAlert size={14} aria-hidden className="flex-none" />
-          {cards.length ? "Pick the card you paid with, or add it." : "Add the card you paid with first."}
+          {cards.length
+            ? allowAdd
+              ? "Pick the card you paid with, or add it."
+              : "Pick the card you paid with."
+            : "Add the card you paid with first."}
         </span>
       )}
       <AddCardDialog

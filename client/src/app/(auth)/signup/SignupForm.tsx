@@ -129,7 +129,7 @@ export default function SignupForm({
 
   return (
     <>
-      <AuthHeading eyebrow="Create account" title="Pay yourself" em="first." />
+      <AuthHeading title="Create your" em="account." />
       {error && <AuthAlert error={error} />}
       <fieldset disabled={openingGoogle} className="grid min-w-0 grid-cols-[1.2fr_1fr] gap-2">
         <legend className="mb-1 text-sm font-semibold">Are you 18 or older?</legend>
@@ -153,7 +153,7 @@ export default function SignupForm({
       </fieldset>
       {age === "child" && (
         <p role="status" className="text-sm text-ink-2">
-          Accounts for people under 18 aren’t available yet. They’ll require a verified parent or guardian.
+          Supervised teen signup isn’t open yet. It will require a verified parent or guardian.
         </p>
       )}
       {age === "adult" && (

@@ -4,6 +4,7 @@
 // allTripsStats / vsOthers (decision E); every amount is your share. The three line charts share
 // LineChart, built like the Dashboard's Until payday chart (monotone curve, 4–96% of the height).
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { inr } from "@/lib/money.mjs";
@@ -207,7 +208,8 @@ const Ring = ({ x, y, size, color }: { x: number; y: number; size: number; color
 );
 
 /** §4 Spending over time: running total from the first booking, with the trip band and budget. */
-function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string; budgetLabel: string }) {
+export function SpendingOverTime({ st, today, budgetLabel }: { st: Stats; today: string; budgetLabel: string }) {
+  const { inr } = useExampleMoney();
   const { from, startIndex: sI, days: N, points, projected: proj } = st.running;
   const kL = points.length;
   const c = points.at(-1)?.total ?? 0;

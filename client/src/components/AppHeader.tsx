@@ -18,6 +18,7 @@ import {
   Settings as SettingsIcon,
   Sparkles,
   User,
+  Users,
 } from "lucide-react";
 import { reopenInstall, useInstall } from "@/lib/install";
 import { createClient } from "@/utils/supabase/client";
@@ -39,7 +40,6 @@ export const TABS: Array<[Tab, string]> = [
   ["trips", "Trips"],
   ["investments", "Investments"],
   ["debts", "Debts"],
-  ["people", "People"],
 ];
 export const tabHref = (t: Tab) => `/${t}`;
 /** Who is signed in, for the avatar and its menu. */
@@ -144,7 +144,13 @@ export default function AppHeader({
         >
           <ThemeToggle onChange={(theme) => void savePreferences(createClient(), { theme })} />
           {children}
-          <AccountMenu account={account} inAccount={inAccount} onSignOut={() => setSignOutOpen(true)} />
+          <AccountMenu
+            account={account}
+            inAccount={inAccount}
+            inPeople={current === "people"}
+            onPeople={onTab && (() => onTab("people"))}
+            onSignOut={() => setSignOutOpen(true)}
+          />
         </div>
       </header>
       <SignOutDialog open={signOutOpen} onClose={() => setSignOutOpen(false)} to={signOutTo} />
@@ -185,10 +191,14 @@ export function SignOutDialog({ open, onClose, to = "/login" }: { open: boolean;
 function AccountMenu({
   account,
   inAccount,
+  inPeople,
+  onPeople,
   onSignOut,
 }: {
   account: HeaderAccount;
   inAccount: boolean;
+  inPeople: boolean;
+  onPeople?: () => void;
   onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -277,6 +287,32 @@ function AccountMenu({
               <CalendarRange size={15} className="flex-none" />
               Recaps
             </Link>
+            {onPeople ? (
+              <button
+                type="button"
+                role="menuitem"
+                aria-current={inPeople ? "page" : undefined}
+                onClick={() => {
+                  close();
+                  onPeople();
+                }}
+                className={ITEM}
+              >
+                <Users size={15} className="flex-none" aria-hidden />
+                People
+              </button>
+            ) : (
+              <Link
+                role="menuitem"
+                href="/people"
+                aria-current={inPeople ? "page" : undefined}
+                onClick={() => close(false)}
+                className={ITEM}
+              >
+                <Users size={15} className="flex-none" aria-hidden />
+                People
+              </Link>
+            )}
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>
               <SettingsIcon size={15} className="flex-none" />
               Settings

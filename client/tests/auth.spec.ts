@@ -33,6 +33,8 @@ test.describe("Authentication and Landing Flow", () => {
   test("landing page renders hero and navigation links", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: /Know what’s safe to spend/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Bank message setup" })).toHaveAttribute("href", "/help/bank-messages");
+    await expect(page.getByRole("heading", { name: "Month over month" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Get started" })).toHaveAttribute("href", "/signup");
     await expect(page.getByRole("link", { name: "Sign in" }).first()).toHaveAttribute("href", "/login");
     // FAQ accordion: the first answer is open, another opens on click.
@@ -42,11 +44,106 @@ test.describe("Authentication and Landing Flow", () => {
 
   test("login page defaults to password login", async ({ page }) => {
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Sign in to SaveFirst/ })).toBeVisible();
     await expect(page.locator("#email")).toBeVisible();
     await expect(page.locator("#password")).toBeVisible();
     await expect(page.locator("#login-submit-btn")).toHaveText("Sign in");
     await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
+  });
+
+  test("landing, signup and sign-in show the same Safe to spend example", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    for (const route of ["/", "/signup", "/login"]) {
+      await page.goto(route);
+      await expect(page.getByText("Example · Safe to spend this cycle")).toBeVisible();
+      await expect(page.getByTestId("safe-to-spend")).toHaveText("₹13,938");
+      await expect(page.getByText("in card debt carried over")).toContainText("₹21,045");
+      await expect(page.locator('.rv-bar[style*="var(--debt)"]')).toBeVisible();
+      const chart = page.getByTestId("week-chart");
+      await expect(chart).toBeVisible();
+      for (const series of [1, 2]) {
+        const bars = chart.locator(`[data-bar]:nth-child(${series})`);
+        await expect
+          .poll(() =>
+            bars.evaluateAll((elements) => elements.filter((bar) => bar.getBoundingClientRect().height > 4).length),
+          )
+          .toBeGreaterThan(1);
+      }
+      await expect(page.getByText("Income this cycle ₹1,42,500")).toBeVisible();
+    }
+  });
+
+  test("the landing expense example completes without writing to an account", async ({ page }) => {
+    await page.goto("/");
+    const writes: string[] = [];
+    await page.route(/\/rest\/v1\//, async (route) => {
+      const request = route.request();
+      if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method())) {
+        writes.push(new URL(request.url()).pathname);
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.getByRole("button", { name: "Try Log expense" }).click();
+    const form = page.getByRole("dialog", { name: "Log expense" });
+    const payee = form.getByRole("textbox", { name: "Payee" });
+    await expect(payee).toHaveValue("Neighbourhood Market");
+    await expect(form.getByRole("textbox", { name: "Note" })).toHaveValue("Weekend groceries");
+    await payee.fill("Sunday grocer");
+    await form.getByRole("button", { name: "Log ₹780", exact: true }).click();
+    await expect(page.getByText("Example expense complete.")).toBeVisible();
+    await expect(page.locator("#dashboard").getByText("Sunday grocer", { exact: true })).toBeVisible();
+    await expect(form).toBeHidden();
+    expect(writes).toEqual([]);
+  });
+
+  test("landing examples show a full spending week and populated report amounts", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error" && /hydration|script tag while rendering/i.test(message.text())) {
+        errors.push(message.text());
+      }
+    });
+    await page.addInitScript(() => localStorage.setItem("sf-theme-d", "light"));
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    const destinations = ["dashboard", "reports", "trips", "investments", "debts", "people", "family", "recaps", "faq"];
+    const sectionIds = await page
+      .locator("section[id]")
+      .evaluateAll((sections) => sections.map((section) => section.id));
+    expect(sectionIds.filter((id) => destinations.includes(id))).toEqual(destinations);
+    const bars = page.getByTestId("week-chart").locator("[data-bar]:nth-child(2)");
+    await expect
+      .poll(() => bars.evaluateAll((items) => items.filter((item) => item.getBoundingClientRect().height > 4).length))
+      .toBe(7);
+    const colors = await bars.evaluateAll((items) => items.map((item) => (item as HTMLElement).style.background));
+    expect(new Set(colors)).toEqual(new Set(["var(--savings)", "var(--warn)", "var(--spent)"]));
+    await expect(page.getByTestId("run-band")).toBeAttached();
+    const amounts = page.locator("[data-month-column] dd");
+    await expect(amounts.first()).toBeVisible();
+    for (const amount of await amounts.allTextContents()) {
+      expect(amount).toMatch(/^₹[1-9]/);
+    }
+    const hero = page.getByText("Example · Safe to spend this cycle").locator("xpath=../..");
+    const reports = page.locator("#reports");
+    const currentMonth = reports.locator("[data-month-column]").last();
+    for (const label of ["Savings", "Invested", "Bills", "Debt", "Spent", "Income"]) {
+      const amount = await currentMonth
+        .locator("dt")
+        .filter({ hasText: new RegExp(`^${label}$`) })
+        .locator("xpath=following-sibling::dd")
+        .innerText();
+      await expect(hero).toContainText(`${label === "Income" ? "Income this cycle" : label} ${amount}`);
+    }
+    const safeToSpend = await hero.getByTestId("safe-to-spend").innerText();
+    await expect(reports.getByText(`${safeToSpend} safe to spend this cycle.`, { exact: true })).toBeVisible();
+    await expect(page.locator("#trips").getByRole("heading", { name: "Weekend in Jaipur" })).toBeVisible();
+    await expect(page.locator("#family").getByText("Demo household", { exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 
   test("login page switches to the email link mode", async ({ page }) => {
@@ -68,7 +165,7 @@ test.describe("Authentication and Landing Flow", () => {
 
   test("navigation to signup page works and form elements exist", async ({ page }) => {
     await page.goto("/signup");
-    await expect(page.getByRole("heading", { name: /Pay yourself first/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Create your account/ })).toBeVisible();
     await page.getByRole("radio", { name: /I’m under 18/ }).check();
     await expect(page.getByText(/require a verified parent or guardian/)).toBeVisible();
     await expect(page.locator("#signup-email")).toHaveCount(0);

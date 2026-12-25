@@ -183,10 +183,7 @@ test.describe("Site pages", () => {
     const bar = page.getByTestId("landing-cta-bar");
     await page.evaluate(() => window.scrollTo(0, 1000));
     await expect(bar).toHaveAttribute("aria-hidden", "true");
-    await page
-      .getByRole("region", { name: "Cookies and storage" })
-      .getByRole("button", { name: "Reject all" })
-      .click();
+    await page.getByRole("region", { name: "Cookies and storage" }).getByRole("button", { name: "Reject all" }).click();
     await page.evaluate(() => window.scrollTo(0, 1100));
     await expect(bar).toHaveAttribute("aria-hidden", "false");
     await expect(bar.getByRole("link", { name: "Create free account" })).toHaveAttribute("href", "/signup");

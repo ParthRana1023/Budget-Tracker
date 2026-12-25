@@ -2,9 +2,9 @@
 
 // "Until payday" card (design handoff, Dashboard → Until payday chart).
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ChartSpline, Hourglass, ShoppingBag, Target, TriangleAlert } from "lucide-react";
-import { inr } from "@/lib/money.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { monotonePath, projectUntilPayday } from "@/lib/untilPayday.mjs";
 import { learnForecast } from "@/lib/forecast.mjs";
@@ -24,6 +24,7 @@ export default function UntilPayday({
   recurringItems,
   settings,
   categories,
+  example = false,
 }: {
   model: Model;
   period: Period;
@@ -32,7 +33,10 @@ export default function UntilPayday({
   recurringItems: RecurringItem[];
   settings: unknown;
   categories: Category[];
+  example?: boolean;
 }) {
+  const { inr, baseCurrency, toMinor } = useExampleMoney();
+  const currency = baseCurrency();
   const [dailySpend, setDailySpend] = useState<number | null>(null);
   const [weekPattern, setWeekPattern] = useState(true);
   const [hover, setHover] = useState<number | null>(null);
@@ -44,8 +48,19 @@ export default function UntilPayday({
     [transactions, settings, categories, today],
   );
   const p = useMemo(
-    () => projectUntilPayday({ model, period, today, transactions, recurringItems, dailySpend, weekPattern, learned }),
-    [model, period, today, transactions, recurringItems, dailySpend, weekPattern, learned],
+    () =>
+      projectUntilPayday({
+        model,
+        period,
+        today,
+        transactions,
+        recurringItems,
+        dailySpend,
+        weekPattern,
+        learned,
+        currency,
+      }),
+    [model, period, today, transactions, recurringItems, dailySpend, weekPattern, learned, currency],
   );
   const DAY = period.daysElapsed,
     N = period.totalDays;
@@ -169,7 +184,8 @@ export default function UntilPayday({
 
   return (
     <Reveal
-      byPage
+      byPage={!example}
+      landing={example}
       id="run"
       aria-labelledby="run-h"
       className="flex min-w-0 flex-[3_1_520px] scroll-mt-24 flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]"
@@ -251,7 +267,7 @@ export default function UntilPayday({
             id="run-burn"
             min={0}
             max={p.sliderMax}
-            step={5000}
+            step={example ? toMinor(50) : 5000}
             value={Math.round(p.burn)}
             onChange={setDailySpend}
             valueText={`${inr(p.burn)} a day`}

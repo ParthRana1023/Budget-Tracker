@@ -5,7 +5,9 @@
 [![CI](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-SaveFirst flips traditional budgeting on its head. Instead of tracking expenses backward at the end of the month, SaveFirst sets aside your savings target and fixed commitments the moment your salary lands, providing a real-time **Safe to Spend** per day for the rest of your cycle.
+SaveFirst gives you a **Safe to spend** amount for your current pay cycle and a daily allowance until payday. It works from the income you’ve recorded and money carried into the cycle, then accounts for savings, bills, carried-over card debt, trip commitments and logged spending.
+
+The landing page and the wide-screen signup and sign-in pages show the same Safe to spend card as the Dashboard, using a fictional pay cycle. The example shows the daily allowance, weekly spending comparison and cycle breakdown.
 
 ---
 

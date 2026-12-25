@@ -1,9 +1,9 @@
 "use client";
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useMemo } from "react";
 import { ChevronRight, Flame, History } from "lucide-react";
-import { inr, toMajor } from "@/lib/money.mjs";
-import { Legend } from "../DemoSplit";
+import Legend from "../MoneyLegend";
 import CountUp from "../ui/CountUp";
 import Reveal from "../ui/Reveal";
 import type { buildCycleModel } from "@/lib/cycleModel.mjs";
@@ -29,6 +29,8 @@ export default function SafeToSpend({
   cycleDays,
   cycleStart,
   onLogAgain,
+  example = false,
+  compact = false,
 }: {
   model: Model;
   breakdown: ReturnType<typeof debtBreakdown>;
@@ -40,7 +42,9 @@ export default function SafeToSpend({
   /** This cycle's first day: no-spend days this cycle count from it. */
   cycleStart: string;
   /** A Log again chip: opens Log expense pre-filled (handoff v9 §3.2). */
-  onLogAgain: (chip: ReturnType<typeof quickLogChips>[number]) => void;
+  onLogAgain?: (chip: ReturnType<typeof quickLogChips>[number]) => void;
+  example?: boolean;
+  compact?: boolean;
   /** This cycle's investment outflow (handoff v6 §1): shown apart from savings. */
   invested?: number;
   daysLeft: number;
@@ -49,6 +53,7 @@ export default function SafeToSpend({
   /** Opens the list of changes to last cycle after its payday (handoff v5 §3). */
   onLastCycle?: () => void;
 }) {
+  const { inr, toMajor } = useExampleMoney();
   const categories = useMemo(() => [...model.byId.values()], [model.byId]);
   const week = useMemo(
     () => weekVsUsual({ transactions, categories, today, flexBudget: model.flexBudget, cycleDays }),
@@ -67,7 +72,10 @@ export default function SafeToSpend({
       : cycleBest >= 2
         ? `Best no-spend streak · ${cycleBest} days`
         : null;
-  const chips = useMemo(() => quickLogChips({ transactions, categories, today }), [transactions, categories, today]);
+  const chips = useMemo(
+    () => (onLogAgain ? quickLogChips({ transactions, categories, today }) : []),
+    [onLogAgain, transactions, categories, today],
+  );
   const lc = model.lastCycleChange;
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
@@ -93,22 +101,31 @@ export default function SafeToSpend({
 
   return (
     <Reveal
-      byPage
-      className="flex min-w-0 flex-[2_1_420px] flex-col gap-[22px] rounded-[18px] border border-line bg-tile p-[30px] max-[480px]:p-[22px]"
+      byPage={!example}
+      immediate={example}
+      className={`flex min-w-0 flex-col rounded-[18px] border border-line bg-tile ${
+        compact
+          ? "w-full gap-4 p-5 [@media(max-height:640px)]:gap-3 [@media(max-height:640px)]:p-4"
+          : "flex-[2_1_420px] gap-[22px] p-[30px] max-[480px]:p-[22px]"
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="eyebrow">Safe to spend this cycle</span>
+        <span className="eyebrow">{example && "Example · "}Safe to spend this cycle</span>
         <span className="rounded-full bg-lime-soft px-2.5 py-[3px] text-xs font-semibold text-lime-text">
           Savings set aside first
         </span>
       </div>
       <div className="flex flex-col gap-2.5">
         <span
-          className="tabular font-serif text-[clamp(58px,17vw,128px)] leading-[.86] tracking-[-0.025em]"
+          className={`tabular font-serif leading-[.86] tracking-[-0.025em] ${
+            compact
+              ? "text-[clamp(58px,13svh,100px)] [@media(max-height:640px)]:text-[clamp(54px,11svh,72px)]"
+              : "text-[clamp(58px,17vw,128px)]"
+          }`}
           data-testid="safe-to-spend"
-          data-log-bounce
+          data-log-bounce={example ? undefined : true}
         >
-          <CountUp value={toMajor(model.safe)} />
+          {example ? inr(model.safe) : <CountUp value={toMajor(model.safe)} />}
         </span>
         {model.cardDebtCarry > 0 && (
           <span className="tabular text-sm font-semibold text-ink-2">
@@ -149,7 +166,7 @@ export default function SafeToSpend({
         )}
       </div>
       <WeekChart week={week} />
-      <LogAgain chips={chips} onLog={onLogAgain} />
+      {onLogAgain && <LogAgain chips={chips} onLog={onLogAgain} />}
       <div className="flex flex-col gap-2.5">
         <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">
           {bar.map(([v, c], i) => (

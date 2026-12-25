@@ -4,6 +4,7 @@
 // projection (D6: only fixed-rate grows), Split by type, Interest by month and Maturities.
 // The numbers come from lib/invChart.mjs; this file only draws them.
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useState } from "react";
 import { inr, inrShort } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
@@ -27,7 +28,6 @@ import {
 type Range = "1Y" | "All" | "+1Y" | "+5Y";
 const W = 1000,
   H = 280;
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${inr(Math.abs(n))}`;
 const tone = (n: number) => (n >= 0 ? "var(--lime-text)" : "var(--danger)");
 const groupName = (g: string) => GROUPS.find((x) => x[0] === g)?.[1] ?? "";
 const groupColour = (g: string) => `var(--investment-${g}, var(--investment-chart))`;
@@ -102,6 +102,8 @@ export function ValueChart({
   type: string | null;
   setType: (g: string | null) => void;
 }) {
+  const { inr, inrShort } = useExampleMoney();
+  const signed = (n: number) => `${n >= 0 ? "+" : "−"}${inr(Math.abs(n))}`;
   const [mode, setMode] = useState<"value" | "growth">("value");
   const [range, setRange] = useState<Range>("1Y");
   const [hi, setHi] = useState<number | null>(null);
@@ -467,6 +469,7 @@ export function TypeSplit({
   type: string | null;
   setType: (g: string | null) => void;
 }) {
+  const { inr } = useExampleMoney();
   const rows = GROUPS.filter(([g]) => items.some((v) => groupOf(v.kind) === g)).map(([g, l]) => ({
     g,
     l,

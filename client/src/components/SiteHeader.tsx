@@ -26,8 +26,8 @@ export default function SiteHeader({ nav = false, compact = false }: { nav?: boo
         {nav && (
           <nav className="flex gap-0.5 rounded-full border border-line p-[3px] text-[13px] font-medium max-[820px]:hidden">
             {[
-              ["#how", "How it works"],
-              ["#features", "Features"],
+              ["#dashboard", "How it works"],
+              ["#reports", "Features"],
               ["#faq", "FAQ"],
             ].map(([href, label]) => (
               <a

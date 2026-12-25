@@ -22,7 +22,7 @@ export default function AboutPage() {
           Budgeting that starts with <em>what you keep.</em>
         </>
       }
-      lede="SaveFirst is a budgeting app for people paid a monthly salary. It sets aside your savings and fixed bills the day your salary lands, and turns what’s left into one daily number."
+      lede="SaveFirst is a budgeting app for monthly pay cycles. See what you can spend after setting aside savings and bills, and how much that gives you per day until payday."
       toc={TOC}
     >
       <DocSection id="a-why" n={1} title="Why it exists">
@@ -43,8 +43,12 @@ export default function AboutPage() {
               </>,
             ],
             [
-              "A number you can trust",
-              "Income counts once it arrives. Safe to spend sets aside money for bills and unpaid card debt carried over from earlier cycles.",
+              "Safe to spend",
+              <>
+                Start with recorded income and any money you carried into the cycle. The Dashboard accounts for savings,
+                bills, carried-over card debt, trips and logged spending. It shows what’s left for the cycle and how much
+                that gives you per day. <Link href="/">See an example on the home page.</Link>
+              </>,
             ],
             [
               "See how your spending changes",

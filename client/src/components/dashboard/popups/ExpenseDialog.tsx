@@ -7,13 +7,14 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { Split, Target } from "lucide-react";
 import { categoryChartColors } from "@/lib/chartColors.mjs";
-import { formatTrimmed, inr, showTyped } from "@/lib/money.mjs";
+import { formatTrimmed } from "@/lib/money.mjs";
 import { init, plan, type SplitValue } from "@/lib/moneySplit.mjs";
 import { splitProblem } from "@/lib/split.mjs";
 import { splitFor, type RecSplit } from "@/lib/people.mjs";
 import Dialog from "../../ui/Dialog";
 import { SplitAllocation, toggleSplitDestination } from "../../MoneySplit";
-import type { Category } from "../types";
+import type { Category, Tx } from "../types";
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import type { PopupContext } from "./context";
 import CardBox from "./CardBox";
 import { CashBox } from "../CashInHand";
@@ -35,7 +36,6 @@ import {
   safeAfterPreview,
   SAVE_FAILED,
   SwitchRow,
-  toField,
   type PreviewProps,
   useForeign,
   usePopupForm,
@@ -103,6 +103,7 @@ export default function ExpenseDialog({
   onClose,
   onSaved,
   onSwitch,
+  onExampleSave,
 }: {
   ctx: PopupContext;
   prefill: ExpensePrefill;
@@ -111,7 +112,11 @@ export default function ExpenseDialog({
   onSaved?: () => void;
   /** Opened from Add: the sheet shows Expense | Income tabs; switching passes the typed amount. */
   onSwitch?: (typed: string) => void;
+  /** Handles a validated expense in the public example without saving it. */
+  onExampleSave?: (entry: Tx) => void;
 }) {
+  const { inr, toMajor, showTyped } = useExampleMoney();
+  const toField = (value: number) => String(toMajor(Math.round(value)));
   const { model, today, period } = ctx;
   const categoryColor = useMemo(() => categoryChartColors(ctx.categories), [ctx.categories]);
   const fromCashCount = !!prefill.fromCashCount;
@@ -233,7 +238,7 @@ export default function ExpenseDialog({
         ...(form.other && { paid_by: form.payer, my_share: external.mine }),
       },
     ]);
-    preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this");
+    preview = safeAfterPreview(after, model.safe, period.daysRemaining, model.savingsTarget, "After this", inr);
     if (!splitOn && cat?.type === "flexible" && Number(cat.monthly_limit) > 0) {
       const limit = Number(cat.monthly_limit),
         b4 = spent(cat),
@@ -302,11 +307,30 @@ export default function ExpenseDialog({
     const draft = prefill.draft;
     const note = form.note.trim() || (draft ? null : splitOn ? names.join(" + ") : cat!.name);
     const payee = form.payee.trim() || null;
-    const supabase = createClient();
     const viaRecurring = !!form.itemId || form.repeat;
     // Card spend always names its card (handoff v5 §2; the database refuses it otherwise).
     const card_id = form.method === "credit_card" ? form.cardId : null;
     if (!form.other && form.method === "credit_card" && !card_id) return setCardMissing(true);
+    if (onExampleSave) {
+      onExampleSave({
+        id: "",
+        type: "expense",
+        amount,
+        date: form.date,
+        category_id: (splitOn ? parts[0]?.category_id : form.categoryId) || null,
+        split: splitOn ? parts : null,
+        note,
+        payee,
+        shares,
+        external_id: null,
+        payment_method: form.other ? null : form.method,
+        card_id: form.other ? null : card_id,
+        ...(form.other && { paid_by: form.payer, my_share: external.mine }),
+      });
+      onClose();
+      return;
+    }
+    const supabase = createClient();
 
     save(
       async () => {
@@ -565,7 +589,11 @@ export default function ExpenseDialog({
         value={form.amount}
         onChange={(v) => set({ amount: v })}
         currency={fx.currency}
-        chip={<CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />}
+        chip={
+          !onExampleSave && (
+            <CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />
+          )
+        }
       >
         {fx.listOpen && (
           <CurrencyList
@@ -724,6 +752,7 @@ export default function ExpenseDialog({
           value={form.cardId}
           onChange={(cardId) => set({ cardId })}
           missing={cardMissing}
+          allowAdd={!onExampleSave}
         />
       )}
       {!form.other && form.method === "cash" && ctx.cash && (

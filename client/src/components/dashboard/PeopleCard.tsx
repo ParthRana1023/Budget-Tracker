@@ -3,14 +3,15 @@
 // The Dashboard's People tile (handoff v8 §1.3): one net figure across trips, everyday splits and
 // recurring bills, what's owed each way, and the oldest late recurring share.
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useMemo } from "react";
 import { ArrowRight, Bell } from "lucide-react";
 import { monthLabel } from "@/lib/cycle.mjs";
-import { inr } from "@/lib/money.mjs";
 import { label, peopleBal, peopleItems, peopleLate } from "@/lib/people.mjs";
 import type { Tx } from "./types";
 
-export default function PeopleCard({ entries, today, onOpen }: { entries: Tx[]; today: string; onOpen: () => void }) {
+export default function PeopleCard({ entries, today, onOpen }: { entries: Tx[]; today: string; onOpen?: () => void }) {
+  const { inr } = useExampleMoney();
   const items = useMemo(() => peopleItems(entries), [entries]);
   const bal = [...peopleBal(items)].map(([name, b]) => ({ name, ...b }));
   const owed = bal.reduce((s, p) => s + p.owed, 0);
@@ -81,14 +82,16 @@ export default function PeopleCard({ entries, today, onOpen }: { entries: Tx[]; 
           Split an expense or a trip and who owes what shows up here, one balance per person.
         </p>
       )}
-      <button
-        type="button"
-        onClick={onOpen}
-        className="mt-auto -mb-2.5 -ml-0.5 flex min-h-11 cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent px-0.5 text-[13px] font-semibold text-lime-text hover:text-ink"
-      >
-        {has ? "Open People" : "Add someone"}
-        <ArrowRight size={14} aria-hidden />
-      </button>
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="mt-auto -mb-2.5 -ml-0.5 flex min-h-11 cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent px-0.5 text-[13px] font-semibold text-lime-text hover:text-ink"
+        >
+          {has ? "Open People" : "Add someone"}
+          <ArrowRight size={14} aria-hidden />
+        </button>
+      )}
     </section>
   );
 }

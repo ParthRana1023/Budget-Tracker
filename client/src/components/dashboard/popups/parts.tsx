@@ -2,6 +2,7 @@
 
 // Building blocks shared by the dashboard popups (design handoff, Popups).
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Banknote,
@@ -182,6 +183,8 @@ export function AmountField({
   chip?: ReactNode;
   children?: ReactNode;
 }) {
+  const { baseCurrency, showTyped } = useExampleMoney();
+  currency ??= baseCurrency();
   return (
     <div className="flex flex-col gap-3">
       <label htmlFor={id} className="eyebrow">
@@ -230,9 +233,10 @@ export type RateStatus = "base" | "loading" | "ready" | "stale" | "error" | "man
 export function useForeign(
   cycleStart: string,
   initial?: { currency: string; rate: number; date?: string | null } | null,
-  initialCurrency = baseCurrency(),
+  initialCurrency?: string,
 ) {
-  const [currency, setCurrencyState] = useState(initial?.currency ?? initialCurrency);
+  const { baseCurrency } = useExampleMoney();
+  const [currency, setCurrencyState] = useState(initial?.currency ?? initialCurrency ?? baseCurrency());
   const [rate, setRateState] = useState(initial ? String(initial.rate) : "");
   const [cycleRate, setCycleRate] = useState<number | null>(initial ? Number(initial.rate) : null);
   const [rateDate, setRateDate] = useState<string | null>(initial?.date ?? null);
@@ -550,16 +554,17 @@ export function safeAfterPreview(
   daysLeft: number,
   savingsTarget: number,
   label = "Safe to spend after",
+  money = inr,
 ): PreviewProps {
   return {
     label,
-    value: inr(after),
-    line: after > 0 ? `${inr(after / daysLeft)} a day for ${daysLeft} days` : "nothing left to spend this cycle",
-    sub: `was ${inr(before)}`,
+    value: money(after),
+    line: after > 0 ? `${money(after / daysLeft)} a day for ${daysLeft} days` : "nothing left to spend this cycle",
+    sub: `was ${money(before)}`,
     danger: after < 0,
     notes:
       after < 0
-        ? [{ text: `Dips ${inr(-after)} into your ${inr(savingsTarget)} savings target.`, tone: "danger" }]
+        ? [{ text: `Dips ${money(-after)} into your ${money(savingsTarget)} savings target.`, tone: "danger" }]
         : [],
   };
 }

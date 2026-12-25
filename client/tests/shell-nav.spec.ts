@@ -8,14 +8,7 @@ test("the pills switch in place, with Back, Forward and refresh", async ({ page 
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
   const pills = page.getByRole("navigation", { name: "Main" });
-  await expect(pills.getByRole("button")).toHaveText([
-    "Dashboard",
-    "Reports",
-    "Trips",
-    "Investments",
-    "Debts",
-    "People",
-  ]);
+  await expect(pills.getByRole("button")).toHaveText(["Dashboard", "Reports", "Trips", "Investments", "Debts"]);
 
   // A marker on window survives in-place switches but not a reload.
   await page.evaluate(() => ((window as unknown as { shell: number }).shell = 1));
@@ -24,21 +17,27 @@ test("the pills switch in place, with Back, Forward and refresh", async ({ page 
     ["Trips", "/trips"],
     ["Investments", "/investments"],
     ["Debts", "/debts"],
-    ["People", "/people"],
   ]) {
     await pills.getByRole("button", { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(pills.getByRole("button", { name })).toHaveAttribute("aria-current", "page");
   }
+  const avatar = page.getByRole("button", { name: /^Account menu/ });
+  const people = page.getByRole("menuitem", { name: "People", exact: true });
+  await avatar.click();
+  await people.click();
+  await expect(page).toHaveURL(/\/people$/);
   expect(await page.evaluate(() => (window as unknown as { shell?: number }).shell)).toBe(1);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/debts$/);
   await expect(pills.getByRole("button", { name: "Debts" })).toHaveAttribute("aria-current", "page");
   await page.goForward();
-  await expect(pills.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/people$/);
   await page.reload();
-  await expect(pills.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
+  await expect(pills.locator('[aria-current="page"]')).toHaveCount(0);
+  await avatar.click();
+  await expect(people).toHaveAttribute("aria-current", "page");
 
   // The old Reports address still works and moves to /reports.
   await page.goto("/dashboard?view=reports");
@@ -59,13 +58,18 @@ test("Net worth opens with no pill lit; push taps open Budgets and Bills", async
   await expect(page.locator("#budgets")).toBeInViewport();
 });
 
-test("the account menu no longer lists Trips, Investments or People", async ({ page }) => {
+test("People is in the account menu on other pages", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
+  await page.goto("/settings");
   await page.getByRole("button", { name: /^Account menu/ }).click();
   const menu = page.getByRole("menu", { name: "Account" });
   await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /^(Trips|Investments|People)$/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^(Trips|Investments)$/ })).toHaveCount(0);
+  const people = menu.getByRole("menuitem", { name: "People", exact: true });
+  await expect(people).toHaveAttribute("href", "/people");
+  await people.click();
+  await expect(page).toHaveURL(/\/people$/);
 });
 
 test("Settings shows the five pills as links into the shell", async ({ page }) => {

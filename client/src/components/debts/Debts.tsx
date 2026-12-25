@@ -5,15 +5,16 @@
 // up a list column sits beside the detail, like People; narrower, the detail replaces the list
 // with a "‹ Debts" back row. The numbers come from lib/debts.mjs.
 
+import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Check, ChevronLeft, ChevronRight, Link2, Minus, Plus, TrendingDown } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { emiOf, payoff, payoffPlan, schedule, type Row } from "@/lib/debts.mjs";
 import { cycleKeyFor, monthLabel, shortDate } from "@/lib/cycle.mjs";
-import { currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
+import { inr } from "@/lib/money.mjs";
 import type { Act } from "../dashboard/Investments";
 import type { PopupContext } from "../dashboard/popups/context";
-import { cleanAmount, paise, toField } from "../dashboard/popups/parts";
+import { cleanAmount } from "../dashboard/popups/parts";
 import type { Debt, DebtPayment } from "../dashboard/types";
 import { KindIcon, LoanSheet, LogEmiSheet, MONTH, ord, type BillLink, type LoanFields } from "./DebtSheets";
 
@@ -432,7 +433,7 @@ export default function Debts({
               </button>
             )}
             {picked === PLANNER ? (
-              <Planner
+              <PayoffPlanner
                 key={`${payoffExtra}:${payoffMethod}`}
                 debts={debts}
                 payments={payments}
@@ -728,7 +729,7 @@ function BalanceChart({ d, rows, logged }: { d: Debt; rows: Row[]; logged: numbe
   );
 }
 
-function Planner({
+export function PayoffPlanner({
   debts,
   payments,
   today,
@@ -743,11 +744,13 @@ function Planner({
   left: number;
   savedExtra: number;
   savedMethod: Method;
-  onSave: (extra: number, method: Method) => Promise<unknown>;
+  onSave?: (extra: number, method: Method) => Promise<unknown>;
 }) {
-  const [typed, setTyped] = useState(savedExtra ? toField(savedExtra) : "");
+  const { currencySymbol, inr, showTyped, toMajor, toMinor } = useExampleMoney();
+  const field = (value: number) => String(toMajor(Math.round(value)));
+  const [typed, setTyped] = useState(savedExtra ? field(savedExtra) : "");
   const [method, setMethod] = useState<Method>(savedMethod);
-  const extra = paise(typed);
+  const extra = toMinor(Number(typed) || 0);
   const dirty = extra !== savedExtra || method !== savedMethod;
   const plan = useMemo(
     () => payoffPlan(debts, payments, today, extra, method),
@@ -781,7 +784,7 @@ function Planner({
           <button
             type="button"
             aria-label={`${inr(step)} less`}
-            onClick={() => setTyped(toField(Math.max(0, extra - step)))}
+            onClick={() => setTyped(field(Math.max(0, extra - step)))}
             className="grid size-11 flex-none cursor-pointer place-items-center rounded-full border border-line-2 bg-transparent text-ink hover:bg-tile-2"
           >
             <Minus size={18} aria-hidden />
@@ -802,7 +805,7 @@ function Planner({
           <button
             type="button"
             aria-label={`${inr(step)} more`}
-            onClick={() => setTyped(toField(extra + step))}
+            onClick={() => setTyped(field(extra + step))}
             className="grid size-11 flex-none cursor-pointer place-items-center rounded-full border border-line-2 bg-transparent text-ink hover:bg-tile-2"
           >
             <Plus size={18} aria-hidden />
@@ -816,7 +819,7 @@ function Planner({
                 key={q}
                 type="button"
                 aria-pressed={extra === v}
-                onClick={() => setTyped(q ? toField(v) : "")}
+                onClick={() => setTyped(q ? field(v) : "")}
                 className="h-10 cursor-pointer rounded-full border px-3.5 text-[13px] font-semibold text-ink"
                 style={{
                   borderColor: extra === v ? "var(--lime)" : "var(--line-2)",
@@ -829,7 +832,9 @@ function Planner({
           })}
         </div>
         <p className="m-0 text-[13px] text-pretty text-muted">
-          It comes out of safe to spend each cycle. To see the knock-on effect, open What if in Settings › Budget plan.
+          {onSave
+            ? "It comes out of safe to spend each cycle. To see the knock-on effect, open What if in Settings › Budget plan."
+            : "Try an extra payment and compare the payoff methods for these example loans."}
         </p>
       </section>
 
@@ -933,30 +938,32 @@ function Planner({
         </ol>
       </section>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" onClick={() => void onSave(extra, method)} disabled={!dirty} className={`${LIME} h-12`}>
-          {dirty ? "Save plan" : "Plan saved"}
-        </button>
-        <span className="text-[13px] text-pretty text-muted">
-          {dirty
-            ? "Saving shows this plan on Debts, the Dashboard and in What if."
-            : savedExtra > 0
-              ? `Saved: ${inr(savedExtra)} extra a month, ${savedMethod === "snowball" ? "smallest balance" : "highest interest"} first.`
-              : "No extra saved yet."}
-        </span>
-        {dirty && (
-          <button
-            type="button"
-            onClick={() => {
-              setTyped(savedExtra ? toField(savedExtra) : "");
-              setMethod(savedMethod);
-            }}
-            className="h-11 cursor-pointer border-0 bg-transparent p-0 text-sm font-bold text-lime-text"
-          >
-            Undo changes
+      {onSave && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" onClick={() => void onSave(extra, method)} disabled={!dirty} className={`${LIME} h-12`}>
+            {dirty ? "Save plan" : "Plan saved"}
           </button>
-        )}
-      </div>
+          <span className="text-[13px] text-pretty text-muted">
+            {dirty
+              ? "Saving shows this plan on Debts, the Dashboard and in What if."
+              : savedExtra > 0
+                ? `Saved: ${inr(savedExtra)} extra a month, ${savedMethod === "snowball" ? "smallest balance" : "highest interest"} first.`
+                : "No extra saved yet."}
+          </span>
+          {dirty && (
+            <button
+              type="button"
+              onClick={() => {
+                setTyped(savedExtra ? field(savedExtra) : "");
+                setMethod(savedMethod);
+              }}
+              className="h-11 cursor-pointer border-0 bg-transparent p-0 text-sm font-bold text-lime-text"
+            >
+              Undo changes
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

@@ -21,7 +21,7 @@ const GROUPS: FaqGroup[] = [
         "Do I need to connect my bank?",
         "You can log income and expenses yourself or review drafts forwarded by an iPhone Shortcut. SaveFirst never connects to your bank account.",
       ],
-      ["Is it free?", "Yes. Create an account with your email and start your first cycle today."],
+      ["Is it free?", "Yes. Adults can create a free account with email or Google where available."],
       [
         "Does it work on my phone?",
         "Open SaveFirst in your phone’s browser and add it to your Home Screen. The installed app starts with a branded page and shows an offline screen if you have no connection.",
@@ -34,7 +34,11 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "What counts as safe to spend?",
-        "Safe to spend starts with confirmed income and any money carried in. It accounts for money set aside for savings, bills, debt and trips, along with spending already logged. What’s left is divided by the days remaining in the cycle.",
+        "Safe to spend starts with confirmed income and any money carried in. It accounts for savings, bills, carried-over card debt, trips and logged spending. The Dashboard shows the amount left for the cycle and divides it by the days remaining to show a daily allowance.",
+      ],
+      [
+        "What does the Safe to spend example show?",
+        "The home page and the wide-screen signup and sign-in pages use the Dashboard card with a fictional pay cycle. The weekly bars compare each day’s flexible spending with what’s usual for that weekday. The breakdown shows the cycle’s income and how it’s allocated.",
       ],
       [
         "What’s a cycle?",

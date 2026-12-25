@@ -1,7 +1,6 @@
 import SiteHeader from "@/components/SiteHeader";
-import DemoSplit from "@/components/DemoSplit";
-import Reveal from "@/components/ui/Reveal";
-import CountUp from "@/components/ui/CountUp";
+import SafeToSpendExample from "@/components/SafeToSpendExample";
+import { ExampleMoneyProvider } from "@/components/site/ExampleMoney";
 
 /** Sign in / sign up / verify / forgot / reset: form on the left, demo panel on wide screens. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -14,24 +13,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             {children}
           </div>
         </main>
-        <aside className="hidden items-center justify-center rounded-3xl border border-line bg-tile p-[clamp(1.5rem,5svh,3rem)] min-[880px]:flex">
-          <Reveal immediate className="flex w-full max-w-[420px] flex-col gap-[clamp(0.75rem,2.5svh,1.375rem)]">
-            <span className="eyebrow">What your dashboard opens with</span>
-            <span className="tabular font-serif text-[clamp(3.75rem,12svh,6rem)] leading-[.86] tracking-[-0.025em]">
-              <CountUp value={16800} />
-            </span>
-            <span className="font-serif text-[22px] text-pretty text-ink-2">
-              That’s{" "}
-              <em className="text-ink">
-                <CountUp value={1120} /> a day
-              </em>
-              , after savings, bills and ₹12,900 already spent.
-            </span>
-            <DemoSplit />
-            <p className="m-0 border-t border-line pt-[18px] text-[15px] text-pretty text-ink-2">
-              Savings and bills come out first. Everything you spend comes from what’s left.
-            </p>
-          </Reveal>
+        <aside className="hidden min-w-0 items-center min-[880px]:flex">
+          <ExampleMoneyProvider>
+            <SafeToSpendExample compact />
+          </ExampleMoneyProvider>
         </aside>
       </div>
     </div>

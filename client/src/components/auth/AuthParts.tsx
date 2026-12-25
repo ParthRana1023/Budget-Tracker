@@ -20,14 +20,14 @@ export function AuthHeading({
   em,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   em: string;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="eyebrow">{eyebrow}</span>
+      {eyebrow && <span className="eyebrow">{eyebrow}</span>}
       <h1 className="m-0 font-serif text-[clamp(36px,9vw,48px)] leading-[.95] font-normal tracking-[-0.015em]">
         {title} <em>{em}</em>
       </h1>

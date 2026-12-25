@@ -15,8 +15,16 @@ export const RELEASES = [
     date: "2026-12-24",
     label: "24 Dec 2026",
     headline: "Compare more pay cycles and see what you still owe",
-    highlights: ["Compare recent cycles or all available history", "See what card debt carried over", "Choose your chart colors"],
+    highlights: [
+      "Compare recent cycles or all available history",
+      "See what card debt carried over",
+      "Choose your chart colors",
+    ],
     items: [
+      [
+        "Improved",
+        "The home page and wide-screen signup and sign-in pages share the Dashboard’s Safe to spend card. The fictional cycle shows the daily allowance, weekly spending comparison and cycle breakdown. The home page also uses the app’s Plan ahead, Until payday, Month over month, Record interest and Log expense controls with example data. Follow the home page from Dashboard and Reports through Trips, Investments, Debts, People, Family and Recaps. Try the sample Ledger, investment filters and payoff planner with fictional data.",
+      ],
       [
         "Improved",
         "Report tabs, Include trips and the month filters stay below the navbar. Compare with the previous cycle or all available history. The 3M, 6M and 12M ranges appear when each month in the range has entries.",

@@ -1,5 +1,4 @@
-// Test fixture: the design handoff's demo account (Dashboard.dc.html seed), in database
-// shape. Today 16 Nov 2026, cycle 1–30 Nov. Used only by *.test.mjs files.
+// Fictional account for public previews and budgeting tests. Cycle 1–30 Nov 2026.
 import { getPeriodRange } from "./periods.mjs";
 
 export const R = 100; // paise per rupee
