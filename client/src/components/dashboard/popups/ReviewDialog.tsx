@@ -88,9 +88,7 @@ export default function ReviewDialog({
       const sug = (c as { original_currency?: string | null }).original_currency ? null : (suggested.get(c.id) ?? null);
       return { c, limit, proj, sug };
     });
-  const flexProj = rows.reduce((s, r) => s + r.proj, 0),
-    flexLimit = rows.reduce((s, r) => s + r.limit, 0),
-    over = rows.filter((r) => r.proj > r.limit).length;
+  const over = rows.filter((r) => r.proj > r.limit).length;
   const leftover = Math.max(0, Math.round(projection.hasEstimate ? projection.finalValue : model.safe));
 
   const rule: Rule = leftover > 0 ? toRule(exact(form.split, leftover)) : start;
@@ -139,9 +137,11 @@ export default function ReviewDialog({
           [
             [
               "Flexible",
-              inr(flexProj),
-              `${hasCategoryEstimate ? "projected" : "spent so far"}, of ${inr(flexLimit)}`,
-              flexProj > flexLimit ? "var(--danger)" : "var(--muted)",
+              inr(model.flexSpent),
+              model.flexBudget > 0
+                ? `spent so far · ${inr(model.flexBudget)} in category limits`
+                : "spent so far · no category limits set",
+              "var(--muted)",
             ],
             [
               "Leftover",

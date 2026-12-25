@@ -6,16 +6,18 @@ import CountUp from "@/components/ui/CountUp";
 /** Sign in / sign up / verify / forgot / reset: form on the left, demo panel on wide screens. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen w-full overflow-x-clip">
-      <SiteHeader />
-      <div className="mx-auto flex min-h-[calc(100vh-65px)] max-w-[1200px] flex-wrap gap-3.5 px-6 py-6 max-[480px]:px-4">
-        <main className="flex min-w-0 flex-[1_1_460px] items-center justify-center py-8">
-          <div className="flex w-full max-w-[400px] flex-col gap-6">{children}</div>
+    <div className="auth-layout flex min-h-svh w-full flex-col overflow-x-clip">
+      <SiteHeader compact />
+      <div className="mx-auto grid w-full max-w-[1200px] flex-1 gap-5 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 min-[880px]:grid-cols-2 sm:[@media(min-height:641px)]:pt-3">
+        <main className="flex min-w-0 items-center justify-center sm:[@media(min-height:641px)]:py-2">
+          <div className="flex w-full max-w-[440px] flex-col gap-1.5 sm:[@media(min-height:641px)]:gap-4">
+            {children}
+          </div>
         </main>
-        <aside className="flex flex-[1_1_460px] items-center justify-center rounded-3xl border border-line bg-tile p-12 max-[860px]:hidden">
-          <Reveal immediate className="flex w-full max-w-[420px] flex-col gap-[22px]">
+        <aside className="hidden items-center justify-center rounded-3xl border border-line bg-tile p-[clamp(1.5rem,5svh,3rem)] min-[880px]:flex">
+          <Reveal immediate className="flex w-full max-w-[420px] flex-col gap-[clamp(0.75rem,2.5svh,1.375rem)]">
             <span className="eyebrow">What your dashboard opens with</span>
-            <span className="tabular font-serif text-[96px] leading-[.86] tracking-[-0.025em]">
+            <span className="tabular font-serif text-[clamp(3.75rem,12svh,6rem)] leading-[.86] tracking-[-0.025em]">
               <CountUp value={16800} />
             </span>
             <span className="font-serif text-[22px] text-pretty text-ink-2">

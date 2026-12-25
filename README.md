@@ -253,10 +253,26 @@ To update a project that already has data, run only the migrations it doesn't ha
 ### India privacy rollout
 
 1. Apply the [`privacy baseline migration`](server/supabase/migrations/20270121000000_privacy_baseline.sql) to a local or staging database first. Back up the database and confirm retention and legal holds before applying it to a live database. It makes the avatar bucket private, backfills owner-scoped photo paths, and clears legacy raw bank-message text. Coordinate the migration and client release so old clients can reload before uploading a new photo or issuing a token. Keep the avatar bucket private on rollback.
-2. Configure Supabase Auth’s Before User Created hook as `pg-functions://postgres/public/require_adult_signup` before opening signup. New users sign up with email after declaring they are 18 or older and accepting the terms. Existing Google sign-in and account linking remain available. New Google-only signup and minor enrollment stay closed. Exercise all login methods locally, including passwordless login for existing users.
+2. Configure Supabase Auth’s Before User Created hook as `pg-functions://postgres/public/require_adult_signup` before opening signup. New adults declare they are 18 or older and accept the terms before using email or Google signup. Exercise all login methods locally, including passwordless login for existing users.
 3. Verify that previous public avatar URLs stop serving images, including cached copies. Invalidate cached public responses with the storage provider where needed. Test that signed-in users see their own photos and cannot read another account’s files. Deploy the updated client and `send-notifications` from the same revision to keep the privacy notice and email in sync.
 4. Review retention obligations and legal holds before installing the optional [bank draft cleanup schedule](server/supabase/cron/privacy-retention.sql). The schedule purges untouched drafts older than 30 days. Logged transactions and their duplicate detection keys remain in Ledger.
 5. Complete the operator contact, vendor inventory, rights request procedures, incident-response setup and readiness checks before publication or enrolment changes. Keep operational details in the operator’s private runbook.
+
+### Family rollout
+
+Apply [`20270122000000_family_and_supervision.sql`](server/supabase/migrations/20270122000000_family_and_supervision.sql) to a local or staging database first. Adult Family invitations are tied to the recipient’s confirmed email. The organizer can copy the invitation link if sending email is unavailable. Joining a family shares membership details and preserves the privacy of each adult’s ledger.
+
+To exercise the supervised-account flow, set the server-only variable `SAVEFIRST_TEST_SUPERVISION=1` with a loopback Supabase URL and its local secret key. Use synthetic accounts and read Supabase’s local invite emails in Mailpit. Restart the local stack after changing the invite template or redirect allow-list. The test switch is ignored for remote Supabase URLs. Keep production teen enrollment closed until a guardian verifier, its evidence-retention policy, and enrollment recovery have been reviewed and tested.
+
+The simulated workflow supports up to two consenting guardians. They see category totals and allowance history. Recording a payment posts teen income and a matching expense in the paying guardian’s INR ledger. Teens review optional bank drafts privately after guardian approval. Operational tests and the retention schedule remain local or staging work until approved for deployment.
+
+### Google signup
+
+Apply [`20270126000000_google_signup.sql`](server/supabase/migrations/20270126000000_google_signup.sql) after the Family migration. With the Supabase Google provider enabled, set `NEXT_PUBLIC_GOOGLE_AUTH=1` and configure the server-only `GOOGLE_SIGNUP_CLIENT_ID` and `GOOGLE_SIGNUP_CLIENT_SECRET` for the same Google OAuth web client used by Supabase. Add `https://your-app.example/auth/google-signup` to that client's authorized redirect URIs. For local testing, also add `http://localhost:3000/auth/google-signup` if that is your local app origin. Keep the existing Supabase OAuth redirect URI for Google sign-in and linking. `APP_URL`, when set, must match the public app origin exactly.
+
+### Vercel BotID
+
+Basic BotID checks are enabled on Vercel production builds via `NEXT_PUBLIC_VERCEL_ENV`. Keep Vercel’s automatic system environment variables enabled. Verify email signup, Google signup initiation, password and email-code sign-in, and feedback from a real browser after deployment. Local and preview builds skip the checks. Google redirects, bank SMS shortcuts, and direct Supabase endpoints have their own safeguards. BotID does not require a database migration.
 
 ### Setup Checklist
 

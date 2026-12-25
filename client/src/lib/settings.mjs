@@ -245,7 +245,11 @@ export async function removeAvatarFiles(supabase, userId) {
 export async function uploadAvatar(supabase, userId, file) {
   const problem = avatarProblem(file);
   if (problem) return { url: null, error: { message: problem } };
-  const { data: settings, error } = await supabase.from("user_settings").select("avatar_url").eq("user_id", userId).single();
+  const { data: settings, error } = await supabase
+    .from("user_settings")
+    .select("avatar_url")
+    .eq("user_id", userId)
+    .single();
   if (error) return { url: null, error };
   const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[file.type];
   const path = `${userId}/${crypto.randomUUID()}.${ext}`;
@@ -275,14 +279,25 @@ export async function removeAvatar(supabase, userId) {
  * @param {any} supabase
  * @returns {Promise<{ data: any[], error: any }>}
  */
-export const fetchAllTransactions = (supabase) =>
-  fetchAll(() =>
+export async function fetchAllTransactions(supabase) {
+  const result = await fetchAll(() =>
     supabase
       .from("transactions")
-      .select("*, category:categories(name, type), income:income_sources(type)")
+      .select("*, category:categories(name, type), income:income_sources(type, name)")
       .order("date", { ascending: false })
       .order("id", { ascending: true }),
   );
+  // Show clean notes while the database migration is pending or during a rolling deployment.
+  return {
+    ...result,
+    data: result.data.map((entry) => {
+      const name = Array.isArray(entry.income) ? entry.income[0]?.name : entry.income?.name;
+      return entry.type === "income" && entry.source === "manual" && name && entry.note === `Income: ${name}`
+        ? { ...entry, note: name }
+        : entry;
+    }),
+  };
+}
 
 /**
  * All transactions as CSV text (the same columns as the dashboard export).

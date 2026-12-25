@@ -106,10 +106,7 @@ function LoginForm() {
 
   return (
     <>
-      <AuthHeading eyebrow="Sign in" title="Welcome" em="back.">
-        Sign in to see today’s safe-to-spend.
-      </AuthHeading>
-      <GoogleButton onError={setError} />
+      <AuthHeading eyebrow="Sign in" title="Welcome" em="back." />
       <div role="tablist" aria-label="Sign-in method" className="flex gap-0.5 rounded-full border border-line p-[3px]">
         {(
           [
@@ -123,7 +120,7 @@ function LoginForm() {
             role="tab"
             aria-selected={mode === m}
             onClick={() => switchMode(m)}
-            className="h-[34px] flex-1 cursor-pointer rounded-full border-0 text-[13px] font-semibold transition-colors duration-200"
+            className="min-h-9 flex-1 cursor-pointer rounded-full border-0 text-[13px] font-semibold transition-colors duration-200"
             style={{
               background: mode === m ? "var(--tile-2)" : "transparent",
               color: mode === m ? "var(--ink)" : "var(--muted)",
@@ -138,7 +135,7 @@ function LoginForm() {
         <AuthNotice>Link sent to {email.trim()}. Open it, or enter the 6-digit code.</AuthNotice>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-2.5 sm:[@media(min-height:641px)]:gap-3">
         {!(magic && linkSent) && (
           <Field
             label="Email"
@@ -163,11 +160,14 @@ function LoginForm() {
           />
         )}
         {magic && linkSent && <OtpInput value={otp} onChange={setOtp} onComplete={verify} />}
-        <SubmitButton
-          id="login-submit-btn"
-          busy={busy}
-          label={!magic ? "Sign in" : linkSent ? "Verify and continue" : "Email me a sign-in link"}
-        />
+        <div className="grid grid-cols-2 items-stretch gap-2 [&>*:only-child]:col-span-2">
+          <SubmitButton
+            id="login-submit-btn"
+            busy={busy}
+            label={!magic ? "Sign in" : linkSent ? "Verify and continue" : "Email me a sign-in link"}
+          />
+          <GoogleButton onError={setError} disabled={Boolean(busy)} />
+        </div>
       </form>
 
       {magic && linkSent && (

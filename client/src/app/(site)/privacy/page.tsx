@@ -144,7 +144,10 @@ export default function PrivacyPage() {
               "Supabase",
               "Database, sign-in and file storage. Your account, entries and profile photo are stored with them.",
             ],
-            ["Vercel", "Hosts the app and processes operational logs and optional public-site measurement."],
+            [
+              "Vercel",
+              "Hosts the app, processes operational logs, and runs browser checks to prevent automated abuse of signup, sign-in, and feedback. Public-site measurement is optional.",
+            ],
             ["Google", "Only if you sign in with Google. They confirm who you are; they don’t see your budget."],
             ["Resend", "Sends our emails. They get your email address and the content of each email."],
             [

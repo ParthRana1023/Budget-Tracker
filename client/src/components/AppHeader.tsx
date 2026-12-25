@@ -71,7 +71,7 @@ export default function AppHeader({
   children,
 }: {
   account: HeaderAccount;
-  current?: Tab | null;
+  current?: Tab | "family" | null;
   onTab?: (tab: Tab) => void;
   inAccount?: boolean;
   /** Where the logo goes (the landing page keeps you on it). */
@@ -81,7 +81,7 @@ export default function AppHeader({
   children?: ReactNode;
 }) {
   const [signOutOpen, setSignOutOpen] = useState(false);
-  const tab = ([t, text]: [Tab, string]) => {
+  const tab = ([t, text]: [Tab | "family", string]) => {
     const props = {
       className: TAB,
       "aria-current": current === t ? ("page" as const) : undefined,
@@ -101,12 +101,12 @@ export default function AppHeader({
         {text}
       </>
     );
-    return onTab ? (
+    return onTab && t !== "family" ? (
       <button key={t} type="button" onClick={() => onTab(t)} {...props}>
         {label}
       </button>
     ) : (
-      <Link key={t} href={tabHref(t)} {...props}>
+      <Link key={t} href={t === "family" ? "/family" : tabHref(t)} {...props}>
         {label}
       </Link>
     );
@@ -132,6 +132,7 @@ export default function AppHeader({
           className={`box-border flex h-[38px] flex-none gap-0.5 rounded-full border border-line p-[3px] max-[719.98px]:hidden ${inAccount ? "max-[899.98px]:order-3" : "max-[1119.98px]:order-3"}`}
         >
           {TABS.map(tab)}
+          {tab(["family", "Family"])}
         </nav>
         {/* The line break that puts the pills on their own row at mid widths. */}
         <span

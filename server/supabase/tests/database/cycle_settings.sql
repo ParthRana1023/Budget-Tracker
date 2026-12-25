@@ -75,7 +75,7 @@ select lives_ok($$update public.recurring_items set skip_month = '2026-11-25' wh
 -- starting 31 Jan; the entry keeps its real date.
 select lives_ok($$select public.record_received_income('Salary', 9500000, '2027-01-29', 'salary', '2027-01-31')$$,
   'income can count toward a cycle starting within 5 days');
-select is((select date::text || ' -> ' || counts_from::text from public.transactions where note = 'Income: Salary'),
+select is((select date::text || ' -> ' || counts_from::text from public.transactions where note = 'Salary'),
   '2027-01-29 -> 2027-01-31', 'it keeps its real date and remembers the cycle it counts toward');
 select throws_ok($$select public.record_received_income('Bonus', 100, '2027-01-25', 'other', '2027-01-31')$$,
   'P0001', 'Income can only count toward a cycle that starts within 5 days', 'six days early is too early');
@@ -86,9 +86,9 @@ select throws_ok($$select public.record_entry_with_recurring('expense', 100, '20
 select throws_ok($$insert into public.transactions (user_id, amount, type, date, counts_from)
   values ('88888888-8888-8888-8888-888888888888', 100, 'expense', '2027-01-29', '2027-01-31')$$,
   '23514', null, 'the table rejects counts_from on an expense too');
-select public.update_financial_transaction((select id from public.transactions where note = 'Income: Salary'),
-  9500000, '2027-01-10', null, 'Income: Salary');
-select is((select counts_from from public.transactions where note = 'Income: Salary'), null::date,
+select public.update_financial_transaction((select id from public.transactions where note = 'Salary'),
+  9500000, '2027-01-10', null, 'Salary');
+select is((select counts_from from public.transactions where note = 'Salary'), null::date,
   'moving the entry out of the 5-day window drops counts_from');
 select hasnt_function('public', 'record_entry_with_recurring',
   array['text', 'bigint', 'date', 'uuid', 'text', 'uuid', 'boolean', 'smallint', 'boolean', 'text', 'text'],

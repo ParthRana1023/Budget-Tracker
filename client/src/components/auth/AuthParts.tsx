@@ -12,7 +12,7 @@ import { PASSWORD_HINTS, passwordScore } from "@/lib/auth.mjs";
 export type AuthError = { message: string; action?: "forgot" | "verify" | "resend" };
 
 const INPUT =
-  "h-[50px] w-full rounded-xl border bg-tile px-4 text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
+  "h-11 w-full rounded-xl border bg-tile px-3 text-base text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
 
 export function AuthHeading({
   eyebrow,
@@ -26,9 +26,9 @@ export function AuthHeading({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1">
       <span className="eyebrow">{eyebrow}</span>
-      <h1 className="m-0 font-serif text-[clamp(40px,12vw,52px)] leading-[.95] font-normal tracking-[-0.015em]">
+      <h1 className="m-0 font-serif text-[clamp(36px,9vw,48px)] leading-[.95] font-normal tracking-[-0.015em]">
         {title} <em>{em}</em>
       </h1>
       {children && <p className="m-0 text-pretty text-ink-2">{children}</p>}
@@ -55,7 +55,7 @@ export function VerifyHeading({ email }: { email: string }) {
 
 export function Field({ label, id, ...input }: { label: string; id: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="eyebrow">
         {label}
       </label>
@@ -89,11 +89,11 @@ export function PasswordField({
   const score = passwordScore(value);
   const color = score <= 1 ? "var(--danger)" : score === 2 ? "var(--warn)" : "var(--lime)";
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="eyebrow">
+    <div className="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-2 gap-y-1">
+      <label htmlFor={id} className="eyebrow col-start-1 row-start-1">
         Password
       </label>
-      <div className="relative">
+      <div className="relative col-span-2 row-start-2">
         <input
           id={id}
           type={show ? "text" : "password"}
@@ -101,24 +101,27 @@ export function PasswordField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={clsx(INPUT, "border-line-2 pr-[50px] focus:border-lime")}
+          className={clsx(INPUT, "border-line-2 pr-10 focus:border-lime")}
         />
         <button
           type="button"
           onClick={onToggle}
           aria-label={show ? "Hide password" : "Show password"}
-          className="absolute top-[5px] right-[5px] flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted hover:text-ink"
+          className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted hover:text-ink"
         >
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>
       {forgotHref && (
-        <Link href={forgotHref} className="self-end py-0.5 text-[13px] font-semibold text-lime-text hover:text-ink">
+        <Link
+          href={forgotHref}
+          className="col-start-2 row-start-1 text-[13px] font-semibold text-lime-text hover:text-ink"
+        >
           Forgot password?
         </Link>
       )}
       {strength && (
-        <div className="flex items-center gap-2.5 pt-0.5">
+        <div className="col-span-2 flex min-w-0 items-center gap-1.5">
           <div aria-hidden className="grid flex-1 grid-cols-4 gap-1">
             {[0, 1, 2, 3].map((i) => (
               <span
@@ -152,7 +155,7 @@ export function ConfirmPasswordField({
   const border =
     match === false && value.length >= password.length ? "var(--danger)" : match ? "var(--lime)" : "var(--line-2)";
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="eyebrow">
         Confirm password
       </label>
@@ -280,7 +283,7 @@ export function SubmitButton({ id, busy, label }: { id?: string; busy: string | 
       id={id}
       type="submit"
       disabled={!!busy}
-      className="mt-1 flex h-[52px] cursor-pointer items-center justify-center gap-2.5 rounded-full border-0 bg-lime text-[15px] font-bold text-lime-ink transition-[transform,box-shadow,opacity] duration-200 hover:-translate-y-px hover:shadow-[0_12px_28px_-12px_var(--lime)] active:scale-[.98] disabled:opacity-75"
+      className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-lime px-2.5 py-1.5 text-sm leading-tight font-bold text-lime-ink transition-[transform,box-shadow,opacity] duration-200 hover:-translate-y-px hover:shadow-[0_12px_28px_-12px_var(--lime)] active:scale-[.98] disabled:opacity-75"
     >
       {busy && (
         <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
@@ -293,7 +296,7 @@ export function SubmitButton({ id, busy, label }: { id?: string; busy: string | 
 /** "New to SaveFirst? Create an account" style line under the form. */
 export function SwitchLine({ text, href, link }: { text: string; href: string; link: string }) {
   return (
-    <p className="m-0 border-t border-line pt-5 text-sm text-muted">
+    <p className="m-0 border-t border-line pt-2 text-sm text-muted sm:pt-3">
       {text}{" "}
       <Link href={href} className="font-semibold text-lime-text hover:text-ink">
         {link}
@@ -347,12 +350,35 @@ export function useResendTimer(startNow = false) {
 // Shown only once the Google provider is set up in Supabase (and a Google Cloud OAuth client exists).
 const GOOGLE_ON = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "1";
 
-/** "Continue with Google" + the "or" divider. Renders nothing until NEXT_PUBLIC_GOOGLE_AUTH=1. */
-export function GoogleButton({ onError }: { onError: (e: AuthError) => void }) {
+/** Google sign-in or signup. Renders nothing until NEXT_PUBLIC_GOOGLE_AUTH=1. */
+export function GoogleButton({
+  onError,
+  startSignup,
+  disabled = false,
+  onOpening,
+  describedBy,
+}: {
+  onError: (e: AuthError) => void;
+  startSignup?: () => Promise<void>;
+  disabled?: boolean;
+  onOpening?: (opening: boolean) => void;
+  describedBy?: string;
+}) {
   const [opening, setOpening] = useState(false);
   if (!GOOGLE_ON) return null;
   const go = async () => {
     setOpening(true);
+    if (startSignup) {
+      onOpening?.(true);
+      try {
+        await startSignup();
+      } catch (error) {
+        setOpening(false);
+        onOpening?.(false);
+        onError({ message: error instanceof Error ? error.message : "Couldn’t open Google. Try again." });
+      }
+      return;
+    }
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
@@ -363,37 +389,32 @@ export function GoogleButton({ onError }: { onError: (e: AuthError) => void }) {
     }
   };
   return (
-    <div className="flex flex-col gap-4">
-      <button
-        type="button"
-        onClick={go}
-        className="flex h-12 cursor-pointer items-center justify-center gap-2.5 rounded-full border border-line-2 bg-transparent text-[15px] font-semibold transition-[border-color,transform] duration-200 hover:border-ink-2 active:scale-[.98]"
-      >
-        <svg aria-hidden width="16" height="16" viewBox="0 0 48 48">
-          <path
-            fill="#FFC107"
-            d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
-          />
-          <path
-            fill="#FF3D00"
-            d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
-          />
-          <path
-            fill="#4CAF50"
-            d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
-          />
-          <path
-            fill="#1976D2"
-            d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
-          />
-        </svg>
-        {opening ? "Opening Google…" : "Continue with Google"}
-      </button>
-      <div className="flex items-center gap-3 font-serif text-[17px] text-muted italic">
-        <span className="h-px flex-1 bg-line" />
-        or
-        <span className="h-px flex-1 bg-line" />
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={go}
+      disabled={disabled || opening}
+      aria-describedby={describedBy}
+      className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-2 bg-transparent px-2.5 py-1.5 text-sm leading-tight font-semibold transition-[border-color,transform] duration-200 hover:border-ink-2 active:scale-[.98] disabled:opacity-50"
+    >
+      <svg aria-hidden className="shrink-0" width="16" height="16" viewBox="0 0 48 48">
+        <path
+          fill="#FFC107"
+          d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
+        />
+        <path
+          fill="#FF3D00"
+          d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+        />
+        <path
+          fill="#4CAF50"
+          d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
+        />
+        <path
+          fill="#1976D2"
+          d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
+        />
+      </svg>
+      {opening ? "Opening Google…" : startSignup ? "Sign up with Google" : "Continue with Google"}
+    </button>
   );
 }

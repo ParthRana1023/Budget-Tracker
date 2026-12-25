@@ -1,6 +1,35 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Authentication and Landing Flow", () => {
+  test("signup and sign-in fit the viewport at normal text size", async ({ page }) => {
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 1024, height: 600 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const fits = () =>
+        page.evaluate(async () => {
+          await document.fonts.ready;
+          const { scrollHeight, scrollWidth } = document.documentElement;
+          return scrollHeight <= innerHeight + 1 && scrollWidth <= innerWidth + 1;
+        });
+
+      await page.goto("/signup");
+      await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+      await page.locator("#signup-password").fill("ExamplePass123!");
+      await page.locator("#signup-confirm-password").fill("ExamplePass123!");
+      await expect(page.locator("#signup-submit-btn")).toBeInViewport();
+      await expect.poll(fits).toBe(true);
+
+      await page.goto("/login");
+      await expect(page.locator("#login-submit-btn")).toBeInViewport();
+      await expect.poll(fits).toBe(true);
+      await page.getByRole("tab", { name: "Email link" }).click();
+      await expect.poll(fits).toBe(true);
+    }
+  });
+
   test("landing page renders hero and navigation links", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: /Know what’s safe to spend/ })).toBeVisible();
@@ -62,6 +91,16 @@ test.describe("Authentication and Landing Flow", () => {
     if (process.env.NEXT_PUBLIC_GOOGLE_AUTH !== "1") {
       await page.goto("/login");
       await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+    } else {
+      await page.goto("/signup");
+      const google = page.getByRole("button", { name: "Sign up with Google" });
+      await expect(google).toBeVisible();
+      await expect(google).toBeDisabled();
+      await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+      await expect(google).toBeVisible();
+      await expect(google).toBeDisabled();
+      await page.getByRole("radio", { name: /I’m under 18/ }).check();
+      await expect(google).toHaveCount(0);
     }
   });
 

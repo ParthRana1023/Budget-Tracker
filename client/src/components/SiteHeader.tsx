@@ -9,7 +9,7 @@ import { HomeLogo } from "./StatusPage";
  * Sticky header for the landing, sign-in and doc pages (design handoff, Landing and Auth; v11
  * Site Header). Signed-out only: signed in, these pages use AppHeader.
  */
-export default function SiteHeader({ nav = false }: { nav?: boolean }) {
+export default function SiteHeader({ nav = false, compact = false }: { nav?: boolean; compact?: boolean }) {
   const path = usePathname();
   const hideSignIn = path === "/login" || path === "/verify";
   const hideGetStarted = path === "/signup";
@@ -17,7 +17,9 @@ export default function SiteHeader({ nav = false }: { nav?: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg">
       {/* 1fr | auto | 1fr keeps the nav centred whatever the widths on either side. */}
-      <div className="mx-auto grid h-16 max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 max-[480px]:px-4">
+      <div
+        className={`mx-auto grid max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 max-[480px]:px-4 ${compact ? "h-14 sm:h-16" : "h-16"}`}
+      >
         <div className="justify-self-start">
           <HomeLogo />
         </div>

@@ -3,6 +3,7 @@ import { createClient } from "@/utils/supabase/server";
 import { adminClient, ipHashOf } from "@/utils/supabase/admin";
 import { validateFeedback } from "@/lib/feedback.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
+import { botRejectionStatus } from "@/utils/botProtection";
 
 const ROUTE = "/api/feedback";
 
@@ -10,6 +11,9 @@ const ROUTE = "/api/feedback";
 // stores the message and enforces the hourly limits per IP hash and per account; nothing is sent
 // anywhere else. The IP is kept only as a salted hash, for the limit.
 export async function POST(request: Request) {
+  const blocked = await botRejectionStatus();
+  if (blocked) return NextResponse.json({ error: { code: "browser_verification" } }, { status: blocked });
+
   const admin = adminClient();
   if (!admin) {
     log.error("feedback_unconfigured", { route: ROUTE, message: "SUPABASE_SECRET_KEY is not set" });

@@ -5,6 +5,7 @@ import {
   avatarProblem,
   deleteAccount,
   exportAllCsv,
+  fetchAllTransactions,
   nextCycleStart,
   payDayPreview,
   payDayStatus,
@@ -14,6 +15,22 @@ import {
   archiveCard,
   savePreferences,
 } from "./settings.mjs";
+
+test("existing income entries hide only the generated prefix", async () => {
+  const original = { type: "income", source: "manual", income: [{ type: "other", name: "Freelance" }] };
+  const rows = [
+    { ...original, note: "Income: Freelance" },
+    { ...original, note: "Income: January invoice" },
+    { ...original, source: "sms", note: "Income: Freelance" },
+    { ...original, type: "expense", note: "Income: Freelance" },
+    { ...original, note: "Income: Freelance", income: [{ type: "other", name: "Income: Freelance" }] },
+  ];
+  const result = await fetchAllTransactions(fakeSupabase({ rows }));
+  assert.deepEqual(
+    result.data.map((row) => row.note),
+    ["Freelance", ...rows.slice(1).map((row) => row.note)],
+  );
+});
 
 /** Records rpc and storage calls; serves `rows` in pages for from("transactions"). */
 function fakeSupabase({ rows = [], rpcError = null, files = [], listError = null } = {}) {

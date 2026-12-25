@@ -57,9 +57,13 @@ export async function GET(request: NextRequest) {
 
   // An OAuth provider (Google) that was cancelled or failed comes back with ?error=.
   const errorRedirect = request.nextUrl.clone();
-  errorRedirect.pathname = "/login";
+  const signupRequired = searchParams
+    .get("error_description")
+    ?.includes("Start Google registration from the SaveFirst signup page.");
+  errorRedirect.pathname = signupRequired ? "/signup" : "/login";
   // Only a known code goes in the URL; the login page turns it into a message.
   errorRedirect.search = "";
-  errorRedirect.searchParams.set("error", searchParams.get("error") ? "google_cancelled" : "link_expired");
+  if (!signupRequired)
+    errorRedirect.searchParams.set("error", searchParams.get("error") ? "google_cancelled" : "link_expired");
   return NextResponse.redirect(errorRedirect);
 }

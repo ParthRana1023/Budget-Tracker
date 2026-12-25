@@ -76,7 +76,7 @@ select is(
   'receiving income creates the income source record'
 );
 select is(
-  (select count(*)::integer from public.transactions where note = 'Income: Freelance work'),
+  (select count(*)::integer from public.transactions where note = 'Freelance work'),
   1,
   'receiving income creates its matching transaction'
 );

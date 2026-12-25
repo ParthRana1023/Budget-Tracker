@@ -5,6 +5,7 @@ import { appUrl } from "@/utils/email";
 import { isValidEmail } from "@/lib/auth.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 import { overLimit } from "@/lib/rateLimit.mjs";
+import { botRejectionMessage, botRejectionStatus } from "@/utils/botProtection";
 
 // Password and email-code sign-in run here, not in the browser, so every attempt (failed ones
 // too) lands in the user's sign-in history with the city from the host's geo header.
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (overLimit(hits, ip, PER_MINUTE))
     return NextResponse.json({ error: { code: "over_request_rate_limit" } }, { status: 429 });
+
+  const blocked = await botRejectionStatus();
+  if (blocked) return NextResponse.json({ error: { message: botRejectionMessage } }, { status: blocked });
 
   const body = (await request.json().catch(() => null)) as Body | null;
   const email = typeof body?.email === "string" ? body.email.trim() : "";

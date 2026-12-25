@@ -4,6 +4,26 @@ import { asAdmin, setUpAccount } from "./helpers";
 // Handoff v4.1 C and v6 §10: the review saves how this cycle's leftover is placed at payday (carry it
 // all, save it all, a goal, or split it with Money Split) as shares; the payday job applies them.
 
+test("cycle review includes spending without category limits", async ({ page }) => {
+  const { admin, userId } = await asAdmin(await setUpAccount(page));
+  const groceries = await admin.from("categories").select("id").eq("user_id", userId).eq("name", "Groceries").single();
+  expect(groceries.error).toBeNull();
+  expect(
+    (await admin.from("categories").update({ monthly_limit: 0 }).eq("user_id", userId).eq("type", "flexible")).error,
+  ).toBeNull();
+  const today = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  const { error } = await admin.from("transactions").insert([
+    { user_id: userId, type: "expense", amount: 7000, date: today, category_id: groceries.data!.id, note: "Groceries" },
+    { user_id: userId, type: "expense", amount: 5000, date: today, note: "Uncategorized expense" },
+  ]);
+  expect(error).toBeNull();
+
+  await page.goto("/dashboard?modal=review");
+  const flexible = page.getByRole("dialog").getByText("Flexible", { exact: true }).locator("..");
+  await expect(flexible).toContainText("₹120");
+  await expect(flexible).toContainText("no category limits set");
+});
+
 test("cycle review: carry, save or split the leftover; a split must add up", async ({ page }) => {
   const email = await setUpAccount(page);
   // Pay this cycle and a goal, so there is a leftover to place and a goal to add.

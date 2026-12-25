@@ -46,6 +46,7 @@ export const updateSession = async (request: NextRequest) => {
     path === "/launch" ||
     path === "/goodbye" ||
     path === "/email-settings" ||
+    path === "/family/join" ||
     path === "/unlock" ||
     // Link-preview images (v11), fetched by chat apps that never sign in.
     /\/opengraph-image(?:-[\w-]+)?$/.test(path) ||
@@ -64,11 +65,18 @@ export const updateSession = async (request: NextRequest) => {
     return redirect;
   }
 
-  // If user is signed in and visits /login or /signup, redirect to /dashboard
-  if (user && isAuthPage) {
+  // A supervised account has its own shell. The database also enforces these permissions
+  // for older clients and requests that do not pass through this middleware.
+  const wasInvitedAsTeen = Boolean(user?.user_metadata?.supervised_invitation || user?.app_metadata?.savefirst_supervised);
+  const supervision = wasInvitedAsTeen ? await supabase.rpc("my_supervised_status") : null;
+  const useTeenShell = wasInvitedAsTeen && supervision?.data !== "adult";
+  if (user && (isAuthPage || (useTeenShell && !isPublicPage && path !== "/teen" && path !== "/reset-password"))) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
+    url.pathname = useTeenShell ? "/teen" : "/dashboard";
+    url.search = "";
+    const redirect = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
   }
 
   return supabaseResponse;

@@ -121,7 +121,7 @@ export default function RootLayout({
         {/* Settings › Accessibility, before first paint (handoff v4 §10). */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen antialiased flex flex-col">
+      <body className="min-h-screen antialiased flex flex-col has-[.auth-layout]:min-h-svh">
         <div
           aria-hidden="true"
           className="sf-dashboard-launch pointer-events-none fixed inset-0 z-80 grid place-items-center bg-bg"

@@ -24,7 +24,7 @@ type Token = { created_at: string; last_used_at: string | null } | null;
 /** Which note sits beside Make new token. */
 type Note = "default" | "first" | "replaced";
 
-export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
+export default function BankSmsCard({ cards, onTurnOff }: { cards: CreditCard[]; onTurnOff?: () => void }) {
   const [token, setToken] = useState<Token | undefined>(undefined);
   const [fresh, setFresh] = useState<string | null>(null);
   const [note, setNote] = useState<Note>("default");
@@ -70,6 +70,7 @@ export default function BankSmsCard({ cards }: { cards: CreditCard[] }) {
     setFresh(null);
     setNote("default");
     setToken(null);
+    onTurnOff?.();
   };
 
   const clearPending = async () => {

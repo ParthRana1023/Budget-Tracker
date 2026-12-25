@@ -21,7 +21,7 @@ import { replacementPaymentIds } from "./ledgerPayments.mjs";
  */
 export function bankSign(t) {
   // Netted (offset) or paid by someone else: no money moved (v7).
-  if (t.payment_method === "offset" || t.paid_by) return 0;
+  if (t.payment_method === "offset" || t.payment_method === "guardian_card" || t.paid_by) return 0;
   if (t.type === "income" || t.type === "repayment") return 1;
   if (t.type === "settlement") return -1;
   if (t.type === "card_payment" || t.type === "cash_withdrawal") return -1;

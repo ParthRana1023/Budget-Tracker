@@ -52,6 +52,8 @@ export const FEEDBACK_ERRORS: Record<string, string> = {
   long: `That’s over ${MAX_MESSAGE} characters. Please shorten it a little.`,
   email: "Enter an email address so we can reply.",
   too_many: "You’ve sent a few messages in the last hour. Please try again later.",
+  browser_verification:
+    "We couldn’t verify this browser. Keep a copy of your message before refreshing and trying again.",
   failed: "We couldn’t send that. Check your connection and try again. Your message is still here.",
 };
 

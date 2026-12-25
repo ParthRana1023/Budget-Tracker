@@ -26,6 +26,19 @@ test("what moves the bank: income in, non-card spend and card bills out", () => 
   assert.deepEqual(entries.map(bankSign), [1, -1, 0, -1, 0, -1, -1]);
 });
 
+test("a purchase paid with a guardian’s card does not reduce the teen's bank balance", () => {
+  assert.equal(
+    bankSign({
+      id: "guardian-purchase",
+      type: "expense",
+      payment_method: "guardian_card",
+      amount: 12500,
+      date: "2026-11-22",
+    }),
+    0,
+  );
+});
+
 test("tracked balance: the as-of figure plus everything on or after it", () => {
   assert.equal(trackedBalance({}, entries), null, "not set yet");
   const s = { balance_amount: 500000, balance_as_of: "2026-11-01" };

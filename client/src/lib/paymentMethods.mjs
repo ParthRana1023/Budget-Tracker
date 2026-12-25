@@ -19,6 +19,7 @@ const SHORT = new Map([
   ["credit_card", "Credit"],
   ["cash", "Cash"],
   ["other", "Other"],
+  ["guardian_card", "Guardian’s card"],
 ]);
 /** Catch-all for expenses without a more specific payment method. */
 export const DEFAULT_PAYMENT_METHOD = "other";
@@ -73,7 +74,8 @@ export const matchesLedgerFilter = (entry, key) =>
     : filterKeyOf(entry) === key;
 
 /** "Debit card" for "debit_card"; "" when there is none. @param {string | null | undefined} key */
-export const methodLabel = (key) => (key && LABELS.get(/** @type {PaymentMethod} */ (key))) || "";
+export const methodLabel = (key) =>
+  key === "guardian_card" ? "Guardian’s card" : (key && LABELS.get(/** @type {PaymentMethod} */ (key))) || "";
 
 /**
  * A CSV cell as a method key: the label ("Credit card") or the key ("credit_card"), any case.
