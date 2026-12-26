@@ -110,10 +110,12 @@ export const inr = (/** @type {number} */ minor) => formatMoney(minor);
  * A short amount for tight spots like the Reports calendar cells (design handoff `inrK`): "₹640",
  * "₹12k", and lakhs ("₹1.2L") in the Indian format or millions ("$1.2M") otherwise.
  * @param {number} minor
+ * @param {NumberFormat} [format]
+ * @param {string} [code]
  */
-export function inrShort(minor) {
-  const a = Math.abs(toMajor(Math.round(minor))),
-    indian = current === "indian";
+export function inrShort(minor, format = current, code = base) {
+  const a = Math.abs(toMajor(Math.round(minor), code)),
+    indian = format === "indian";
   const s =
     indian && a >= 100000
       ? `${(a / 100000).toFixed(1).replace(/\.0$/, "")}L`
@@ -122,7 +124,7 @@ export function inrShort(minor) {
         : a >= 1000
           ? `${Math.round(a / 1000)}k`
           : String(Math.round(a));
-  return `${minor < 0 && s !== "0" ? "−" : ""}${prefix(base)}${s}`;
+  return `${minor < 0 && s !== "0" ? "−" : ""}${prefix(code)}${s}`;
 }
 
 /** An amount as typed, with its decimals: "$19.99", "¥1,200". For original foreign amounts. */

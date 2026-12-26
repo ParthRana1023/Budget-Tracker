@@ -80,11 +80,18 @@ export function weekVsUsual({ transactions, categories, today, flexBudget, cycle
     const past = i <= todayIndex;
     const items = past ? byAmount(byDay.get(date)?.items ?? []) : [];
     const usualItems = byAmount(behind[i]);
+    const usual = Math.round(cnt[i] ? sum[i] / cnt[i] : fallback);
+    const spent = past ? (byDay.get(date)?.total ?? 0) : null;
+    // Treat amounts within 5% of the usual as roughly equal, in any currency.
+    /** @type {"near" | "below" | "above" | null} */
+    const comparison =
+      spent === null ? null : Math.abs(spent - usual) <= usual * 0.05 ? "near" : spent < usual ? "below" : "above";
     return {
       date,
       label: lbl,
-      usual: Math.round(cnt[i] ? sum[i] / cnt[i] : fallback),
-      spent: past ? (byDay.get(date)?.total ?? 0) : null,
+      usual,
+      spent,
+      comparison,
       top: items.slice(0, 3),
       more: Math.max(0, items.length - 3),
       usualTop: usualItems.slice(0, 3),
