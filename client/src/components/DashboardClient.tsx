@@ -105,6 +105,8 @@ import { setPref } from "@/lib/consent.mjs";
 import AppNotices from "./dashboard/AppNotices";
 import CookieBanner from "./CookieBanner";
 import Dialog from "./ui/Dialog";
+import FamilyView from "./family/FamilyView";
+import { useFamilyInvitations } from "./family/useFamilyInvitations";
 
 const seasonMonth = (month: string) =>
   new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(`${month}-01T12:00:00`));
@@ -136,7 +138,7 @@ const NOTES_OFF_KEY = "sf-notes-off";
  */
 export type View = Tab | "ledger" | "more" | MoreView;
 const PHONE_VIEWS: View[] = ["ledger", "more", "bills", "budgets", "goals"];
-const SHELL_VIEWS: Tab[] = [...TABS.map(([t]) => t), "people"];
+const SHELL_VIEWS: Tab[] = [...TABS.map(([t]) => t), "people", "family"];
 /** Trips, Investments, People, Debts and Net worth sit under More on a phone. */
 const FROM_MORE: View[] = ["bills", "budgets", "goals", "trips", "investments", "people", "debts", "networth"];
 const urlFor = (v: View) => (v === "networth" ? "/net-worth" : `/${v}`);
@@ -158,6 +160,7 @@ const NAV_TAB: Record<View, NavTab> = {
   investments: "more",
   trips: "more",
   people: "more",
+  family: "more",
   debts: "more",
   networth: "more",
 };
@@ -180,6 +183,7 @@ const OFFLINE_EYEBROW: Record<View, string> = {
   investments: "Investments",
   trips: "Trips",
   people: "People",
+  family: "Family",
   debts: "Debts",
   networth: "Net worth",
 };
@@ -208,12 +212,14 @@ interface DashboardClientProps {
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
   initialAdd?: boolean;
   googleAvatarOffer?: boolean;
+  teenInvitesEnabled: boolean;
 }
 
 export default function DashboardClient(props: DashboardClientProps) {
   const userId = props.initialUser.id;
   const toast = useToast();
   const [view, setView] = useState<View>(props.initialView ?? "dashboard");
+  const [familyRevision, setFamilyRevision] = useState(0);
   // Page entry (v9 §2): the first visit to a view this session gets the full entrance and
   // count-ups; later switches a softer rise. Runs before paint so nothing flashes in place first.
   const shell = useRef<HTMLDivElement>(null);
@@ -229,10 +235,15 @@ export default function DashboardClient(props: DashboardClientProps) {
     if (shell.current) enterPage(shell.current, first);
   }, [view, first]);
   const go = (v: View) => {
+    if (v === "family" && view === "family") {
+      setFamilyRevision((current) => current + 1);
+      return;
+    }
     setView(v);
     if (window.location.pathname + window.location.search !== urlFor(v)) window.history.pushState(null, "", urlFor(v));
     window.scrollTo(0, 0);
   };
+  const familyInvitations = useFamilyInvitations(props.initialUser.verified, () => go("family"));
   const [settings, setSettings] = useState<Settings | null>(props.initialSettings);
   // Every amount below is shown and typed in the user's number format.
   setNumberFormat(settings?.number_format);
@@ -1258,6 +1269,7 @@ export default function DashboardClient(props: DashboardClientProps) {
           }}
           current={SHELL_VIEWS.find((tab) => tab === view) ?? (view === "networth" ? null : "dashboard")}
           onTab={go}
+          familyInviteCount={familyInvitations.invitations.length}
         >
           {view === "dashboard" && (
             <>
@@ -1343,6 +1355,12 @@ export default function DashboardClient(props: DashboardClientProps) {
           />
         ) : view === "people" ? (
           <People ctx={popupCtx} people={people} trips={trips} act={act} />
+        ) : view === "family" ? (
+          <FamilyView
+            teenInvitesEnabled={props.teenInvitesEnabled}
+            revision={familyRevision}
+            onLedgerChanged={refreshData}
+          />
         ) : view === "investments" ? (
           <Investments
             investments={investments}
@@ -1435,6 +1453,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 <InstallCard />
 
                 <Notices
+                  familyInvitations={familyInvitations}
                   notes={[...cycleNotes, ...notes]}
                   due={due}
                   warnings={warnings}

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { toMajor, toMinor } from "@/lib/money.mjs";
@@ -15,6 +14,7 @@ export type Supervision = {
   status: "invited" | "supervised";
   smsApproved: boolean;
   schedule: { amount: number; cadence: "weekly" | "monthly"; start: string } | null;
+  recentPaidOccurrences: string[];
   payments: Payment[];
   categories: { name: string; amount: number }[];
 };
@@ -34,6 +34,9 @@ export default function FamilySupervision({
   month,
   today,
   testEnabled,
+  onChanged,
+  onLedgerChanged,
+  onMonthChange,
 }: {
   families: Family[];
   teens: Supervision[];
@@ -41,8 +44,10 @@ export default function FamilySupervision({
   month: string;
   today: string;
   testEnabled: boolean;
+  onChanged: () => void;
+  onLedgerChanged: () => Promise<boolean>;
+  onMonthChange: (month: string) => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Payment | null>(null);
@@ -56,7 +61,7 @@ export default function FamilySupervision({
     try {
       await action();
       setStatus(success);
-      router.refresh();
+      onChanged();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not save.");
     } finally {
@@ -101,49 +106,6 @@ export default function FamilySupervision({
       {!testEnabled && teens.length === 0 && (
         <p className="text-sm text-ink-2">Teen enrollment is closed pending guardian verification.</p>
       )}
-      {testEnabled && families.length > 0 && (
-        <form
-          className={box + " grid gap-3"}
-          onSubmit={submit(
-            (data) =>
-              localEnrollment({
-                ...Object.fromEntries(data),
-                consent: data.has("consent"),
-              }),
-            "Test invitation sent.",
-            true,
-          )}
-        >
-          <h3 className="text-lg font-semibold">Invite a test teen</h3>
-          <p className="text-sm text-ink-2">Use synthetic details on this local stack.</p>
-          <label className="text-sm">
-            Family{" "}
-            <select name="family" className={input} required>
-              {families.map((family) => (
-                <option value={family.id} key={family.id}>
-                  {family.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            Display name <input name="name" className={input} maxLength={60} required />
-          </label>
-          <label className="text-sm">
-            Email <input name="email" className={input} type="email" maxLength={254} required />
-          </label>
-          <label className="text-sm">
-            Date of birth <input name="birthDate" className={input} type="date" required />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input name="consent" type="checkbox" required />
-            Record synthetic guardian consent
-          </label>
-          <button type="submit" className={button + " justify-self-start"} disabled={busy}>
-            Send test invitation
-          </button>
-        </form>
-      )}
       {testEnabled &&
         requests.map((request) => (
           <section key={request.id} className={box}>
@@ -163,10 +125,17 @@ export default function FamilySupervision({
           </section>
         ))}
       {teens.length > 0 && (
-        <form className="flex flex-wrap items-end gap-2" action="/family">
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onMonthChange(String(new FormData(event.currentTarget).get("month") ?? ""));
+          }}
+        >
           <label className="text-sm">
             Month{" "}
             <input
+              key={month}
               name="month"
               aria-label="Report month"
               type="month"
@@ -189,9 +158,8 @@ export default function FamilySupervision({
           families.find((family) => family.id === teen.familyId)?.members.filter((member) => !member.isYou) ?? [];
         const currentEdit = teen.payments.find((payment) => payment.id === editing?.id);
         const occurrence = teen.schedule ? allowanceOccurrence(teen.schedule, today) : null;
-        const paidOccurrence = Boolean(
-          occurrence && teen.payments.some((payment) => payment.scheduledFor === occurrence),
-        );
+        const paidOccurrence = occurrence !== null && teen.recentPaidOccurrences.includes(occurrence);
+        const suggestedDue = occurrence && occurrence <= today && !paidOccurrence ? occurrence : undefined;
         return (
           <section key={teen.id} className={box + " space-y-5"}>
             <header>
@@ -308,6 +276,7 @@ export default function FamilySupervision({
                     });
                     setEditing(null);
                     delete paymentIds.current[teen.id];
+                    void onLedgerChanged();
                   },
                   currentEdit ? "Payment corrected in both ledgers." : "Allowance recorded in both ledgers.",
                   !currentEdit,
@@ -350,16 +319,13 @@ export default function FamilySupervision({
                   <label className="text-sm">
                     Scheduled for (optional)
                     <input
+                      key={suggestedDue ?? "unscheduled"}
                       className={input}
                       name="due"
                       type="date"
                       min={teen.schedule.start}
                       max={today}
-                      defaultValue={
-                        occurrence && occurrence <= today && !paidOccurrence && occurrence.startsWith(month)
-                          ? occurrence
-                          : undefined
-                      }
+                      defaultValue={suggestedDue}
                     />
                   </label>
                 )}
@@ -419,6 +385,7 @@ export default function FamilySupervision({
                                   p_remove: true,
                                 });
                                 setRemovePayment(null);
+                                void onLedgerChanged();
                               }, "Payment removed from both ledgers.");
                             }}
                           >

@@ -83,6 +83,7 @@ export default defineConfig({
     env: {
       ...(process.env as Record<string, string>),
       NEXT_PUBLIC_GOOGLE_AUTH: process.env.NEXT_PUBLIC_GOOGLE_AUTH || "0",
+      SAVEFIRST_TEST_SUPERVISION: "1",
       NEXT_PUBLIC_VAPID_PUBLIC_KEY:
         process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
         "BBEdfCCaoxZYH1QRJEvSyQakrN5B1IGh6Gl-hykxHp1hqJNHlBIecNF0w-Z5vjZIGk4rBtxTR-bBXYHJ4uaWCeY",

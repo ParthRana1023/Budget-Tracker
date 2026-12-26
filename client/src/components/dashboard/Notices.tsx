@@ -8,6 +8,7 @@ import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { PILL_LIME, PILL_LINE, type RecurringItem } from "./types";
 import { setPref } from "@/lib/consent.mjs";
+import type { useFamilyInvitations } from "../family/useFamilyInvitations";
 
 const HIDDEN_KEY = "sf-notices-hidden";
 const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3";
@@ -35,6 +36,7 @@ export default function Notices({
   onRecord,
   onSkip,
   onDismiss,
+  familyInvitations,
   notes = [],
 }: {
   due: DueRow[];
@@ -44,6 +46,7 @@ export default function Notices({
   onRecord: (item: RecurringItem) => void;
   onSkip: (item: RecurringItem) => void;
   onDismiss: (key: string) => void;
+  familyInvitations: ReturnType<typeof useFamilyInvitations>;
   notes?: Note[];
 }) {
   const [open, setOpen] = useState(true);
@@ -59,9 +62,11 @@ export default function Notices({
     } catch {}
   };
 
-  const count = notes.length + due.length + warnings.length;
+  const { invitations, busy, respond } = familyInvitations;
+  const count = invitations.length + notes.length + due.length + warnings.length;
   if (!count) return null;
   const summary = [
+    invitations.length && `${invitations.length} family invitation${invitations.length === 1 ? "" : "s"}`,
     notes.map((n) => n.label).join(", "),
     due.length && `${due.length} due`,
     warnings.map((w) => (w.level === "over" ? "over limit" : "note")).join(", "),
@@ -89,6 +94,37 @@ export default function Notices({
       </div>
       {open && (
         <>
+          {invitations.map((invite) => (
+            <div key={invite.id} className={ROW}>
+              <span className={`${TAG} text-lime-text`}>Family invite</span>
+              <span className="flex min-w-0 flex-[1_1_240px] flex-col">
+                <span className="font-serif text-xl leading-[1.2] break-words">{invite.familyName}</span>
+                <span className="text-[13px] text-muted">
+                  Joining shares your display name. Your budget stays private.
+                </span>
+              </span>
+              <span className="flex gap-1.5">
+                <button
+                  type="button"
+                  className={PILL_LIME}
+                  aria-label={`Accept invitation to ${invite.familyName}`}
+                  disabled={busy}
+                  onClick={() => void respond(invite, true)}
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  className={PILL_LINE}
+                  aria-label={`Decline invitation to ${invite.familyName}`}
+                  disabled={busy}
+                  onClick={() => void respond(invite, false)}
+                >
+                  Decline
+                </button>
+              </span>
+            </div>
+          ))}
           {notes.map((n) => (
             <div key={n.key} role="status" className={ROW}>
               <span className={TAG} style={{ color: n.tone }}>

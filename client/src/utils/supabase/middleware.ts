@@ -72,7 +72,9 @@ export const updateSession = async (request: NextRequest) => {
   );
   const supervision = wasInvitedAsTeen ? await supabase.rpc("my_supervised_status") : null;
   const useTeenShell = wasInvitedAsTeen && supervision?.data !== "adult";
-  if (user && (isAuthPage || (useTeenShell && !isPublicPage && path !== "/teen" && path !== "/reset-password"))) {
+  const isTeenRoute =
+    path === "/teen" || path === "/reset-password" || (path === "/family" && supervision?.data === "supervised");
+  if (user && (isAuthPage || (useTeenShell && !isPublicPage && !isTeenRoute))) {
     const url = request.nextUrl.clone();
     url.pathname = useTeenShell ? "/teen" : "/dashboard";
     url.search = "";

@@ -46,8 +46,8 @@ export default function AboutPage() {
               "Safe to spend",
               <>
                 Start with recorded income and any money you carried into the cycle. The Dashboard accounts for savings,
-                bills, carried-over card debt, trips and logged spending. It shows what’s left for the cycle and how much
-                that gives you per day. <Link href="/">See an example on the home page.</Link>
+                bills, carried-over card debt, trips and logged spending. It shows what’s left for the cycle and how
+                much that gives you per day. <Link href="/">See an example on the home page.</Link>
               </>,
             ],
             [

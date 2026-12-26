@@ -12,6 +12,7 @@ import BankSmsCard from "@/components/settings/BankSmsCard";
 export type TeenProfile = {
   status: "adult" | "invited" | "supervised" | "suspended" | "graduation";
   name: string;
+  familyName: string | null;
   guardians: string[];
   smsApproved: boolean;
 };
@@ -117,6 +118,14 @@ export default function TeenClient({
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-7 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-serif text-5xl">{profile.name}’s budget</h1>
+        {profile.status === "supervised" && (
+          <Link
+            href="/family"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-lime-text underline"
+          >
+            Family
+          </Link>
+        )}
         <button
           type="button"
           className={button}
@@ -182,7 +191,25 @@ export default function TeenClient({
       )}
       {(profile.status === "invited" || profile.status === "supervised") && (
         <section className={box}>
-          <h2 className={heading}>What your guardians can see</h2>
+          {profile.status === "invited" && (
+            <>
+              <h2 className={heading}>Family invitation</h2>
+              <p className="mt-2 text-sm text-ink-2">
+                {profile.familyName ? (
+                  <>
+                    You’re invited to join <strong>{profile.familyName}</strong> with a supervised account.
+                  </>
+                ) : (
+                  "You’re invited to join your family with a supervised account."
+                )}
+              </p>
+            </>
+          )}
+          {profile.status === "invited" ? (
+            <h3 className="mt-4 font-semibold">What your guardians can see</h3>
+          ) : (
+            <h2 className={heading}>What your guardians can see</h2>
+          )}
           <p className="mt-2 text-sm text-ink-2">
             {profile.guardians.join(", ")} can see your spending totals by category and your allowance history.
             Individual purchases, SMS drafts, payees, notes, goals and holdings are private.
@@ -192,9 +219,14 @@ export default function TeenClient({
               type="button"
               className={button + " mt-3"}
               disabled={busy}
-              onClick={() => void run(() => rpc("accept_supervised_account"), "Supervised account accepted.")}
+              onClick={() =>
+                void run(async () => {
+                  await rpc("accept_supervised_account");
+                  router.replace("/family");
+                }, "Invitation accepted.")
+              }
             >
-              Accept supervised account
+              Accept family invitation
             </button>
           )}
         </section>

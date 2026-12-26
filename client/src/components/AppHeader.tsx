@@ -12,6 +12,7 @@ import {
   CalendarRange,
   CircleHelp,
   Download,
+  House,
   LogOut,
   MailWarning,
   MessageSquareText,
@@ -31,9 +32,10 @@ import FeedbackSheet from "./FeedbackSheet";
 import Logo from "./Logo";
 import PaletteStyle from "./PaletteStyle";
 import { Avatar } from "./settings/parts";
+import { useFamilyInvitations } from "./family/useFamilyInvitations";
 
 /** The shell's top-level views (handoff v9 §1.1; Debts since v12, after Investments). */
-export type Tab = "dashboard" | "reports" | "trips" | "investments" | "debts" | "people";
+export type Tab = "dashboard" | "reports" | "trips" | "investments" | "debts" | "people" | "family";
 export const TABS: Array<[Tab, string]> = [
   ["dashboard", "Dashboard"],
   ["reports", "Reports"],
@@ -65,14 +67,16 @@ export default function AppHeader({
   account,
   current = null,
   onTab,
+  familyInviteCount,
   inAccount = false,
   home = "/dashboard",
   signOutTo = "/login",
   children,
 }: {
   account: HeaderAccount;
-  current?: Tab | "family" | null;
+  current?: Tab | null;
   onTab?: (tab: Tab) => void;
+  familyInviteCount?: number;
   inAccount?: boolean;
   /** Where the logo goes (the landing page keeps you on it). */
   home?: string;
@@ -81,7 +85,9 @@ export default function AppHeader({
   children?: ReactNode;
 }) {
   const [signOutOpen, setSignOutOpen] = useState(false);
-  const tab = ([t, text]: [Tab | "family", string]) => {
+  const openFamily = onTab && (() => onTab("family"));
+  const { invitations } = useFamilyInvitations(account.verified && familyInviteCount === undefined);
+  const tab = ([t, text]: [Tab, string]) => {
     const props = {
       className: TAB,
       "aria-current": current === t ? ("page" as const) : undefined,
@@ -101,12 +107,12 @@ export default function AppHeader({
         {text}
       </>
     );
-    return onTab && t !== "family" ? (
+    return onTab ? (
       <button key={t} type="button" onClick={() => onTab(t)} {...props}>
         {label}
       </button>
     ) : (
-      <Link key={t} href={t === "family" ? "/family" : tabHref(t)} {...props}>
+      <Link key={t} href={tabHref(t)} {...props}>
         {label}
       </Link>
     );
@@ -132,7 +138,6 @@ export default function AppHeader({
           className={`box-border flex h-[38px] flex-none gap-0.5 rounded-full border border-line p-[3px] max-[719.98px]:hidden ${inAccount ? "max-[899.98px]:order-3" : "max-[1119.98px]:order-3"}`}
         >
           {TABS.map(tab)}
-          {tab(["family", "Family"])}
         </nav>
         {/* The line break that puts the pills on their own row at mid widths. */}
         <span
@@ -147,8 +152,11 @@ export default function AppHeader({
           <AccountMenu
             account={account}
             inAccount={inAccount}
+            inFamily={current === "family"}
             inPeople={current === "people"}
+            familyInviteCount={familyInviteCount ?? invitations.length}
             onPeople={onTab && (() => onTab("people"))}
+            onFamily={openFamily}
             onSignOut={() => setSignOutOpen(true)}
           />
         </div>
@@ -187,18 +195,24 @@ export function SignOutDialog({ open, onClose, to = "/login" }: { open: boolean;
   );
 }
 
-/** Round avatar (photo or initials) opening Account profile, Settings, Install app and Sign out. */
+/** Round avatar (photo or initials) opening the account menu. */
 function AccountMenu({
   account,
   inAccount,
+  inFamily,
   inPeople,
+  familyInviteCount,
   onPeople,
+  onFamily,
   onSignOut,
 }: {
   account: HeaderAccount;
   inAccount: boolean;
+  inFamily: boolean;
   inPeople: boolean;
+  familyInviteCount: number;
   onPeople?: () => void;
+  onFamily?: () => void;
   onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -238,7 +252,13 @@ function AccountMenu({
         ref={button}
         type="button"
         onClick={() => setOpen(!open)}
-        aria-label={account.verified ? "Account menu" : "Account menu, email not verified"}
+        aria-label={
+          familyInviteCount
+            ? `Account menu, ${familyInviteCount} pending family invitations`
+            : account.verified
+              ? "Account menu"
+              : "Account menu, email not verified"
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         className="relative flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full border border-line-2 bg-lime-soft p-0 after:absolute after:-inset-1 after:rounded-full after:content-[''] text-[13px] font-bold text-lime-text transition-shadow duration-200 hover:shadow-[0_0_0_2px_var(--bg),0_0_0_4px_var(--line-2)]"
@@ -251,6 +271,14 @@ function AccountMenu({
           aria-hidden
           className="pointer-events-none absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-bg bg-warn"
         />
+      )}
+      {familyInviteCount > 0 && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full border border-bg bg-lime px-0.5 text-[10px] font-bold text-lime-ink"
+        >
+          {familyInviteCount}
+        </span>
       )}
       {open && <div aria-hidden onClick={() => close(false)} className="fixed inset-0 z-[55]" />}
       <AnimatePresence>
@@ -311,6 +339,32 @@ function AccountMenu({
               >
                 <Users size={15} className="flex-none" aria-hidden />
                 People
+              </Link>
+            )}
+            {onFamily ? (
+              <button
+                type="button"
+                role="menuitem"
+                aria-current={inFamily ? "page" : undefined}
+                onClick={() => {
+                  close();
+                  onFamily();
+                }}
+                className={ITEM}
+              >
+                <House size={15} className="flex-none" aria-hidden />
+                Family
+              </button>
+            ) : (
+              <Link
+                role="menuitem"
+                href="/family"
+                aria-current={inFamily ? "page" : undefined}
+                onClick={() => close(false)}
+                className={ITEM}
+              >
+                <House size={15} className="flex-none" aria-hidden />
+                Family
               </Link>
             )}
             <Link role="menuitem" href="/settings" onClick={() => close(false)} className={ITEM}>

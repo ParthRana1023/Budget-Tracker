@@ -44,9 +44,12 @@ export async function POST(request: Request) {
           kind: "family_invitation",
           to: email,
           subject: "You’re invited to a family on SaveFirst",
-          text: "Sign in with this email address and open " + link + " to respond. The invitation expires in 7 days.",
+          text:
+            "Sign in with this email address to accept or decline from the Family invitation notice in SaveFirst, or review the invitation at " +
+            link +
+            ". The invitation expires in 7 days.",
           html:
-            '<p>You’re invited to join a family on SaveFirst. Sign in with this email address to respond.</p><p><a href="' +
+            '<p>You’re invited to join a family on SaveFirst. Sign in with this email address to accept or decline from your Family invitation notice.</p><p><a href="' +
             link.replace(/&/g, "&amp;").replace(/"/g, "&quot;") +
             '">View invitation</a></p><p>This invitation expires in 7 days.</p>',
         })

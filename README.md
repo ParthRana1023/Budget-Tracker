@@ -262,9 +262,11 @@ To update a project that already has data, run only the migrations it doesn't ha
 
 ### Family rollout
 
-Apply [`20270122000000_family_and_supervision.sql`](server/supabase/migrations/20270122000000_family_and_supervision.sql) to a local or staging database first. Adult Family invitations are tied to the recipient’s confirmed email. The organizer can copy the invitation link if sending email is unavailable. Joining a family shares membership details and preserves the privacy of each adult’s ledger.
+Apply the Family migrations to a local or staging database before rolling out the app. [`20270122000000_family_and_supervision.sql`](server/supabase/migrations/20270122000000_family_and_supervision.sql) sets up membership, supervision and allowances. [`20270128000000_family_completion.sql`](server/supabase/migrations/20270128000000_family_completion.sql) adds the invitation preview and keeps the current allowance’s paid status independent of the report month. Recipients sign in with their confirmed invited email to review the family name before responding. The organizer can copy the invitation link if sending email is unavailable. Joining a family shares membership details and preserves the privacy of each adult’s ledger.
 
 To exercise the supervised-account flow, set the server-only variable `SAVEFIRST_TEST_SUPERVISION=1` with a loopback Supabase URL and its local secret key. Use synthetic accounts and read Supabase’s local invite emails in Mailpit. Restart the local stack after changing the invite template or redirect allow-list. The test switch is ignored for remote Supabase URLs. Keep production teen enrollment closed until a guardian verifier, its evidence-retention policy, and enrollment recovery have been reviewed and tested.
+
+Apply [`20270129000000_family_invitation_notices.sql`](server/supabase/migrations/20270129000000_family_invitation_notices.sql) before using the shared invitation form. Adults see a pending invitation notice in SaveFirst under their confirmed email and receive an email when delivery is configured. Test teens receive a Supabase invite email. Accepting either invitation from its notice opens Family.
 
 The simulated workflow supports up to two consenting guardians. They see category totals and allowance history. Recording a payment posts teen income and a matching expense in the paying guardian’s INR ledger. Teens review optional bank drafts privately after guardian approval. Operational tests and the retention schedule remain local or staging work until approved for deployment.
 

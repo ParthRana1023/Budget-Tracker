@@ -90,11 +90,6 @@ export default function More({
       </section>
       <span className="eyebrow px-1 pt-2.5">You</span>
       <section className={CARD}>
-        <Link href="/family" className={ROW_Y}>
-          <Users size={18} aria-hidden className="flex-none text-ink-2" />
-          <span className="flex-1">Family</span>
-          {chevron}
-        </Link>
         {install.kind && (
           <button
             type="button"
