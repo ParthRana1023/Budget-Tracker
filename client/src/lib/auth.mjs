@@ -2,6 +2,17 @@
 
 export const isValidEmail = (/** @type {string} */ email) => /\S+@\S+\.\S+/.test(email.trim());
 
+export const SIGNUP_NAME_ERROR = "Enter your first and last name using 80 characters or fewer in total.";
+
+/** @param {unknown} firstName @param {unknown} lastName */
+export function signupDisplayName(firstName, lastName) {
+  if (typeof firstName !== "string" || typeof lastName !== "string") return null;
+  const first = firstName.trim();
+  const last = lastName.trim();
+  const name = `${first} ${last}`;
+  return first && last && [...name].length <= 80 && !/\p{Cc}/u.test(name) ? name : null;
+}
+
 /**
  * Sign in through the app's server route (app/api/auth/sign-in), so the attempt is kept in the
  * user's sign-in history. `secret` is the password, or the 6-digit code for method "code".

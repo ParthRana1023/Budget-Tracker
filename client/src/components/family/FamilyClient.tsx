@@ -17,15 +17,7 @@ const primary = "min-h-11 rounded-full bg-lime px-4 text-sm font-bold text-lime-
 const input = "min-h-11 w-full min-w-0 rounded-xl border border-line-2 bg-bg px-3 text-base text-ink";
 const card = "rounded-2xl border border-line bg-tile p-5 sm:p-6";
 
-export default function FamilyClient({
-  families,
-  teenInvitesEnabled,
-  onChanged,
-}: {
-  families: Family[];
-  teenInvitesEnabled: boolean;
-  onChanged: () => void;
-}) {
+export default function FamilyClient({ families, onChanged }: { families: Family[]; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [link, setLink] = useState("");
@@ -63,25 +55,18 @@ export default function FamilyClient({
   function invite(event: FormEvent<HTMLFormElement>, family: Family) {
     event.preventDefault();
     const form = event.currentTarget;
-    const fields = new FormData(form);
-    const teen = fields.get("inviteType") === "teen";
-    const email = String(fields.get("email") ?? "");
+    const email = String(new FormData(form).get("email") ?? "");
     setLink("");
     void run(async () => {
-      const response = await fetch(teen ? "/api/family/supervised" : "/api/family/invitations", {
+      const response = await fetch("/api/family/invitations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          family: family.id,
-          email,
-          ...(teen && { name: fields.get("name"), birthDate: fields.get("birthDate"), consent: fields.has("consent") }),
-        }),
+        body: JSON.stringify({ family: family.id, email }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      if (!teen) setLink(result.link);
+      setLink(result.link);
       form.reset();
-      if (teen) return "Test invitation emailed.";
       return result.sent
         ? "Invitation emailed. The recipient can also accept from their SaveFirst notice."
         : "Email wasn’t sent. The recipient can accept in SaveFirst, and you can share the link below.";
@@ -156,11 +141,10 @@ export default function FamilyClient({
               </li>
             ))}
           </ul>
-          {(family.organizer || teenInvitesEnabled) && (
+          {family.organizer && (
             <FamilyInviteForm
               family={family}
               busy={busy}
-              teenInvitesEnabled={teenInvitesEnabled}
               onInvite={(event) => invite(event, family)}
               onDisband={() => setConfirm({ family })}
             />
@@ -192,10 +176,10 @@ export default function FamilyClient({
             <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-line-2 p-3 text-sm">
               <span className="flex-1">
                 {confirm.member?.isYou
-                  ? "Leave this family? Any supervision you provide through it will end."
+                  ? "Leave this family?"
                   : confirm.member
-                    ? "Remove this member? Any supervision they provide through this family will end."
-                    : "Disband this family? Pending invites and guardian access through this family will end. Teen accounts that lose their last guardian will be suspended."}
+                    ? "Remove this member?"
+                    : "Disband this family? Pending invitations will be cancelled."}
               </span>
               <button type="button" className={button} disabled={busy} onClick={() => setConfirm(null)}>
                 Cancel
@@ -227,80 +211,38 @@ export default function FamilyClient({
 
 function FamilyInviteForm({
   family,
-  teenInvitesEnabled,
   busy,
   onInvite,
   onDisband,
 }: {
   family: Family;
-  teenInvitesEnabled: boolean;
   busy: boolean;
   onInvite: (event: FormEvent<HTMLFormElement>) => void;
   onDisband: () => void;
 }) {
-  const [inviteType, setInviteType] = useState(family.organizer ? "adult" : "teen");
-  const teen = inviteType === "teen";
   const hint = "invite-hint-" + family.id;
   return (
     <form onSubmit={onInvite} className="mt-4 grid gap-3 border-t border-line pt-4">
       <h3 className="font-semibold">Invite to family</h3>
       <p id={hint} className="text-sm text-ink-2">
-        Enter the email address of the person you want to invite. They’ll be added to the family after they accept.
+        Enter the email address of the adult you want to invite. They’ll be added to the family after they accept.
       </p>
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-        <label className="grid gap-1 text-sm font-semibold">
-          Email address
-          <input
-            className={input}
-            name="email"
-            type="email"
-            autoComplete="off"
-            aria-describedby={hint}
-            maxLength={254}
-            required
-          />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          Invite as
-          <select
-            className={input}
-            name="inviteType"
-            value={inviteType}
-            onChange={(event) => setInviteType(event.target.value)}
-            disabled={busy}
-          >
-            {family.organizer && <option value="adult">Adult</option>}
-            <option value="teen" disabled={!teenInvitesEnabled}>
-              {teenInvitesEnabled ? "Teen (test)" : "Teen (unavailable)"}
-            </option>
-          </select>
-        </label>
-      </div>
-      {teen && (
-        <>
-          <p className="text-sm text-ink-2">Use synthetic details on this local stack.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm font-semibold">
-              Display name
-              <input name="name" className={input} maxLength={60} required />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold">
-              Date of birth
-              <input name="birthDate" className={input} type="date" required />
-            </label>
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input name="consent" type="checkbox" required />
-            Record synthetic guardian consent
-          </label>
-        </>
-      )}
+      <label className="grid gap-1 text-sm font-semibold">
+        Email address
+        <input
+          className={input}
+          name="email"
+          type="email"
+          autoComplete="off"
+          aria-describedby={hint}
+          maxLength={254}
+          required
+        />
+      </label>
       <div className="flex items-center justify-between gap-2">
-        {family.organizer && (
-          <button type="button" className={button + " max-[380px]:px-3"} disabled={busy} onClick={onDisband}>
-            Disband family
-          </button>
-        )}
+        <button type="button" className={button + " max-[380px]:px-3"} disabled={busy} onClick={onDisband}>
+          Disband family
+        </button>
         <button type="submit" className={primary + " ml-auto max-[380px]:px-3"} disabled={busy}>
           Send invitation
         </button>

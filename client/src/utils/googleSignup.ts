@@ -20,11 +20,13 @@ export function makeGoogleSignup() {
 }
 
 export function googleSignupState(cookie: string | undefined, state: string | null) {
-  const [expected, verifier, nonce, extra] = cookie?.split(".") ?? [];
+  const [expected, verifier, nonce, encodedName, extra] = cookie?.split(".") ?? [];
   const valid = (value?: string | null): value is string => Boolean(value && /^[\w-]{43}$/.test(value));
   if (extra !== undefined || !valid(expected) || !valid(verifier) || !valid(nonce) || !valid(state)) return null;
   if (!timingSafeEqual(Buffer.from(expected), Buffer.from(state))) return null;
-  return { verifier, nonce };
+  if (encodedName !== undefined && !/^[\w-]{1,428}$/.test(encodedName)) return null;
+  const displayName = encodedName ? Buffer.from(encodedName, "base64url").toString("utf8") : null;
+  return { verifier, nonce, displayName };
 }
 
 export function googleSignupAuthorization(

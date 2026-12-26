@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authErrorFor, errorFromQuery, isValidEmail, passwordScore } from "./auth.mjs";
+import { authErrorFor, errorFromQuery, isValidEmail, passwordScore, signupDisplayName } from "./auth.mjs";
 
 test("password score drives the 4-segment meter", () => {
   assert.equal(passwordScore(""), 0);
@@ -15,6 +15,15 @@ test("email check", () => {
   assert.ok(isValidEmail(" you@example.com "));
   assert.ok(!isValidEmail("you@example"));
   assert.ok(!isValidEmail(""));
+});
+
+test("signup names require both parts and fit the profile display name", () => {
+  assert.equal(signupDisplayName("  Élodie  ", "  O’Neill-Rao  "), "Élodie O’Neill-Rao");
+  assert.equal(signupDisplayName("Asha", " "), null);
+  assert.equal(signupDisplayName(undefined, "Rao"), null);
+  assert.equal(signupDisplayName("Asha", "Rao\nPatel"), null);
+  assert.equal(signupDisplayName("A".repeat(78), "B")?.length, 80);
+  assert.equal(signupDisplayName("A".repeat(79), "B"), null);
 });
 
 test("Supabase errors map to the handoff's wording and actions", () => {

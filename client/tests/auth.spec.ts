@@ -16,7 +16,6 @@ test.describe("Authentication and Landing Flow", () => {
         });
 
       await page.goto("/signup");
-      await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
       await page.locator("#signup-password").fill("ExamplePass123!");
       await page.locator("#signup-confirm-password").fill("ExamplePass123!");
       await expect(page.locator("#signup-submit-btn")).toBeInViewport();
@@ -166,10 +165,9 @@ test.describe("Authentication and Landing Flow", () => {
   test("navigation to signup page works and form elements exist", async ({ page }) => {
     await page.goto("/signup");
     await expect(page.getByRole("heading", { name: /Create your account/ })).toBeVisible();
-    await page.getByRole("radio", { name: /I’m under 18/ }).check();
-    await expect(page.getByText(/require a verified parent or guardian/)).toBeVisible();
-    await expect(page.locator("#signup-email")).toHaveCount(0);
-    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    await expect(page.getByLabel("First name")).toHaveAttribute("autocomplete", "given-name");
+    await expect(page.getByLabel("Last name")).toHaveAttribute("autocomplete", "family-name");
+    await expect(page.getByRole("checkbox", { name: "I’m 18 or older", exact: true })).not.toBeChecked();
     await expect(page.locator("#signup-email")).toBeVisible();
     await expect(page.locator("#signup-password")).toBeVisible();
     await expect(page.locator("#signup-confirm-password")).toBeVisible();
@@ -202,30 +200,33 @@ test.describe("Authentication and Landing Flow", () => {
         });
         await expect(google).toBeEnabled();
         await google.click();
-        const confirmation = page.getByRole("dialog", { name: "Before you continue" });
-        await expect(confirmation.getByText(/confirm you’re 18 or older/)).toBeVisible();
-        await expect(confirmation.getByRole("link", { name: "Terms of service" })).toHaveAttribute("href", "/terms");
-        await expect(confirmation.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
-        await confirmation.getByRole("button", { name: "Cancel" }).click();
-        await expect(google).toBeFocused();
+        await expect(page.getByRole("alert").filter({ hasText: "Confirm that you’re 18 or older" })).toBeVisible();
         expect(starts).toEqual([]);
 
+        await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
         await google.click();
-        await confirmation.getByRole("button", { name: "Agree and continue" }).click();
-        await expect(confirmation.getByText("Google is temporarily unavailable.")).toBeVisible();
-        expect(starts).toEqual([{ adultDeclared: true, acceptedTerms: true }]);
-        await confirmation.getByRole("button", { name: "Cancel" }).click();
+        await expect(page.getByRole("alert").filter({ hasText: "Accept the terms" })).toBeVisible();
+        expect(starts).toEqual([]);
+
+        await page.getByRole("checkbox", { name: /I agree to the Terms of service/ }).check();
+        await google.click();
+        await expect(page.getByRole("alert").filter({ hasText: "Enter your first and last name" })).toBeVisible();
+        expect(starts).toEqual([]);
+
+        await page.getByLabel("First name").fill("Asha");
+        await page.getByLabel("Last name").fill("Rao");
+        await google.click();
+        await expect(page.getByRole("alert").filter({ hasText: "Google is temporarily unavailable." })).toBeVisible();
+        expect(starts).toEqual([{ firstName: "Asha", lastName: "Rao", adultDeclared: true, acceptedTerms: true }]);
       }
-      await page.getByRole("radio", { name: /I’m under 18/ }).check();
-      await expect(google).toHaveCount(0);
     }
   });
 
-  test("site measurement remains a separate choice outside signup", async ({ page }) => {
+  test("site measurement remains a separate choice outside signup", async ({ page, context }) => {
     await page.goto("/signup");
-    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
     const storedChoice = () => page.evaluate(() => sessionStorage.getItem("sf-site-measurement"));
-    await expect(page.getByRole("checkbox")).toHaveCount(1);
+    await expect(page.getByRole("checkbox")).toHaveCount(2);
     await expect(page.getByRole("checkbox", { name: /I agree to the Terms of service/ })).not.toBeChecked();
     expect(await storedChoice()).toBeNull();
 
@@ -233,11 +234,9 @@ test.describe("Authentication and Landing Flow", () => {
     await page.getByRole("button", { name: "I’m 18 or older and allow site measurement" }).click();
     expect(await storedChoice()).toMatch(/^v1\.\d{13}$/);
     await page.goto("/signup");
-    await page.getByRole("radio", { name: /I’m under 18/ }).check();
-    expect(await storedChoice()).toBeNull();
-
-    await page.goto("/cookies");
-    await page.getByRole("button", { name: "I’m 18 or older and allow site measurement" }).click();
+    await expect(page.getByRole("checkbox", { name: "I’m 18 or older", exact: true })).not.toBeChecked();
+    expect(await storedChoice()).toMatch(/^v1\.\d{13}$/);
+    await context.clearCookies({ name: "sf_consent" });
     await page.goto("/");
     const banner = page.getByRole("region", { name: "Cookies and storage" });
     await banner.getByRole("button", { name: "Customize" }).click();
@@ -248,9 +247,50 @@ test.describe("Authentication and Landing Flow", () => {
     expect(await storedChoice()).toBeNull();
   });
 
+  test("email signup requires both acknowledgements before calling the server", async ({ page }) => {
+    const signups: unknown[] = [];
+    await page.route("**/api/auth/sign-up", async (route) => {
+      signups.push(route.request().postDataJSON());
+      await route.fulfill({ json: { signedIn: false } });
+    });
+    await page.goto("/signup");
+    await page.locator("#signup-email").fill("adult@example.com");
+    await page.locator("#signup-password").fill("ExamplePass123!");
+    await page.locator("#signup-confirm-password").fill("ExamplePass123!");
+
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Confirm that you’re 18 or older" })).toBeVisible();
+    expect(signups).toEqual([]);
+
+    await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Accept the terms" })).toBeVisible();
+    expect(signups).toEqual([]);
+
+    await page.getByRole("checkbox", { name: /I agree to the Terms of service/ }).check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Enter your first and last name" })).toBeVisible();
+    expect(signups).toEqual([]);
+
+    await page.getByLabel("First name").fill("Asha");
+    await page.getByLabel("Last name").fill("Rao");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/verify\?email=adult%40example\.com$/);
+    expect(signups).toEqual([
+      {
+        firstName: "Asha",
+        lastName: "Rao",
+        email: "adult@example.com",
+        password: "ExamplePass123!",
+        adultDeclared: true,
+        acceptedTerms: true,
+      },
+    ]);
+  });
+
   test("signup checks the two passwords match before calling the server", async ({ page }) => {
     await page.goto("/signup");
-    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
     await page.fill("#signup-email", "testuser@example.com");
     await page.fill("#signup-password", "password123");
     await page.fill("#signup-confirm-password", "passwordXYZ");

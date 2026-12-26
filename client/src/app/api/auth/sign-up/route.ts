@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isValidEmail } from "@/lib/auth.mjs";
+import { isValidEmail, signupDisplayName, SIGNUP_NAME_ERROR } from "@/lib/auth.mjs";
 import { POLICY_VERSION, TERMS_VERSION } from "@/lib/policy.mjs";
 import { botRejectionMessage, botRejectionStatus } from "@/utils/botProtection";
 import { createClient } from "@/utils/supabase/server";
@@ -28,6 +28,8 @@ export async function POST(request: Request) {
       { status: 400, headers },
     );
   }
+  const displayName = signupDisplayName(body.firstName, body.lastName);
+  if (!displayName) return NextResponse.json({ error: { message: SIGNUP_NAME_ERROR } }, { status: 400, headers });
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -35,7 +37,12 @@ export async function POST(request: Request) {
     password,
     options: {
       emailRedirectTo: new URL("/auth/confirm?next=/dashboard", origin).href,
-      data: { adult_declared: true, policy_version: POLICY_VERSION, terms_version: TERMS_VERSION },
+      data: {
+        adult_declared: true,
+        policy_version: POLICY_VERSION,
+        terms_version: TERMS_VERSION,
+        display_name: displayName,
+      },
     },
   });
   if (error) {

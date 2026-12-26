@@ -212,7 +212,6 @@ interface DashboardClientProps {
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
   initialAdd?: boolean;
   googleAvatarOffer?: boolean;
-  teenInvitesEnabled: boolean;
 }
 
 export default function DashboardClient(props: DashboardClientProps) {
@@ -1356,11 +1355,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         ) : view === "people" ? (
           <People ctx={popupCtx} people={people} trips={trips} act={act} />
         ) : view === "family" ? (
-          <FamilyView
-            teenInvitesEnabled={props.teenInvitesEnabled}
-            revision={familyRevision}
-            onLedgerChanged={refreshData}
-          />
+          <FamilyView revision={familyRevision} />
         ) : view === "investments" ? (
           <Investments
             investments={investments}

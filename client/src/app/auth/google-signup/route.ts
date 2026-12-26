@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { log } from "@/lib/log.mjs";
+import { signupDisplayName, SIGNUP_NAME_ERROR } from "@/lib/auth.mjs";
 import { POLICY_VERSION, TERMS_VERSION } from "@/lib/policy.mjs";
 import { appUrl } from "@/utils/email";
 import { GOOGLE_AVATAR_OFFER, googleAvatarUrl } from "@/utils/googleAvatar";
@@ -47,12 +48,15 @@ export async function POST(request: NextRequest) {
       { status: 400, headers: noStore },
     );
   }
+  const displayName = signupDisplayName(body.firstName, body.lastName);
+  if (!displayName) return NextResponse.json({ error: SIGNUP_NAME_ERROR }, { status: 400, headers: noStore });
   const signup = makeGoogleSignup();
   const response = NextResponse.json(
     { url: googleSignupAuthorization(credentials.id, callback, signup).href },
     { headers: noStore },
   );
-  response.cookies.set(GOOGLE_SIGNUP_COOKIE, [signup.state, signup.verifier, signup.nonce].join("."), {
+  const encodedName = Buffer.from(displayName, "utf8").toString("base64url");
+  response.cookies.set(GOOGLE_SIGNUP_COOKIE, [signup.state, signup.verifier, signup.nonce, encodedName].join("."), {
     httpOnly: true,
     secure: callback.protocol === "https:",
     sameSite: "lax",
@@ -108,6 +112,7 @@ export async function GET(request: NextRequest) {
       p_email: identity.email,
       p_terms_version: TERMS_VERSION,
       p_policy_version: POLICY_VERSION,
+      ...(state.displayName === null ? {} : { p_display_name: state.displayName }),
     });
     if (intent.error || !intent.data) return fail("google_signup_unavailable", stage, { code: intent.error?.code });
     stage = "supabase_session";

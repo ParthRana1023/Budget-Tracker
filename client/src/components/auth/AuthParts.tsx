@@ -385,7 +385,6 @@ export function GoogleButton({
       onClick={go}
       disabled={disabled || opening}
       aria-describedby={describedBy}
-      aria-haspopup={onSignup ? "dialog" : undefined}
       className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-2 bg-transparent px-2.5 py-1.5 text-sm leading-tight font-semibold transition-[border-color,transform] duration-200 hover:border-ink-2 active:scale-[.98] disabled:opacity-50"
     >
       <svg aria-hidden className="shrink-0" width="16" height="16" viewBox="0 0 48 48">

@@ -6,8 +6,6 @@ import { cookies } from "next/headers";
 import DashboardClient, { type View } from "@/components/DashboardClient";
 import { viewParam } from "@/components/shellView";
 import { GOOGLE_AVATAR_OFFER, googleAvatarUrl } from "@/utils/googleAvatar";
-import { localSupervisedEnrollment } from "@/lib/localSupervision";
-import type { User } from "@supabase/supabase-js";
 
 export type DashboardPageProps = { searchParams: Promise<{ [key: string]: string | string[] | undefined }> };
 
@@ -15,14 +13,12 @@ export type DashboardPageProps = { searchParams: Promise<{ [key: string]: string
  * Loads everything the Dashboard shows. /dashboard, the shell views and the phone pages (/ledger,
  * /more, /bills, /budgets, /goals) all render it; `page` picks which one opens.
  */
-export async function renderDashboard(
-  { searchParams }: DashboardPageProps,
-  page?: View,
-  account?: { supabase: Awaited<ReturnType<typeof createClient>>; user: User },
-) {
+export async function renderDashboard({ searchParams }: DashboardPageProps, page?: View) {
   const { view, add } = await searchParams;
-  const supabase = account?.supabase ?? (await createClient());
-  const user = account?.user ?? (await supabase.auth.getUser()).data.user;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     redirect("/login");
@@ -135,7 +131,6 @@ export async function renderDashboard(
       initialForecastDismissals={dismissals.data ?? []}
       initialView={page ?? viewParam(view)}
       initialAdd={add === "expense"}
-      teenInvitesEnabled={localSupervisedEnrollment()}
       googleAvatarOffer={
         !settings?.avatar_url &&
         (await cookies()).get(GOOGLE_AVATAR_OFFER)?.value === user.id &&

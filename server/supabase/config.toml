@@ -259,10 +259,6 @@ content_path = "./supabase/templates/magic_link.html"
 subject = "Reset your SaveFirst password"
 content_path = "./supabase/templates/recovery.html"
 
-[auth.email.template.invite]
-subject = "Your supervised SaveFirst account invitation"
-content_path = "./supabase/templates/invite.html"
-
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

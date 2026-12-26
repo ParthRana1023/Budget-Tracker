@@ -10,18 +10,19 @@ const latest = RELEASES[0];
 test.describe("Policy acceptance and notices", () => {
   test("email sign-up shows the agreement line and records the policy version", async ({ page }) => {
     await page.goto("/signup");
-    await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+    await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
     await expect(page.getByRole("checkbox", { name: /I agree to the Terms of service/ })).not.toBeChecked();
     await expect(page.getByRole("link", { name: "Terms of service" })).toHaveAttribute("href", "/terms");
     const email = await signUpFreshUser(page);
     const { admin, userId } = await asAdmin(email);
     const { data } = await admin
       .from("user_settings")
-      .select("policy_version, policy_accepted_at")
+      .select("policy_version, policy_accepted_at, display_name")
       .eq("user_id", userId)
       .single();
     expect(data?.policy_version).toBe(POLICY_VERSION);
     expect(data?.policy_accepted_at).toBeTruthy();
+    expect(data?.display_name).toBe("Test User");
   });
 
   test("a new account sees no notice", async ({ page }) => {

@@ -50,10 +50,10 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>Your account.</strong> Your email address and password, which our sign-in provider stores hashed so
-            we can’t read it. If you use Google, we get your Google email and account ID instead. Your name and profile
-            photo, if you add them. Google may also share your profile details when you sign in. If you choose to use
-            your Google photo, we save a private copy as your SaveFirst avatar. Which version of the Terms and this
-            policy you accepted, and when.
+            we can’t read it. If you use Google, we get your Google email and account ID instead. We also store the name
+            you enter when registering and a profile photo if you add one. Google may share your profile details when
+            you sign in. If you choose to use your Google photo, we save a private copy as your SaveFirst avatar. Which
+            version of the Terms and this policy you accepted, and when.
           </li>
           <li>
             <strong>What you enter.</strong> Income, expenses, payees, categories, bills, savings goals, payment methods

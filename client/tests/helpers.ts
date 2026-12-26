@@ -19,7 +19,9 @@ export async function signUpFreshUser(page: Page): Promise<string> {
   const password = "e2e-password-123";
 
   await page.goto("/signup");
-  await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
+  await page.getByLabel("First name").fill("Test");
+  await page.getByLabel("Last name").fill("User");
+  await page.getByRole("checkbox", { name: "I’m 18 or older", exact: true }).check();
   await page.fill("#signup-email", email);
   await page.fill("#signup-password", password);
   await page.fill("#signup-confirm-password", password);
