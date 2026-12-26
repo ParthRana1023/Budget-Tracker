@@ -207,6 +207,7 @@ interface DashboardClientProps {
   initialView?: View;
   /** Opens Log expense on arrival (/dashboard?add=expense, the installed app's shortcut). */
   initialAdd?: boolean;
+  googleAvatarOffer?: boolean;
 }
 
 export default function DashboardClient(props: DashboardClientProps) {
@@ -1718,7 +1719,12 @@ export default function DashboardClient(props: DashboardClientProps) {
         )}
         <CookieBanner nav />
         {settings && (
-          <AppNotices policyVersion={settings.policy_version} policyAcceptedAt={settings.policy_accepted_at} />
+          <AppNotices
+            policyVersion={settings.policy_version}
+            policyAcceptedAt={settings.policy_accepted_at}
+            googleAvatarOffer={view === "dashboard" && props.googleAvatarOffer && !settings.avatar_url}
+            onAvatarSaved={(url) => setSettings((current) => current && { ...current, avatar_url: url })}
+          />
         )}
         <BottomNav
           current={NAV_TAB[view]}

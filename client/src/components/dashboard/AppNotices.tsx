@@ -1,6 +1,6 @@
 "use client";
 
-// Dashboard notice card (design handoff v11, App Notices): a policy update, else what's new
+// Dashboard notice card: policy updates, account setup and what's new
 // (lib/appNotices.mjs picks). Bottom right on wide screens, above the tab bar on phones. Waits
 // for the cookie banner to be answered so the two never stack. Reading or dismissing the policy
 // notice records acceptance (accept_policy): the notice says continuing means agreeing.
@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { ShieldCheck, Sparkles, X } from "lucide-react";
+import { ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { CONSENT_EVENT, parseConsent, prefsAllowed, setPref } from "@/lib/consent.mjs";
 import { RELEASES } from "@/lib/changelog.mjs";
@@ -16,13 +16,14 @@ import { POLICY_VERSION, VERSION_SEEN_KEY, longDate, pickNotice, shortDate } fro
 import { POLICY_POINTS } from "@/lib/policy.mjs";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
+import { googleAvatarAction } from "@/lib/settings.mjs";
 
-type Which = "policy" | "news";
+type Which = "policy" | "news" | "google-avatar";
 
 const latest = RELEASES[0];
 const NOTICES: Record<
   Which,
-  { eyebrow: string; title: string; points: string[]; foot?: string; cta: string; href: string; secondary: string }
+  { eyebrow: string; title: string; points: string[]; foot?: string; cta: string; href?: string; secondary: string }
 > = {
   policy: {
     eyebrow: `Policy update · ${shortDate(POLICY_VERSION)}`,
@@ -41,18 +42,32 @@ const NOTICES: Record<
     href: "/whats-new",
     secondary: "Dismiss",
   },
+  "google-avatar": {
+    eyebrow: "Your profile",
+    title: "Add your Google photo?",
+    points: ["Save a private copy of your Google profile photo as your SaveFirst avatar."],
+    cta: "Use Google photo",
+    secondary: "Skip",
+  },
 };
 
 export default function AppNotices({
   policyVersion,
   policyAcceptedAt,
+  googleAvatarOffer,
+  onAvatarSaved,
 }: {
   policyVersion?: string | null;
   policyAcceptedAt?: string | null;
+  googleAvatarOffer?: boolean;
+  onAvatarSaved?: (url: string) => void;
 }) {
   const [accepted, setAccepted] = useState<string | null>(policyVersion ?? null);
   const [which, setWhich] = useState<Which | null>(null);
   const [shown, setShown] = useState(false);
+  const [avatarHandled, setAvatarHandled] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,12 +78,13 @@ export default function AppNotices({
       try {
         seen = localStorage.getItem(VERSION_SEEN_KEY);
       } catch {}
-      const next = pickNotice({
+      const generalNotice = pickNotice({
         policyVersion: accepted,
         acceptedOn: policyAcceptedAt ? toLocalDateString(new Date(policyAcceptedAt)) : null,
         seenRelease: seen,
         prefs: prefsAllowed(document.cookie),
       });
+      const next = generalNotice !== "policy" && googleAvatarOffer && !avatarHandled ? "google-avatar" : generalNotice;
       setWhich(next);
       clearTimeout(timer);
       if (next) timer = setTimeout(() => setShown(true), 600);
@@ -79,10 +95,25 @@ export default function AppNotices({
       clearTimeout(timer);
       window.removeEventListener(CONSENT_EVENT, pick);
     };
-  }, [accepted, policyAcceptedAt]);
+  }, [accepted, policyAcceptedAt, googleAvatarOffer, avatarHandled]);
 
   if (!which) return null;
   const n = NOTICES[which];
+  const finishAvatarOffer = async (action: "use_offer" | "dismiss") => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      const { url } = await googleAvatarAction(action);
+      setShown(false);
+      setAvatarHandled(true);
+      if (url) onAvatarSaved?.(url);
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : "Try again in a moment.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   const markSeen = () => {
     if (which === "news") return setPref(VERSION_SEEN_KEY, latest.id);
@@ -93,6 +124,7 @@ export default function AppNotices({
       });
   };
   const dismiss = () => {
+    if (which === "google-avatar") return void finishAvatarOffer("dismiss");
     markSeen();
     setShown(false);
     // After the slide-out, the next notice (what's new after a policy update) gets its turn.
@@ -119,12 +151,19 @@ export default function AppNotices({
             which === "policy" ? "bg-tile-2 text-ink-2" : "bg-lime text-lime-ink",
           )}
         >
-          {which === "policy" ? <ShieldCheck size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />}
+          {which === "policy" ? (
+            <ShieldCheck size={14} aria-hidden />
+          ) : which === "google-avatar" ? (
+            <UserRound size={14} aria-hidden />
+          ) : (
+            <Sparkles size={14} aria-hidden />
+          )}
         </span>
         <span className="eyebrow flex-1">{n.eyebrow}</span>
         <button
           type="button"
           onClick={dismiss}
+          disabled={avatarBusy}
           aria-label="Dismiss"
           className="flex size-8 flex-none cursor-pointer items-center justify-center rounded-full text-muted hover:bg-tile-2 hover:text-ink"
         >
@@ -142,17 +181,34 @@ export default function AppNotices({
         ))}
       </ul>
       {n.foot && <span className="text-[12px] text-pretty text-muted">{n.foot}</span>}
+      {which === "google-avatar" && avatarError && (
+        <span role="alert" className="text-[13px] text-danger">
+          {avatarError}
+        </span>
+      )}
       <div className="flex flex-wrap gap-2 pt-0.5">
-        <Link
-          href={n.href}
-          onClick={markSeen}
-          className="flex h-10 items-center rounded-full bg-lime px-[18px] text-[13px] font-bold text-lime-ink hover:text-lime-ink"
-        >
-          {n.cta}
-        </Link>
+        {n.href ? (
+          <Link
+            href={n.href}
+            onClick={markSeen}
+            className="flex h-10 items-center rounded-full bg-lime px-[18px] text-[13px] font-bold text-lime-ink hover:text-lime-ink"
+          >
+            {n.cta}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void finishAvatarOffer("use_offer")}
+            disabled={avatarBusy}
+            className="h-10 cursor-pointer rounded-full border-0 bg-lime px-[18px] text-[13px] font-bold text-lime-ink disabled:opacity-60"
+          >
+            {avatarBusy ? "Saving…" : n.cta}
+          </button>
+        )}
         <button
           type="button"
           onClick={dismiss}
+          disabled={avatarBusy}
           className="h-10 cursor-pointer rounded-full border border-line-2 bg-transparent px-4 text-[13px] font-semibold text-ink hover:border-ink-2"
         >
           {n.secondary}

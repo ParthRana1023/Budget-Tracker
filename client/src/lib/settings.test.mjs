@@ -35,14 +35,22 @@ test("existing income entries hide only the generated prefix", async () => {
 /** Records rpc and storage calls; serves `rows` in pages for from("transactions"). */
 function fakeSupabase({ rows = [], rpcError = null, files = [], listError = null } = {}) {
   const calls = [];
+  const storedFiles = new Set(files);
   return {
     calls,
     rpc: async (name, args) => (calls.push([name, args]), { error: rpcError }),
     auth: { signOut: async () => calls.push(["signOut"]) },
     storage: {
       from: () => ({
-        list: async (dir) => (calls.push(["list", dir]), { data: files.map((name) => ({ name })), error: listError }),
-        remove: async (paths) => (calls.push(["remove", paths]), { error: null }),
+        list: async (dir) => (
+          calls.push(["list", dir]),
+          { data: [...storedFiles].map((name) => ({ name })), error: listError }
+        ),
+        remove: async (paths) => {
+          calls.push(["remove", paths]);
+          const data = paths.map((path) => path.split("/").at(-1)).filter((name) => storedFiles.delete(name));
+          return { data, error: null };
+        },
       }),
     },
     from: () => {
@@ -187,6 +195,7 @@ test("deleteAccount removes the photo first and signs out only after the account
   assert.deepEqual(ok.calls, [
     ["list", "u1"],
     ["remove", ["u1/1.png"]],
+    ["list", "u1"],
     ["delete_my_account", { p_reason: "effort" }],
     ["signOut"],
   ]);

@@ -2,8 +2,10 @@ import { createClient } from "@/utils/supabase/server";
 import { errorFields, log } from "@/lib/log.mjs";
 import { fetchAllTransactions, SETTINGS_SELECT } from "@/lib/settings.mjs";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import DashboardClient, { type View } from "@/components/DashboardClient";
 import { viewParam } from "@/components/shellView";
+import { GOOGLE_AVATAR_OFFER, googleAvatarUrl } from "@/utils/googleAvatar";
 
 export type DashboardPageProps = { searchParams: Promise<{ [key: string]: string | string[] | undefined }> };
 
@@ -130,6 +132,11 @@ export async function renderDashboard({ searchParams }: DashboardPageProps, page
       initialForecastDismissals={dismissals.data ?? []}
       initialView={page ?? viewParam(view)}
       initialAdd={add === "expense"}
+      googleAvatarOffer={
+        !settings?.avatar_url &&
+        (await cookies()).get(GOOGLE_AVATAR_OFFER)?.value === user.id &&
+        Boolean(googleAvatarUrl(user.identities))
+      }
     />
   );
 }

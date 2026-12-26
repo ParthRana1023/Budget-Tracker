@@ -192,10 +192,30 @@ test.describe("Authentication and Landing Flow", () => {
       await page.goto("/signup");
       const google = page.getByRole("button", { name: "Sign up with Google" });
       await expect(google).toBeVisible();
-      await expect(google).toBeDisabled();
-      await page.getByRole("radio", { name: /Yes, I’m 18 or older/ }).check();
-      await expect(google).toBeVisible();
-      await expect(google).toBeDisabled();
+      if (await page.getByText("Google signup is unavailable. Use email instead.").isVisible()) {
+        await expect(google).toBeDisabled();
+      } else {
+        const starts: unknown[] = [];
+        await page.route("**/auth/google-signup", async (route) => {
+          starts.push(route.request().postDataJSON());
+          await route.fulfill({ status: 503, json: { error: "Google is temporarily unavailable." } });
+        });
+        await expect(google).toBeEnabled();
+        await google.click();
+        const confirmation = page.getByRole("dialog", { name: "Before you continue" });
+        await expect(confirmation.getByText(/confirm you’re 18 or older/)).toBeVisible();
+        await expect(confirmation.getByRole("link", { name: "Terms of service" })).toHaveAttribute("href", "/terms");
+        await expect(confirmation.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+        await confirmation.getByRole("button", { name: "Cancel" }).click();
+        await expect(google).toBeFocused();
+        expect(starts).toEqual([]);
+
+        await google.click();
+        await confirmation.getByRole("button", { name: "Agree and continue" }).click();
+        await expect(confirmation.getByText("Google is temporarily unavailable.")).toBeVisible();
+        expect(starts).toEqual([{ adultDeclared: true, acceptedTerms: true }]);
+        await confirmation.getByRole("button", { name: "Cancel" }).click();
+      }
       await page.getByRole("radio", { name: /I’m under 18/ }).check();
       await expect(google).toHaveCount(0);
     }

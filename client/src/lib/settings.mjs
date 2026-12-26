@@ -240,9 +240,10 @@ export async function removeAvatarFiles(supabase, userId) {
 /**
  * Upload a new profile photo, save its storage path, then remove the old file.
  * @param {any} supabase @param {string} userId @param {File} file
+ * @param {{ onlyIfEmpty?: boolean }} [options]
  * @returns {Promise<{ url: string | null, error: any }>}
  */
-export async function uploadAvatar(supabase, userId, file) {
+export async function uploadAvatar(supabase, userId, file, { onlyIfEmpty = false } = {}) {
   const problem = avatarProblem(file);
   if (problem) return { url: null, error: { message: problem } };
   const { data: settings, error } = await supabase
@@ -251,15 +252,29 @@ export async function uploadAvatar(supabase, userId, file) {
     .eq("user_id", userId)
     .single();
   if (error) return { url: null, error };
+  if (onlyIfEmpty && settings?.avatar_url) return { url: settings.avatar_url, error: null };
   const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[file.type];
   const path = `${userId}/${crypto.randomUUID()}.${ext}`;
   const store = supabase.storage.from("avatars");
   const up = await store.upload(path, file, { contentType: file.type, cacheControl: "0", upsert: false });
   if (up.error) return { url: null, error: up.error };
-  const saved = await savePreferences(supabase, { avatar_url: path });
+  const saved = onlyIfEmpty
+    ? await supabase
+        .from("user_settings")
+        .update({ avatar_url: path, updated_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .is("avatar_url", null)
+        .select("avatar_url")
+        .maybeSingle()
+    : await savePreferences(supabase, { avatar_url: path });
   if (saved.error) {
     await store.remove([path]);
     return { url: null, error: saved.error };
+  }
+  if (onlyIfEmpty && !saved.data) {
+    await store.remove([path]);
+    const latest = await supabase.from("user_settings").select("avatar_url").eq("user_id", userId).single();
+    return { url: latest.data?.avatar_url ?? null, error: latest.error };
   }
   // Only remove the photo this request replaced. Another upload may already be in progress.
   const previous = settings?.avatar_url;
@@ -271,6 +286,20 @@ export async function uploadAvatar(supabase, userId, file) {
 export async function removeAvatar(supabase, userId) {
   const { error } = await savePreferences(supabase, { avatar_url: null });
   return error ? { error } : removeAvatarFiles(supabase, userId);
+}
+
+/** @param {"import" | "use_offer" | "dismiss"} action @returns {Promise<{ url?: string }>} */
+export async function googleAvatarAction(action) {
+  const response = await fetch("/api/account/avatar/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || (action !== "dismiss" && typeof result?.url !== "string")) {
+    throw new Error(result?.error || "We couldn’t update your profile photo. Try again.");
+  }
+  return result ?? {};
 }
 
 /**

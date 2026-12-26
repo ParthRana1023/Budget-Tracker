@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { log } from "@/lib/log.mjs";
 import { POLICY_VERSION, TERMS_VERSION } from "@/lib/policy.mjs";
 import { appUrl } from "@/utils/email";
+import { GOOGLE_AVATAR_OFFER, googleAvatarUrl } from "@/utils/googleAvatar";
 import {
   GOOGLE_SIGNUP_COOKIE,
   GOOGLE_SIGNUP_PATH,
@@ -112,6 +113,7 @@ export async function GET(request: NextRequest) {
     stage = "supabase_session";
     try {
       const supabase = await createClient();
+      const signupStartedAt = Date.now();
       const { data, error } = await supabase.auth.signInWithIdToken({
         provider: "google",
         token,
@@ -139,6 +141,16 @@ export async function GET(request: NextRequest) {
       const response = NextResponse.redirect(new URL("/dashboard", callback.origin));
       for (const [name, value] of Object.entries(noStore)) response.headers.set(name, value);
       response.cookies.set(GOOGLE_SIGNUP_COOKIE, "", { path: GOOGLE_SIGNUP_PATH, maxAge: 0 });
+      // Signup also works for an existing Google account. Offer a photo only if this exchange just created it.
+      if (Date.parse(data.user.created_at) >= signupStartedAt - 5000 && googleAvatarUrl(data.user.identities)) {
+        response.cookies.set(GOOGLE_AVATAR_OFFER, data.user.id, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: callback.protocol === "https:",
+          path: "/",
+          maxAge: 7 * 24 * 60 * 60,
+        });
+      }
       return response;
     } finally {
       try {

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { authErrorFor, isValidEmail } from "@/lib/auth.mjs";
 import { setMeasurementChoice } from "@/lib/siteMeasurement.mjs";
+import Dialog from "@/components/ui/Dialog";
 import {
   AuthAlert,
   AuthHeading,
@@ -57,22 +58,28 @@ export default function SignupForm({
   const [error, setError] = useState<AuthError | null>(googleError ? { message: googleError } : null);
   const [age, setAge] = useState<"" | "adult" | "child">("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [confirmGoogle, setConfirmGoogle] = useState(false);
   const [openingGoogle, setOpeningGoogle] = useState(false);
+  const [googleSignupError, setGoogleSignupError] = useState<string | null>(null);
 
   const startGoogleSignup = async () => {
-    if (age !== "adult" || !acceptedTerms) throw new Error("Accept the terms to sign up with Google.");
-    setError(null);
-    const response = await fetch("/auth/google-signup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adultDeclared: true, acceptedTerms: true }),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result?.url) {
-      throw new Error(result?.error || "Couldn’t open Google signup. Try again or sign up with email.");
+    if (!confirmGoogle || !googleReady || age === "child" || openingGoogle || busy) return;
+    setOpeningGoogle(true);
+    setGoogleSignupError(null);
+    const unavailable = "Couldn’t open Google signup. Try again or sign up with email.";
+    try {
+      const response = await fetch("/auth/google-signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adultDeclared: true, acceptedTerms: true }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.url) throw new Error(result?.error || unavailable);
+      window.location.assign(result.url);
+    } catch (error) {
+      setOpeningGoogle(false);
+      setGoogleSignupError(error instanceof Error ? error.message : unavailable);
     }
-    const { url } = result;
-    window.location.assign(url);
   };
 
   const onSubmit = async (e: FormEvent) => {
@@ -108,19 +115,16 @@ export default function SignupForm({
     }
   };
 
-  const googleHint = !googleReady
-    ? "Google signup is unavailable. Use email instead."
-    : age !== "adult"
-      ? "Confirm you’re 18 or older to continue with Google."
-      : !acceptedTerms
-        ? "Accept the Terms to continue with Google."
-        : null;
+  const googleHint = !googleReady ? "Google signup is unavailable. Use email instead." : null;
   const googleButton = showGoogle && (
     <GoogleButton
-      startSignup={startGoogleSignup}
+      onSignup={() => {
+        setError(null);
+        setGoogleSignupError(null);
+        setConfirmGoogle(true);
+      }}
       onError={setError}
-      disabled={Boolean(googleHint) || Boolean(busy)}
-      onOpening={setOpeningGoogle}
+      disabled={Boolean(googleHint) || Boolean(busy) || openingGoogle}
       describedBy={googleHint ? "google-signup-hint" : undefined}
     />
   );
@@ -231,6 +235,11 @@ export default function SignupForm({
       )}
       {showGoogle && age === "" && (
         <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span aria-hidden="true" className="h-px flex-1 bg-line-2" />
+            <span>or</span>
+            <span aria-hidden="true" className="h-px flex-1 bg-line-2" />
+          </div>
           {googleButton}
           {googleHint && (
             <p id="google-signup-hint" className="m-0 text-[13px] leading-snug text-ink-2">
@@ -240,6 +249,33 @@ export default function SignupForm({
         </div>
       )}
       <SwitchLine text="Already have an account?" href="/login" link="Sign in" />
+      <Dialog
+        open={confirmGoogle}
+        onClose={() => {
+          if (!openingGoogle) setConfirmGoogle(false);
+        }}
+        size="sm"
+        eyebrow="Google signup"
+        title="Before you continue"
+        submitLabel="Agree and continue"
+        cancelLabel="Cancel"
+        hint=""
+        busy={openingGoogle}
+        error={googleSignupError}
+        onSubmit={startGoogleSignup}
+      >
+        <p className="m-0 text-sm leading-relaxed text-ink-2">
+          By continuing, you confirm you’re 18 or older and agree to SaveFirst’s{" "}
+          <Link href="/terms" target="_blank" className="underline underline-offset-2">
+            Terms of service
+          </Link>
+          . See our{" "}
+          <Link href="/privacy" target="_blank" className="underline underline-offset-2">
+            Privacy policy
+          </Link>
+          .
+        </p>
+      </Dialog>
     </>
   );
 }

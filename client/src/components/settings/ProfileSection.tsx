@@ -11,6 +11,7 @@ import { authErrorFor, isValidEmail } from "@/lib/auth.mjs";
 import {
   AVATAR_TYPES,
   avatarProblem,
+  googleAvatarAction,
   payDayLabel,
   removeAvatar,
   savePreferences,
@@ -21,7 +22,13 @@ import type { Settings } from "../dashboard/types";
 import { Avatar, BTN_LINK, Card, INPUT, Row, SAVE_ERROR, SaveState, useSave } from "./parts";
 
 /** `providers`: how the user can sign in ("email", "google"). */
-export type AccountUser = { id: string; email: string; verified: boolean; createdAt: string; providers: string[] };
+export type AccountUser = {
+  id: string;
+  email: string;
+  verified: boolean;
+  createdAt: string;
+  providers: string[];
+};
 const EMAIL_IDLE = { editing: false, value: "", busy: false, error: null as string | null, sentTo: "" };
 
 export default function ProfileSection({
@@ -97,6 +104,18 @@ export default function ProfileSection({
     }
     onSaved({ avatar_url: null });
   };
+  const useGooglePhoto = async () => {
+    setPhotoError(null);
+    setPhotoBusy(true);
+    try {
+      const { url } = await googleAvatarAction("import");
+      if (url) onSaved({ avatar_url: url });
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : SAVE_ERROR);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const salary = Number(settings.take_home_pay ?? 0);
   return (
@@ -108,7 +127,7 @@ export default function ProfileSection({
           <span className="text-[13px] text-muted">
             Member since {new Date(user.createdAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
           </span>
-          <div className="flex gap-3.5 pt-0.5">
+          <div className="flex flex-wrap gap-x-3.5 gap-y-2 pt-0.5">
             <label
               className="cursor-pointer text-[13px] font-semibold text-lime-text focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime hover:text-ink"
               aria-disabled={photoBusy}
@@ -125,6 +144,16 @@ export default function ProfileSection({
                 className="absolute h-px w-px opacity-0"
               />
             </label>
+            {user.providers.includes("google") && (
+              <button
+                type="button"
+                onClick={useGooglePhoto}
+                disabled={photoBusy}
+                className={`${BTN_LINK} disabled:opacity-60`}
+              >
+                Use Google photo
+              </button>
+            )}
             {settings.avatar_url && !photoBusy && (
               <button type="button" onClick={dropPhoto} className={`${BTN_LINK} text-muted`}>
                 Remove

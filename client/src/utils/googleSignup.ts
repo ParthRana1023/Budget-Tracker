@@ -37,7 +37,7 @@ export function googleSignupAuthorization(
     client_id: clientId,
     redirect_uri: callback.href,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email profile",
     prompt: "select_account",
     state: signup.state,
     code_challenge: createHash("sha256").update(signup.verifier).digest("base64url"),

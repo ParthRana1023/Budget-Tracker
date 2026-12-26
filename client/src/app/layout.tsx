@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 
 /** iPhone screens with launch images in public/splash: CSS width, height, pixel ratio. */
 const SPLASH: Array<[number, number, number]> = [
@@ -21,30 +20,7 @@ import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import MotionProvider from "@/components/ui/MotionProvider";
 import Logo from "@/components/Logo";
-import { IOS_NO_FOCUS_ZOOM_SCRIPT, THEME_INIT_SCRIPT } from "@/lib/theme";
-import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import "./globals.css";
-
-// Paint the launch frame while the installed app waits for streamed dashboard HTML.
-const DASHBOARD_LAUNCH_SCRIPT = `(() => {
-  if (location.pathname !== '/dashboard' ||
-      !(matchMedia('(display-mode: standalone)').matches || navigator.standalone)) return;
-  const root = document.documentElement;
-  root.setAttribute('data-dashboard-launch', '');
-  const finish = () => {
-    root.removeAttribute('data-dashboard-launch');
-    observer.disconnect();
-  };
-  const observer = new MutationObserver(() => {
-    if (document.querySelector('[data-dashboard-ready]:not([hidden] *)')) finish();
-    else if (document.querySelector('[data-dashboard-loading]')) {
-      observer.disconnect();
-      requestAnimationFrame(() => requestAnimationFrame(finish));
-    }
-  });
-  observer.observe(root, { childList: true, subtree: true });
-  addEventListener('load', finish, { once: true });
-})();`;
 
 // Fonts ship with the app (./fonts, SIL OFL), so no request goes to Google at build or run time.
 const hanken = localFont({
@@ -115,19 +91,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" data-theme="dark" className={`${hanken.variable} ${instrument.variable}`} suppressHydrationWarning>
+      <head>
+        <script src="/startup.js" async blocking="render" fetchPriority="high" />
+      </head>
       <body className="min-h-screen antialiased flex flex-col has-[.auth-layout]:min-h-svh">
-        <Script id="savefirst-theme" strategy="beforeInteractive">
-          {THEME_INIT_SCRIPT}
-        </Script>
-        <Script id="savefirst-dashboard-launch" strategy="beforeInteractive">
-          {DASHBOARD_LAUNCH_SCRIPT}
-        </Script>
-        <Script id="savefirst-ios-viewport" strategy="beforeInteractive">
-          {IOS_NO_FOCUS_ZOOM_SCRIPT}
-        </Script>
-        <Script id="savefirst-accessibility" strategy="beforeInteractive">
-          {A11Y_INIT_SCRIPT}
-        </Script>
         <div
           aria-hidden="true"
           className="sf-dashboard-launch pointer-events-none fixed inset-0 z-80 grid place-items-center bg-bg"

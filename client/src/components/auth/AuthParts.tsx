@@ -350,35 +350,26 @@ export function useResendTimer(startNow = false) {
 // Shown only once the Google provider is set up in Supabase (and a Google Cloud OAuth client exists).
 const GOOGLE_ON = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "1";
 
-/** Google sign-in or signup. Renders nothing until NEXT_PUBLIC_GOOGLE_AUTH=1. */
+/** Signup is gated by the server page. Sign-in uses the public flag. */
 export function GoogleButton({
   onError,
-  startSignup,
+  onSignup,
   disabled = false,
-  onOpening,
   describedBy,
 }: {
   onError: (e: AuthError) => void;
-  startSignup?: () => Promise<void>;
+  onSignup?: () => void;
   disabled?: boolean;
-  onOpening?: (opening: boolean) => void;
   describedBy?: string;
 }) {
   const [opening, setOpening] = useState(false);
-  if (!GOOGLE_ON) return null;
+  if (!onSignup && !GOOGLE_ON) return null;
   const go = async () => {
-    setOpening(true);
-    if (startSignup) {
-      onOpening?.(true);
-      try {
-        await startSignup();
-      } catch (error) {
-        setOpening(false);
-        onOpening?.(false);
-        onError({ message: error instanceof Error ? error.message : "Couldn’t open Google. Try again." });
-      }
+    if (onSignup) {
+      onSignup();
       return;
     }
+    setOpening(true);
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
@@ -394,6 +385,7 @@ export function GoogleButton({
       onClick={go}
       disabled={disabled || opening}
       aria-describedby={describedBy}
+      aria-haspopup={onSignup ? "dialog" : undefined}
       className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-2 bg-transparent px-2.5 py-1.5 text-sm leading-tight font-semibold transition-[border-color,transform] duration-200 hover:border-ink-2 active:scale-[.98] disabled:opacity-50"
     >
       <svg aria-hidden className="shrink-0" width="16" height="16" viewBox="0 0 48 48">
@@ -414,7 +406,7 @@ export function GoogleButton({
           d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
         />
       </svg>
-      {opening ? "Opening Google…" : startSignup ? "Sign up with Google" : "Continue with Google"}
+      {opening ? "Opening Google…" : onSignup ? "Sign up with Google" : "Continue with Google"}
     </button>
   );
 }
