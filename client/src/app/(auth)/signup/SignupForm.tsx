@@ -42,11 +42,11 @@ function AgeOption({ checked, onChange, children }: { checked: boolean; onChange
 export default function SignupForm({
   showGoogle,
   googleReady,
-  googleFailed,
+  googleError,
 }: {
   showGoogle: boolean;
   googleReady: boolean;
-  googleFailed: boolean;
+  googleError?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -54,9 +54,7 @@ export default function SignupForm({
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<AuthError | null>(
-    googleFailed ? { message: "Google signup didn’t finish. Try again or sign up with email." } : null,
-  );
+  const [error, setError] = useState<AuthError | null>(googleError ? { message: googleError } : null);
   const [age, setAge] = useState<"" | "adult" | "child">("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [openingGoogle, setOpeningGoogle] = useState(false);
