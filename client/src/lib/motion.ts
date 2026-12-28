@@ -20,20 +20,23 @@ export const useFromServer = () =>
     () => true,
   );
 
-/** Menus (v9 §2): drop in from the top-right corner (260ms spring); close toward it (220ms, accelerating). */
+/** Shared easing curves for Motion and Web Animations. Keep the CSS tokens in globals.css in sync. */
+export const SPRING = [0.22, 0.85, 0.35, 1.08] as const;
+export const EASE_OUT = [0.22, 0.76, 0.3, 1] as const;
+const EASE_IN = [0.4, 0, 0.8, 0.6] as const;
+export const CHART_GROW_MS = 680;
+export const CHART_STAGGER_MS = 18;
+
+/** Menus settle toward their trigger with a small change in position and scale. */
 export const MENU = {
-  initial: { opacity: 0, y: -8, scale: 0.95 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.26, ease: [0.34, 1.56, 0.64, 1] } },
-  exit: { opacity: 0, y: -6, scale: 0.92, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } },
+  initial: { opacity: 0, y: -5, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.26, ease: SPRING } },
+  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.16, ease: EASE_IN } },
   style: { transformOrigin: "top right" },
 } as const;
 
 /** Base duration, in seconds as `motion` takes it. */
-export const BASE = 0.2;
-/** Overshooting spring curve, cubic-bezier(.34,1.56,.64,1). */
-export const SPRING = [0.34, 1.56, 0.64, 1] as const;
-/** Ease-out curve, cubic-bezier(.22,1,.36,1). */
-export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+export const BASE = 0.22;
 
 // html[data-motion] is set before first paint by A11Y_INIT_SCRIPT and again by applyA11y.
 const subscribe = (onChange: () => void) => {
@@ -67,6 +70,7 @@ const bezier = (c: readonly number[]) => `cubic-bezier(${c.join(",")})`;
 /** The spring and ease-out curves as CSS easing strings. */
 export const spring = bezier(SPRING);
 export const easeOut = bezier(EASE_OUT);
+export const easeIn = bezier(EASE_IN);
 const onScreen = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
@@ -105,39 +109,42 @@ export function takeSlide(): Slide | null {
   return b > a ? "forward" : b < a ? "back" : null;
 }
 
-/** The new page's sections slide in from the right going deeper, from the left going back (460ms spring, 40ms apart). */
+/** The new page's sections slide in from the right going deeper, from the left going back. */
 export function slideIn(root: ParentNode, dir: Slide) {
   const reduce = reducedMotion();
-  const x = dir === "forward" ? "36px" : "-36px";
+  const x = dir === "forward" ? "20px" : "-20px";
   blocksOn(root).forEach((el, i) =>
-    el.animate(
-      reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [`translateX(${x}) scale(.985)`, "none"] },
-      { duration: 460, easing: spring, delay: i * 40, fill: "backwards" },
-    ),
+    el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [`translateX(${x})`, "none"] }, {
+      duration: reduce ? 180 : 380,
+      easing: easeOut,
+      delay: reduce ? 0 : Math.min(i * 24, 120),
+      fill: "backwards",
+    }),
   );
 }
 
-/** The current page's sections slide out to the left going deeper (to the right going back), 180ms ease-in. */
+/** The current page's sections slide out to the left going deeper (to the right going back). */
 export function slideOut(root: ParentNode, dir: Slide): Promise<void> {
   if (reducedMotion()) return Promise.resolve();
-  const x = dir === "forward" ? "-28px" : "28px";
+  const x = dir === "forward" ? "-14px" : "14px";
+  const duration = 140;
   leaving = blocksOn(root).map((el) =>
     el.animate(
-      { opacity: [1, 0], transform: ["none", `translateX(${x}) scale(.985)`] },
+      { opacity: [1, 0], transform: ["none", `translateX(${x})`] },
       {
-        duration: 180,
-        easing: "ease-in",
+        duration,
+        easing: easeIn,
         fill: "forwards",
       },
     ),
   );
-  return new Promise((done) => setTimeout(done, 180));
+  return leaving.length ? new Promise((done) => setTimeout(done, duration)) : Promise.resolve();
 }
 
 /**
  * Page entry (v9 §2). Arriving from a deeper or shallower page: the cross-page slide. Otherwise, on
- * the first visit the header drops in and on-screen sections rise in a 55ms stagger (max 16); later
- * visits rise softly (14px at .99, 400ms spring, 35ms apart) and the header stays put.
+ * the first visit the header and sections enter with a short, capped stagger. Later visits
+ * travel less and keep the header in place.
  */
 export function enterPage(root: HTMLElement, first: boolean) {
   const dir = takeSlide();
@@ -145,20 +152,18 @@ export function enterPage(root: HTMLElement, first: boolean) {
   const reduce = reducedMotion();
   const fade = { opacity: [0, 1] };
   if (first)
-    root.querySelector("header")?.animate(reduce ? fade : { ...fade, transform: ["translateY(-10px)", "none"] }, {
-      duration: 400,
+    root.querySelector("header")?.animate(reduce ? fade : { ...fade, transform: ["translateY(-6px)", "none"] }, {
+      duration: reduce ? 180 : 300,
       easing: easeOut,
       fill: "backwards",
     });
   blocksOn(root).forEach((el, i) =>
-    el.animate(
-      reduce
-        ? fade
-        : { ...fade, transform: [first ? "translateY(22px) scale(.97)" : "translateY(14px) scale(.99)", "none"] },
-      first
-        ? { duration: 520, easing: spring, delay: 60 + i * 55, fill: "backwards" }
-        : { duration: 400, easing: spring, delay: i * 35, fill: "backwards" },
-    ),
+    el.animate(reduce ? fade : { ...fade, transform: [first ? "translateY(14px)" : "translateY(8px)", "none"] }, {
+      duration: reduce ? 180 : first ? 420 : 320,
+      easing: easeOut,
+      delay: reduce ? 0 : Math.min(i * (first ? 30 : 20), 150),
+      fill: "backwards",
+    }),
   );
 }
 
@@ -183,7 +188,7 @@ const traces = (svg: Element) =>
   });
 
 /** How long the left-to-right sweep takes across a whole chart. */
-const SWEEP = 1000;
+const SWEEP = 950;
 // Negative insets keep stroke edges and joins from being cut while the clip moves.
 const HIDDEN = "inset(-20px 100% -20px -20px)";
 const SHOWN = "inset(-20px -20px -20px -20px)";
@@ -222,15 +227,18 @@ function drawIn(svg: SVGSVGElement): Animation[] {
     Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "center" });
     out.push(
       el.animate(
-        { transform: ["scale(0)", "none"] },
-        { ...back, duration: 480, easing: spring, delay: ((from + to) / 2) * SWEEP },
+        { transform: ["scale(.65)", "none"], opacity: [0, Number(getComputedStyle(el).opacity)] },
+        { ...back, duration: 300, easing: spring, delay: ((from + to) / 2) * SWEEP },
       ),
     );
   });
   bars(svg).forEach((el, i) => {
     Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "bottom" });
     out.push(
-      el.animate({ transform: ["scaleY(0)", "none"] }, { ...back, duration: 640, easing: spring, delay: i * 22 }),
+      el.animate(
+        { transform: ["scaleY(0)", "none"] },
+        { ...back, duration: CHART_GROW_MS, easing: easeOut, delay: Math.min(i * CHART_STAGGER_MS, 180) },
+      ),
     );
   });
   return out;
@@ -252,13 +260,15 @@ export function installCharts(): () => void {
   // hidden for good (React Strict Mode installs twice in development).
   const held = new Set<Animation>();
   const changedAt = new WeakMap<Element, number>();
+  const resizing = new Map<Element, Animation>();
   const view = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         pending.get(e.target)?.forEach((a) => {
           held.delete(a);
-          a.play();
+          if (reducedMotion()) a.cancel();
+          else a.play();
         });
         played.add(e.target);
         view.unobserve(e.target);
@@ -323,8 +333,8 @@ export function installCharts(): () => void {
       const liquid = b.dataset.grow === "liquid";
       const drop = b.dataset.grow === "drop";
       const at = prop === "width" ? i : cols.get(b.parentElement)!;
-      const duration = stacked(b) ? 220 : liquid ? 1500 : drop ? 1050 : 800;
-      const delay = (liquid ? 90 : 300) + Math.min(at, 8) * (liquid ? 25 : 80) + (stackedBars.get(b) ?? 0) * duration;
+      const duration = stacked(b) ? 230 : liquid ? 1450 : drop ? 900 : 760;
+      const delay = (liquid ? 70 : 160) + Math.min(at, 8) * (liquid ? 22 : 40) + (stackedBars.get(b) ?? 0) * duration;
       const animations: Animation[] = [];
       const add = (
         element: Element | null | undefined,
@@ -411,17 +421,31 @@ export function installCharts(): () => void {
       redraw.set(svg, [...(redraw.get(svg) ?? []), [el, quick]]);
       return;
     }
-    if (quick) return;
     if (el.tagName === "rect" && (attr === "height" || attr === "width")) {
       const from = Number(was);
       const to = Number(el.getAttribute(attr));
-      if (!from || !to || from === to) return;
+      if (from === to) return;
+      const active = resizing.get(el);
+      const transform = active ? getComputedStyle(el).transform : "none";
+      const matrix = transform === "none" ? null : new DOMMatrixReadOnly(transform);
+      const previousScale = (attr === "height" ? matrix?.d : matrix?.a) ?? 1;
+      active?.cancel();
+      resizing.delete(el);
+      if (quick || to <= 0) return;
       Object.assign((el as SVGElement).style, {
         transformBox: "fill-box",
         transformOrigin: attr === "height" ? "bottom" : "left",
       });
-      const s = attr === "height" ? `scaleY(${from / to})` : `scaleX(${from / to})`;
-      el.animate({ transform: [s, "none"] }, { duration: 560, easing: spring });
+      const scale = (from * previousScale) / to;
+      const s = attr === "height" ? `scaleY(${scale})` : `scaleX(${scale})`;
+      const anim = el.animate({ transform: [s, "none"] }, { duration: 440, easing: easeOut });
+      resizing.set(el, anim);
+      void anim.finished.then(
+        () => {
+          if (resizing.get(el) === anim) resizing.delete(el);
+        },
+        () => {},
+      );
     }
   };
   let redraw = new Map<SVGSVGElement, Array<[Element, boolean]>>();
@@ -441,7 +465,7 @@ export function installCharts(): () => void {
       const last = Math.max(...from);
       els.forEach(([el, quick], i) => {
         if (!quick && from[i] >= last - 0.01)
-          el.animate({ clipPath: [HIDDEN, SHOWN] }, { duration: SWEEP, easing: easeOut });
+          el.animate({ clipPath: [HIDDEN, SHOWN] }, { duration: 500, easing: easeOut });
       });
     });
   });
@@ -458,6 +482,7 @@ export function installCharts(): () => void {
     view.disconnect();
     sized.disconnect();
     held.forEach((a) => a.cancel());
+    resizing.forEach((a) => a.cancel());
   };
 }
 
@@ -467,7 +492,7 @@ const limeTint = () =>
 
 /**
  * New list items (v9 §2): an item whose id wasn't in the list before rises in where it lands
- * (14px at .97, 400ms spring) with a lime tint that fades to its own background over 1400ms.
+ * (8px, 320ms) with a soft lime tint that fades back to its background.
  * Max 3 at once; no tint inside dialogs; never on absolutely positioned overlays. Items carry
  * the id in `attr`; the first render only records what's there.
  */
@@ -482,14 +507,15 @@ export function useNewRows(attr: string, ids: string[]) {
         .filter((el) => !/^(absolute|fixed)$/.test(getComputedStyle(el).position))
         .slice(0, 3)
         .forEach((el) => {
-          el.animate(
-            reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ["translateY(14px) scale(.97)", "none"] },
-            { duration: 400, easing: spring, fill: "backwards" },
-          );
+          el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ["translateY(8px)", "none"] }, {
+            duration: reduce ? 180 : 320,
+            easing: easeOut,
+            fill: "backwards",
+          });
           if (!el.closest('[role="dialog"]'))
             el.animate(
               { backgroundColor: [limeTint(), getComputedStyle(el).backgroundColor] },
-              { duration: 1400, easing: "ease-out" },
+              { duration: 1050, easing: easeOut },
             );
         });
     }
@@ -538,16 +564,19 @@ export function confetti(x = innerWidth / 2, y = innerHeight / 3) {
     };
   });
   const start = performance.now();
-  const frame = () => {
-    const t = performance.now() - start;
+  let lastFrame = start;
+  const frame = (now: number) => {
+    const t = now - start;
+    const step = Math.min(2, Math.max(0, (now - lastFrame) / (1000 / 60)));
+    lastFrame = now;
     g.clearRect(0, 0, innerWidth, innerHeight);
-    g.globalAlpha = Math.max(0, 1 - t / 1800);
+    g.globalAlpha = Math.min(1, Math.max(0, (1800 - t) / 650));
     for (const p of pieces) {
-      p.vy += 0.32;
-      p.vx *= 0.985;
-      p.x += p.vx;
-      p.y += p.vy;
-      p.r += p.vr;
+      p.vy += 0.32 * step;
+      p.vx *= 0.985 ** step;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      p.r += p.vr * step;
       g.save();
       g.translate(p.x, p.y);
       g.rotate(p.r);
@@ -561,7 +590,7 @@ export function confetti(x = innerWidth / 2, y = innerHeight / 3) {
   requestAnimationFrame(frame);
 }
 
-/** Expense logged (v9 §2): a quick 1 → 1.12 → .96 → 1 bounce over 560ms, on top of any transform. */
+/** Expense logged: a brief pulse on top of any existing transform. */
 export function bounce(els: Iterable<Element>) {
   if (reducedMotion()) return;
   for (const el of els) {
@@ -569,11 +598,10 @@ export function bounce(els: Iterable<Element>) {
     el.animate(
       [
         { transform: "scale(1)" },
-        { transform: "scale(1.12)", offset: 0.35 },
-        { transform: "scale(.96)", offset: 0.7 },
+        { transform: "scale(1.06)", offset: 0.38, easing: easeOut },
         { transform: "scale(1)" },
       ],
-      { duration: 560, easing: "ease-out", composite: "add" },
+      { duration: 340, easing: easeOut, composite: "add" },
     );
   }
 }
@@ -584,44 +612,92 @@ export function bounce(els: Iterable<Element>) {
  */
 export function installGestures(): () => void {
   const lifted = new Map<Element, Animation>();
+  const presses = new Map<HTMLElement, Animation>();
+  const held = new Map<number, HTMLElement>();
+
   const down = (e: PointerEvent) => {
-    const el = (e.target as Element).closest<HTMLElement>(PRESSABLE);
-    if (!el || reducedMotion() || el.matches(":disabled, [aria-disabled='true']")) return;
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>(PRESSABLE) : null;
+    if (e.button !== 0 || !e.isPrimary || !el || reducedMotion() || el.matches(":disabled, [aria-disabled='true']"))
+      return;
+    const from = getComputedStyle(el).scale;
+    presses.get(el)?.cancel();
     const r = el.getBoundingClientRect();
-    const to = r.width > 280 || r.height > 90 ? 0.985 : 0.94;
-    const press = el.animate({ scale: [1, to] }, { duration: 90, easing: "ease-out", fill: "forwards" });
-    const up = () => {
-      el.animate({ scale: [to, 1.04, 1] }, { duration: 340, easing: "ease-out" });
-      press.cancel();
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    const to = r.width > 280 || r.height > 90 ? 0.985 : 0.96;
+    presses.set(el, el.animate({ scale: [from, to] }, { duration: 105, easing: easeOut, fill: "forwards" }));
+    held.set(e.pointerId, el);
   };
+  const release = (id: number) => {
+    const el = held.get(id);
+    if (!el) return;
+    held.delete(id);
+    const from = getComputedStyle(el).scale;
+    presses.get(el)?.cancel();
+    presses.delete(el);
+    if (!el.isConnected || reducedMotion()) return;
+    const to = getComputedStyle(el).scale;
+    if (from === to) return;
+    const settle = el.animate({ scale: [from, to] }, { duration: 220, easing: spring });
+    presses.set(el, settle);
+    void settle.finished.then(
+      () => {
+        if (presses.get(el) === settle) presses.delete(el);
+      },
+      () => {},
+    );
+  };
+  const up = (e: PointerEvent) => release(e.pointerId);
+  const blur = () => held.forEach((_, id) => release(id));
+
   const over = (e: PointerEvent) => {
     if (e.pointerType !== "mouse" || reducedMotion()) return;
-    const el = (e.target as Element).closest(PRESSABLE);
-    // Elements with their own CSS hover lift (hover:-translate-y-*) keep just that one.
-    if (!el || lifted.has(el) || el.matches(":disabled, [aria-disabled='true'], [class*='hover:-translate-y']")) return;
+    const el = e.target instanceof Element ? e.target.closest(PRESSABLE) : null;
+    // Elements with their own CSS hover lift keep that motion.
+    if (!el || el.matches(":disabled, [aria-disabled='true'], [class*='hover:-translate-y']")) return;
+    const existing = lifted.get(el);
+    if (existing) {
+      if (existing.playbackRate < 0) existing.reverse();
+      return;
+    }
     const r = el.getBoundingClientRect();
     if (r.height > 420) return;
-    // Everything clickable lifts on hover, by its size: rows and cards 3px, buttons 2px, small chips 1px.
     const by = r.height >= 56 ? 3 : r.height >= 32 ? 2 : 1;
     lifted.set(
       el,
-      el.animate({ translate: ["0 0", `0 -${by}px`] }, { duration: 220, easing: spring, fill: "forwards" }),
+      el.animate(
+        { translate: ["0 0", `0 -${by}px`] },
+        {
+          duration: 185,
+          easing: easeOut,
+          fill: "forwards",
+        },
+      ),
     );
-    const leave = () => {
-      lifted.get(el)?.reverse();
+  };
+  const out = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
+    const el = e.target.closest(PRESSABLE);
+    if (!el || (e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) return;
+    const anim = lifted.get(el);
+    if (!anim || anim.playbackRate < 0) return;
+    if (reducedMotion()) {
+      anim.cancel();
       lifted.delete(el);
-      el.removeEventListener("pointerleave", leave);
-    };
-    el.addEventListener("pointerleave", leave);
+      return;
+    }
+    anim.reverse();
+    void anim.finished.then(
+      () => {
+        if (anim.playbackRate < 0 && lifted.get(el) === anim) {
+          anim.cancel();
+          lifted.delete(el);
+        }
+      },
+      () => {},
+    );
   };
   const shake = (el: Element) =>
     !reducedMotion() &&
-    el.animate({ translate: ["0", "-7px 0", "6px 0", "-4px 0", "2px 0", "0"] }, { duration: 380, easing: "ease-out" });
+    el.animate({ translate: ["0", "-4px 0", "3px 0", "-1px 0", "0"] }, { duration: 300, easing: easeOut });
   const watch = new MutationObserver((changes) => {
     for (const c of changes) {
       if (c.type === "attributes" && (c.target as Element).getAttribute("aria-invalid") === "true")
@@ -634,9 +710,19 @@ export function installGestures(): () => void {
   watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-invalid"] });
   document.addEventListener("pointerdown", down);
   document.addEventListener("pointerover", over);
+  document.addEventListener("pointerout", out);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+  window.addEventListener("blur", blur);
   return () => {
     watch.disconnect();
     document.removeEventListener("pointerdown", down);
     document.removeEventListener("pointerover", over);
+    document.removeEventListener("pointerout", out);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    window.removeEventListener("blur", blur);
+    presses.forEach((anim) => anim.cancel());
+    lifted.forEach((anim) => anim.cancel());
   };
 }

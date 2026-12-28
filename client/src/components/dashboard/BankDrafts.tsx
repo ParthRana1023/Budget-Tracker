@@ -158,7 +158,7 @@ export default function BankDrafts({
               aria-modal="true"
               aria-labelledby="bank-drafts-title"
               className={clsx(
-                "flex max-h-[calc(100vh-48px)] w-full max-w-[580px] flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border border-line-2 bg-tile shadow-[0_30px_80px_-30px_rgba(0,0,0,.8)] transition-transform duration-[340ms] ease-spring max-[640px]:h-[88vh] max-[640px]:max-h-[88vh] max-[640px]:rounded-b-none",
+                "flex max-h-[calc(100vh-48px)] w-full max-w-[580px] flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border border-line-2 bg-tile shadow-[0_30px_80px_-30px_rgba(0,0,0,.8)] transition-transform duration-[340ms] ease-sheet max-[640px]:h-[88vh] max-[640px]:max-h-[88vh] max-[640px]:rounded-b-none",
                 !shown && "translate-y-4 scale-[.93] max-[640px]:translate-y-[70px] max-[640px]:scale-100",
               )}
             >

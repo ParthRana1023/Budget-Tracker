@@ -1,7 +1,7 @@
 // Reports numbers (design handoff, Reports), built from real transactions, one entry per
 // pay-day cycle (same as calendar months when salary lands on the 1st). Amounts in paise.
 
-import { cycleFor, toLocalDateString } from "./periods.mjs";
+import { cycleFor, parseLocalDate, toLocalDateString } from "./periods.mjs";
 import { addDaysStr, cycleDayOf, cycleKey, effectiveDate } from "./cycle.mjs";
 import { categoryParts, counted } from "./split.mjs";
 import { planFor, saveFirstAmount } from "./plan.mjs";
@@ -28,6 +28,33 @@ const MON_L = [
   "December",
 ];
 const amt = (t) => Number(t.amount);
+const isExtraSavings = (t) => t.source === "windfall" || t.source === "rollover" || t.source === "interest";
+export const isNewSavings = (t) =>
+  t.type === "savings_transfer" && t.source !== "held_savings" && t.source !== "investment_closed";
+
+/** Only the funded part of the plan that isn't already represented by regular transfers. */
+const unloggedSetAside = (settings, start, income, saved) =>
+  Math.max(0, Math.min(saveFirstAmount(planFor(settings, start)), income) - saved);
+
+/** Calendar reports recognize a payday cycle's set-aside in the month that cycle closed. */
+function calendarSetAside(transactions, schedule, settings, today) {
+  const cycles = new Map();
+  for (const entry of transactions) {
+    if (entry.type !== "income" && (!isNewSavings(entry) || isExtraSavings(entry))) continue;
+    const period = cycleFor(parseLocalDate(effectiveDate(entry)), schedule);
+    if (period.endStr >= today) continue;
+    const totals = cycles.get(period.startStr) ?? { end: period.endStr, income: 0, saved: 0 };
+    if (entry.type === "income") totals.income += amt(entry);
+    else totals.saved += amt(entry);
+    cycles.set(period.startStr, totals);
+  }
+  const byMonth = new Map();
+  for (const [start, { end, income, saved }] of cycles) {
+    const month = end.slice(0, 7);
+    byMonth.set(month, (byMonth.get(month) ?? 0) + unloggedSetAside(settings, start, income, saved));
+  }
+  return byMonth;
+}
 
 /**
  * How Reports groups history: by pay-day cycle, or by calendar month (to match bank
@@ -51,12 +78,13 @@ export const reportSchedule = (schedule, grouping = "cycle") => (grouping === "m
  * counts_from ?? date (early income); in month mode by its real date, as on a bank statement.
  * Trip expenses always count in `trip` and `spent` (the cycle's total, v7 decision B); in flex,
  * fixed, daily and byCat (averages, categories, forecast) only with includeTrips (Reports' switch).
- * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], today: string, count?: number, grouping?: Grouping, includeTrips?: boolean }} input
+ * @param {{ transactions: any[], categories: any[], schedule: import("./periods.mjs").PayDayEntry[], settings?: Parameters<typeof planFor>[0], today: string, count?: number, grouping?: Grouping, includeTrips?: boolean }} input
  */
 export function cycleHistory({
   transactions,
   categories,
   schedule,
+  settings,
   today,
   count,
   grouping = "cycle",
@@ -65,6 +93,8 @@ export function cycleHistory({
   const byId = new Map(categories.map((c) => [c.id, c]));
   const placeOn = grouping === "month" ? (t) => t.date : effectiveDate;
   const periodSchedule = reportSchedule(schedule, grouping);
+  const monthlySetAside =
+    grouping === "month" && settings ? calendarSetAside(transactions, schedule, settings, today) : null;
   // Walk back one period at a time, so cycles keep their real dates across pay-day changes.
   const periods = [];
   const earliest =
@@ -99,6 +129,8 @@ export function cycleHistory({
       spent: 0,
       saved: 0,
       extraSaved: 0,
+      setAside: 0,
+      totalSaved: 0,
       byCat: new Map(),
       daily: Array(period.totalDays).fill(0),
       entries: [],
@@ -108,10 +140,9 @@ export function cycleHistory({
       if (placeOn(t) < period.startStr || placeOn(t) > period.endStr) continue;
       cy.entries.push(t);
       if (t.type === "income") cy.income += amt(t);
-      else if (t.type === "savings_transfer") {
-        if (t.source === "windfall" || t.source === "rollover" || t.source === "interest") cy.extraSaved += amt(t);
-        // earlier savings (or a closed investment) moved to a goal
-        else if (t.source !== "held_savings" && t.source !== "investment_closed") cy.saved += amt(t);
+      else if (isNewSavings(t)) {
+        if (isExtraSavings(t)) cy.extraSaved += amt(t);
+        else cy.saved += amt(t);
       } else if (t.type === "expense" && !t.from_reserve) {
         for (const p of categoryParts(t)) {
           if (t.trip_id) cy.trip += p.amount;
@@ -128,7 +159,13 @@ export function cycleHistory({
       }
     }
     cy.spent = cy.fixed + cy.flex + (includeTrips ? 0 : cy.trip);
-    cy.rate = cy.income > 0 ? ((cy.saved + cy.extraSaved) / cy.income) * 100 : null;
+    cy.setAside = monthlySetAside
+      ? (monthlySetAside.get(period.startStr.slice(0, 7)) ?? 0)
+      : cy.partial
+        ? 0
+        : unloggedSetAside(settings, period.startStr, cy.income, cy.saved);
+    cy.totalSaved = cy.saved + cy.extraSaved + cy.setAside;
+    cy.rate = cy.income > 0 ? (cy.totalSaved / cy.income) * 100 : null;
     out.push(cy);
   }
   return out;
@@ -141,15 +178,11 @@ export const flexByDay = (cy, day) => cy.daily.slice(0, day).reduce((a, b) => a 
  * Recorded flows for each period, and the outstanding debt balance at its end (or today).
  * @param {ReturnType<typeof cycleHistory>} cycles
  * @param {{ transactions: any[], categories: Array<{ id: string, type: string }>,
- * settings?: Parameters<typeof planFor>[0],
  * investments: Parameters<typeof bankMoves>[0],
  * cards: Array<import("./cards.mjs").Card & { created_at?: string }>,
  * debts: import("./debts.mjs").Debt[], payments: Array<{ transaction_id?: string | null }>, today: string }} input
  */
-export function monthOverMonth(
-  cycles,
-  { transactions, categories, settings, investments, cards, debts, payments, today },
-) {
+export function monthOverMonth(cycles, { transactions, categories, investments, cards, debts, payments, today }) {
   const fixed = new Set(categories.filter((c) => c.type === "fixed").map((c) => c.id));
   const loanItems = new Set(debts.map((debt) => debt.recurring_item_id).filter(Boolean));
   const loanEntries = new Set(payments.map((payment) => payment.transaction_id).filter(Boolean));
@@ -157,13 +190,7 @@ export function monthOverMonth(
   return cycles.map((cycle) => {
     const cutoff = cycle.partial ? today : cycle.period.endStr;
     const invested = Math.max(0, -bankMoves(investments, cycle.period.startStr, cutoff));
-    const hasCarryIn = transactions.some((entry) => {
-      if (entry.type !== "carry_over" || amt(entry) <= 0) return false;
-      const date = effectiveDate(entry);
-      return date >= cycle.period.startStr && date <= cutoff;
-    });
-    const target = cycle.income > 0 || hasCarryIn ? saveFirstAmount(planFor(settings, cycle.period.startStr)) : 0;
-    const savings = Math.max(0, Math.max(target, cycle.saved) + cycle.extraSaved - invested);
+    const savings = Math.max(0, cycle.totalSaved - invested);
     let bills = 0;
     let spent = 0;
     const cardSpending = new Map();

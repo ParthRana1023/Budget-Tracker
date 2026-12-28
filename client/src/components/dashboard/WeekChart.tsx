@@ -3,7 +3,7 @@
 import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { shortDate } from "@/lib/cycle.mjs";
-import { spring, useFromServer, useReducedMotion } from "@/lib/motion";
+import { CHART_GROW_MS, CHART_STAGGER_MS, easeOut, useFromServer, useReducedMotion } from "@/lib/motion";
 import type { weekVsUsual } from "@/lib/weekSpend.mjs";
 
 type Week = ReturnType<typeof weekVsUsual>;
@@ -35,9 +35,9 @@ export default function WeekChart({ week }: { week: Week }) {
     if (!root || reduced || fromServer) return;
     const anims = [...root.querySelectorAll<HTMLElement>("[data-bar]")].map((el, i) =>
       el.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], {
-        duration: 640,
-        delay: i * 22,
-        easing: spring,
+        duration: CHART_GROW_MS,
+        delay: i * CHART_STAGGER_MS,
+        easing: easeOut,
         fill: "backwards",
       }),
     );
@@ -121,10 +121,9 @@ export default function WeekChart({ week }: { week: Week }) {
                 data-bar
                 onPointerEnter={() => setBar("usual")}
                 onPointerDown={() => setBar("usual")}
-                className="flex-1 origin-bottom rounded-t-[3px] bg-line-2 transition-[height,opacity] duration-[560ms]"
+                className="flex-1 origin-bottom rounded-t-[3px] bg-line-2 transition-[height,opacity] duration-[460ms,160ms] ease-soft"
                 style={{
                   height: h(day.usual),
-                  transitionTimingFunction: spring,
                   opacity: hover === i && show === "week" ? 0.55 : 1,
                 }}
               />
@@ -132,13 +131,12 @@ export default function WeekChart({ week }: { week: Week }) {
                 data-bar
                 onPointerEnter={() => setBar("week")}
                 onPointerDown={() => setBar("week")}
-                className="flex-1 origin-bottom rounded-t-[3px] transition-[height,opacity] duration-[560ms]"
+                className="flex-1 origin-bottom rounded-t-[3px] transition-[height,opacity] duration-[460ms,160ms] ease-soft"
                 style={{
                   opacity: hover === i && show === "usual" ? 0.55 : 1,
                   // Mark zero-spend days when there is a usual amount to compare against.
                   height: day.spent ? `max(1.5%, ${h(day.spent)})` : day.spent === 0 && day.usual > 0 ? "3px" : "0%",
                   background: day.comparison ? COMPARISON[day.comparison].color : undefined,
-                  transitionTimingFunction: spring,
                 }}
               />
             </div>

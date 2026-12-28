@@ -15,12 +15,7 @@ type RevealProps = HTMLAttributes<HTMLDivElement> & {
   byPage?: boolean;
 };
 
-/**
- * Rises its content in once it scrolls into view (v9 §2): like a section on page entry (22px at .97,
- * 520ms spring), or for Landing blocks 40px at .96 over 640ms with the children following (12px,
- * 420ms ease-out, 60ms apart). Inside it, `.rv-bar` (width) and `.rv-barh` (height) fill from empty
- * at the same moment (globals.css). Reduced motion keeps the fade.
- */
+/** Gently reveal blocks once they enter view. Related content follows with a short stagger. */
 export default function Reveal({
   immediate = false,
   landing = false,
@@ -51,22 +46,22 @@ export default function Reveal({
       setOn(true);
       if (!el || byPage) return;
       const reduce = reducedMotion();
-      const from = landing ? "translateY(40px) scale(.96)" : "translateY(22px) scale(.97)";
+      const from = landing ? "translateY(24px)" : "translateY(14px)";
       el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [from, "none"] }, {
-        duration: landing ? 640 : 520,
-        easing: spring,
+        duration: reduce ? 180 : landing ? 500 : 400,
+        easing: landing ? spring : easeOut,
       });
       if (landing && !reduce)
         [...el.children].forEach((child, i) =>
           child.animate(
-            { opacity: [0, 1], transform: ["translateY(12px)", "none"] },
-            { duration: 420, easing: easeOut, delay: i * 60, fill: "backwards" },
+            { opacity: [0.4, 1], transform: ["translateY(6px)", "none"] },
+            { duration: 320, easing: easeOut, delay: Math.min(i * 34, 150), fill: "backwards" },
           ),
         );
     };
     if (immediate || byPage || !el || !("IntersectionObserver" in window)) {
-      const t = setTimeout(show, 60);
-      return () => clearTimeout(t);
+      const frame = requestAnimationFrame(show);
+      return () => cancelAnimationFrame(frame);
     }
     const io = new IntersectionObserver(
       (entries) => {

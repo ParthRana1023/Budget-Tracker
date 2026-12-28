@@ -105,7 +105,7 @@ export default function RecapShareSheet({
       <div
         role="img"
         aria-label={`Preview of the image: ${c.eyebrow}, ${c.big} ${c.label}`}
-        className="flex flex-none flex-col self-center rounded-2xl bg-[#c6f432] px-[18px] pt-[18px] pb-4 text-[#0b0b0c] shadow-[0_20px_50px_-24px_rgba(0,0,0,.7)] transition-[width,height] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
+        className="flex flex-none flex-col self-center rounded-2xl bg-[#c6f432] px-[18px] pt-[18px] pb-4 text-[#0b0b0c] shadow-[0_20px_50px_-24px_rgba(0,0,0,.7)] transition-[width,height] duration-300 ease-soft"
         style={{ width: pv.w, height: pv.h }}
       >
         <span className="inline-flex items-baseline leading-none" aria-hidden>

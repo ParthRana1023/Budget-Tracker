@@ -19,6 +19,66 @@ import { demoAccount, R } from "./demoAccount.fixture.mjs";
 
 const DEMO = demoAccount();
 
+test("completed cycles count funded set-aside and saved rollover once", () => {
+  const transactions = [
+    { type: "income", amount: 1000, date: "2026-09-01" },
+    { type: "savings_transfer", amount: 100, date: "2026-09-05" },
+    { type: "savings_transfer", amount: 70, date: "2026-09-30", source: "rollover" },
+    { type: "carry_over", amount: 50, date: "2026-09-30", counts_from: "2026-10-01", source: "rollover" },
+    { type: "income", amount: 200, date: "2026-10-01" },
+    { type: "savings_transfer", amount: 40, date: "2026-10-20", source: "rollover" },
+    { type: "savings_transfer", amount: 90, date: "2026-10-21", source: "held_savings" },
+    { type: "carry_over", amount: 80, date: "2026-10-31", counts_from: "2026-11-01", source: "rollover" },
+    { type: "income", amount: 1000, date: "2026-12-01" },
+    { type: "savings_transfer", amount: 60, date: "2026-12-04" },
+  ];
+  const cycles = cycleHistory({
+    transactions,
+    categories: [],
+    schedule: [{ payDay: 1 }],
+    today: "2026-12-09",
+    settings: {
+      savings_amount: 300,
+      plan_changes: [
+        { field: "save_amt", applies: "start", to_value: 250 },
+        { field: "save_amt", applies: "next", effective_from: "2026-10-01", to_value: 300 },
+      ],
+    },
+  });
+  assert.deepEqual(
+    cycles.map((c) => [c.setAside, c.totalSaved, c.rate]),
+    [
+      [150, 320, 32],
+      [200, 240, 120],
+      [0, 0, null],
+      [0, 60, 6],
+    ],
+  );
+});
+
+test("calendar reports count the remainder of a payday cycle's set-aside in the month it closes", () => {
+  const cycles = cycleHistory({
+    transactions: [
+      { type: "income", amount: 1000, date: "2027-01-26", counts_from: "2027-01-28" },
+      { type: "savings_transfer", amount: 100, date: "2027-01-29" },
+      { type: "savings_transfer", amount: 25, date: "2027-02-27", source: "rollover" },
+      { type: "income", amount: 1200, date: "2027-02-28" },
+    ],
+    categories: [],
+    settings: { savings_amount: 300 },
+    schedule: [{ payDay: 28 }],
+    today: "2027-02-28",
+    grouping: "month",
+  });
+  assert.deepEqual(
+    cycles.map((c) => [c.key, c.income, c.setAside, c.totalSaved]),
+    [
+      ["2027-01-01", 1000, 0, 100],
+      ["2027-02-01", 1200, 200, 225],
+    ],
+  );
+});
+
 test("forecast pay uses recent salaries and ignores reimbursements and irregular income", () => {
   const periods = ["09", "10", "11"].map((month) => ({
     startStr: `2026-${month}-01`,
@@ -180,7 +240,13 @@ test("month over month separates savings, investments, bills, spending and outst
     { type: "carry_over", date: "2026-11-30", counts_from: "2026-12-01", amount: 3000 },
   ];
   const today = "2026-12-10";
-  const cycles = cycleHistory({ transactions, categories, schedule: [{ payDay: 1 }], today, count: 3 });
+  const settings = {
+    plan_changes: [
+      { field: "save_amt", applies: "start", effective_from: "2026-10-01", to_value: 800 },
+      { field: "save_amt", applies: "next", effective_from: "2026-11-01", to_value: 2000 },
+    ],
+  };
+  const cycles = cycleHistory({ transactions, categories, settings, schedule: [{ payDay: 1 }], today, count: 3 });
   const cards = [
     { id: "a", name: "Card A", statement_day: 1, due_day: 20 },
     { id: "b", name: "Card B", statement_day: 1, due_day: 20, opening_balance: 50, created_at: "2026-11-04T12:00:00Z" },
@@ -189,12 +255,6 @@ test("month over month separates savings, investments, bills, spending and outst
   const rows = monthOverMonth(cycles, {
     transactions,
     categories,
-    settings: {
-      plan_changes: [
-        { field: "save_amt", applies: "start", effective_from: "2026-10-01", to_value: 800 },
-        { field: "save_amt", applies: "next", effective_from: "2026-11-01", to_value: 2000 },
-      ],
-    },
     investments,
     cards,
     debts: [],
@@ -214,7 +274,7 @@ test("month over month separates savings, investments, bills, spending and outst
     [
       [1100, 200, 400, 200, 300, 200, 100],
       [0, 0, 0, 200, 50, 50, 0],
-      [2000, 0, 0, 200, 0, 0, 0],
+      [0, 0, 0, 200, 0, 0, 0],
     ],
   );
 });

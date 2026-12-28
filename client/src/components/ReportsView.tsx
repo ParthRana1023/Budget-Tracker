@@ -18,6 +18,7 @@ import {
   comparisonPeriods,
   flexByDay,
   forecastNext,
+  isNewSavings,
   monthOverMonth,
   planAheadHistory,
   recentSalary,
@@ -232,12 +233,13 @@ export default function ReportsView({
         transactions,
         categories,
         schedule,
+        settings,
         today,
         count: allTime ? undefined : 13,
         grouping,
         includeTrips,
       }),
-    [transactions, categories, schedule, today, grouping, includeTrips, allTime],
+    [transactions, categories, schedule, settings, today, grouping, includeTrips, allTime],
   );
   const cur = hist[hist.length - 1];
   const prior = hist.slice(0, -1);
@@ -413,7 +415,6 @@ export default function ReportsView({
     const monthRows = monthOverMonth(shown, {
       transactions,
       categories,
-      settings,
       investments,
       cards,
       debts,
@@ -423,7 +424,7 @@ export default function ReportsView({
     const year = shown;
     const sum = (f: (c: Cycle) => number) => year.reduce((s, c) => s + f(c), 0);
     const yIncome = sum((c) => c.income),
-      ySaved = sum((c) => c.saved + c.extraSaved),
+      ySaved = sum((c) => c.totalSaved),
       yFixed = sum((c) => c.fixed),
       yFlex = sum((c) => c.flex);
     const fixShare = curPlan.take_home_pay
@@ -511,7 +512,10 @@ export default function ReportsView({
         />
 
         <section className={CARD}>
-          <Head title="Savings rate" sub="From what reached your bank. Bonuses moved to savings count too.">
+          <Head
+            title="Savings rate"
+            sub="Includes money set aside from income in completed cycles and money moved to savings."
+          >
             <span className={SUB}>
               Target <strong className="text-ink">{target}%</strong>
             </span>
@@ -560,7 +564,12 @@ export default function ReportsView({
                   open(
                     `${c.labelLong} savings`,
                     c.rate === null ? "No income recorded" : `${Math.round(c.rate)}% of income`,
-                    rowsOf((c.entries as Tx[]).filter((t) => t.type === "savings_transfer")),
+                    [
+                      ...(c.setAside > 0
+                        ? [{ a: "Savings set aside", b: "Funded from income in completed cycles", amt: c.setAside }]
+                        : []),
+                      ...rowsOf((c.entries as Tx[]).filter(isNewSavings)),
+                    ],
                   )
                 }
                 aria-label={`${c.labelLong}: ${c.rate === null ? "no income" : `${Math.round(c.rate)}% saved`}`}
@@ -1906,7 +1915,7 @@ export default function ReportsView({
                 style={{ background: includeTrips ? "var(--lime)" : "var(--line-2)" }}
               >
                 <span
-                  className="absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg transition-transform duration-[250ms] ease-[cubic-bezier(.3,1.4,.5,1)] motion-reduce:transition-none"
+                  className="absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg transition-transform duration-[250ms] ease-spring motion-reduce:transition-none"
                   style={{ transform: `translateX(${includeTrips ? 18 : 0}px)` }}
                 />
               </span>

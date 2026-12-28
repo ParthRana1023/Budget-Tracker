@@ -4,7 +4,17 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { reducedMotion } from "@/lib/a11y";
-import { depthOf, installCharts, installGestures, slideIn, slideOut, takeSlide, useReducedMotion } from "@/lib/motion";
+import {
+  BASE,
+  EASE_OUT,
+  depthOf,
+  installCharts,
+  installGestures,
+  slideIn,
+  slideOut,
+  takeSlide,
+  useReducedMotion,
+} from "@/lib/motion";
 
 /**
  * With reduced motion on, `motion` drops transform and layout animations and keeps fades (v9 §2).
@@ -15,7 +25,14 @@ export default function MotionProvider({ children }: { children: ReactNode }) {
   useEffect(installGestures, []);
   useEffect(installCharts, []);
   usePageSlide();
-  return <MotionConfig reducedMotion={useReducedMotion() ? "always" : "never"}>{children}</MotionConfig>;
+  return (
+    <MotionConfig
+      reducedMotion={useReducedMotion() ? "always" : "never"}
+      transition={{ duration: BASE, ease: EASE_OUT }}
+    >
+      {children}
+    </MotionConfig>
+  );
 }
 
 /**

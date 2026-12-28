@@ -20,7 +20,7 @@ type All = ReturnType<typeof allTripsStats>;
 
 const CARD = "flex flex-col gap-3.5 rounded-[18px] border border-line bg-tile p-[22px] max-[480px]:p-4";
 const H2 = "m-0 font-serif text-[28px] leading-none font-normal";
-const BAR = "transition-[width,height] duration-[600ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none";
+const BAR = "transition-[width,height] duration-[540ms] ease-soft motion-reduce:transition-none";
 const Y = (v: number, top: number) => 4 + (1 - v / (top || 1)) * 92;
 const range = (t: { start_date: string; end_date: string }) => `${shortDate(t.start_date)} – ${shortDate(t.end_date)}`;
 

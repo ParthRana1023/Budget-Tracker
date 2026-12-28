@@ -41,11 +41,10 @@ const {
   goals,
   drafts,
 } = siteExampleBudget;
-const cycles = cycleHistory({ transactions, categories, schedule, today });
+const cycles = cycleHistory({ transactions, categories, schedule, settings, today });
 const months = monthOverMonth(cycles, {
   transactions,
   categories,
-  settings,
   investments,
   cards,
   debts,
@@ -58,7 +57,6 @@ const months = monthOverMonth(cycles, {
   const unpaidSpent = Math.min(spent, row.unpaidSpent);
   return {
     ...row,
-    savings: Math.max(0, model.savedTotal - invested),
     invested,
     bills: breakdown.bills,
     debt: outstandingDebt,

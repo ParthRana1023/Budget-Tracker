@@ -37,12 +37,12 @@ test("page entry: a first visit rises in, a later visit rises softly", async ({ 
   const pills = page.getByRole("navigation", { name: "Main" });
 
   await pills.getByRole("button", { name: "Reports" }).click();
-  expect(await transforms(page)).toContain("translateY(22px) scale(0.97)");
+  expect(await transforms(page)).toContain("translateY(14px)");
 
   await pills.getByRole("button", { name: "Dashboard" }).click();
   const later = await transforms(page);
-  expect(later).toContain("translateY(14px) scale(0.99)");
-  expect(later).not.toContain("translateY(22px) scale(0.97)");
+  expect(later).toContain("translateY(8px)");
+  expect(later).not.toContain("translateY(14px)");
 });
 
 test("reduced motion keeps fades only", async ({ page }) => {
@@ -65,7 +65,7 @@ test("a button presses in and springs back", async ({ page }) => {
     await button.evaluate((el) =>
       el.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => k.scale)),
     ),
-  ).toContain("0.94");
+  ).toContain("0.96");
   await page.mouse.up();
 });
 
@@ -94,7 +94,7 @@ test("Settings → Account slides forward", async ({ page }) => {
   await page.getByRole("button", { name: /^Account menu/ }).click();
   await page.getByRole("menuitem", { name: /Account profile/ }).click();
   await page.waitForURL("**/settings/account**");
-  await expect.poll(() => transforms(page)).toContain("translateX(36px) scale(0.985)");
+  await expect.poll(() => transforms(page)).toContain("translateX(20px)");
 });
 
 test("the account menu animates out", async ({ page }) => {
@@ -243,7 +243,7 @@ test("line bars wait for their card, then fill from empty one after another", as
   const delays = await page.$$eval("#probe [data-grow]", (els) =>
     els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
   );
-  expect(delays).toEqual([300, 380]); // the second segment follows the first
+  expect(delays).toEqual([160, 200]); // the second segment follows the first
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(widths, { timeout: 3000 }).toEqual([120, 180]);
 });
@@ -272,7 +272,7 @@ test("column bars grow up from empty: a stacked column rises as one, the next co
   const delays = await page.$$eval("#probe [data-grow]", (els) =>
     els.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay),
   );
-  expect(delays).toEqual([300, 300, 380]); // a column's segments together, the next column after
+  expect(delays).toEqual([160, 160, 200]); // a column's segments together, the next column after
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(heights, { timeout: 3000 }).toEqual([30, 50, 60]);
 });
@@ -296,7 +296,7 @@ test("month over month stacks grow one segment at a time from the bottom", async
         elements.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay ?? null),
       ),
     )
-    .toEqual([520, null, 300]);
+    .toEqual([390, null, 160]);
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect
     .poll(() => segments.evaluateAll((elements) => elements.map((el) => Math.round(el.getBoundingClientRect().height))))
@@ -371,13 +371,13 @@ test("reaching a goal bursts confetti, adding below the target doesn't", async (
 test("logging an expense bounces the Safe to spend figure and the Log expense button", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
-  // The bounce is short (560ms): record every element that starts it.
+  // Record every element that starts the short confirmation pulse.
   await page.evaluate(() => {
     const w = window as unknown as { bounced: string[] };
     w.bounced = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (this: Element, frames, opts) {
-      if (Array.isArray(frames) && frames.some((f) => f.transform === "scale(1.12)"))
+      if (Array.isArray(frames) && frames.some((f) => f.transform === "scale(1.06)"))
         w.bounced.push(this.id || (this as HTMLElement).dataset.testid || this.tagName);
       return animate.call(this, frames, opts);
     };

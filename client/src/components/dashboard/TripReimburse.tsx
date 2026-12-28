@@ -313,7 +313,7 @@ export default function ReimburseDialog({
       >
         <span
           aria-hidden
-          className="absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg transition-transform duration-[250ms] ease-[cubic-bezier(.3,1.4,.5,1)] motion-reduce:transition-none"
+          className="absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg transition-transform duration-[250ms] ease-spring motion-reduce:transition-none"
           style={{ transform: `translateX(${on ? 18 : 0}px)` }}
         />
       </button>

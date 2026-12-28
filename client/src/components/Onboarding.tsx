@@ -3,7 +3,7 @@
 // Six-step setup for a new account (design handoff, Onboarding; v4 §3 adds the Goal step). Every
 // step can be skipped; the answers are saved together by complete_onboarding() on the last step.
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import Logo from "./Logo";
@@ -87,6 +87,8 @@ export default function Onboarding() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [shown, setShown] = useState(true);
+  const stepChange = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(stepChange.current), []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [salary, setSalary] = useState("");
@@ -119,16 +121,15 @@ export default function Onboarding() {
 
   const go = (to: number) => {
     setErr("");
+    clearTimeout(stepChange.current);
+    const advance = () => {
+      window.scrollTo(0, 0);
+      setStep(to);
+      setShown(true);
+    };
+    if (reducedMotion()) return advance();
     setShown(false);
-    const animate = !reducedMotion();
-    setTimeout(
-      () => {
-        window.scrollTo(0, 0);
-        setStep(to);
-        setShown(true);
-      },
-      animate ? 180 : 0,
-    );
+    stepChange.current = setTimeout(advance, 150);
   };
 
   const next = async (e: FormEvent) => {
@@ -227,8 +228,11 @@ export default function Onboarding() {
         <form
           onSubmit={next}
           noValidate
-          className="flex min-w-0 flex-[3_1_460px] flex-col gap-[26px] transition-[opacity,transform] duration-300 ease-soft"
-          style={{ opacity: shown ? 1 : 0, transform: `translateY(${shown ? 0 : 8}px)` }}
+          className={`flex min-w-0 flex-[3_1_460px] flex-col gap-[26px] transition-[opacity,translate] ${
+            shown
+              ? "translate-y-0 opacity-100 duration-[280ms] ease-soft"
+              : "translate-y-1.5 opacity-0 duration-[150ms] ease-exit"
+          }`}
         >
           <div className="flex flex-col gap-2.5">
             <span className="eyebrow">{eyebrow}</span>

@@ -5,12 +5,14 @@
 // back to /recap. The fade turns off with reduced motion (globals.css data-motion). Share opens the
 // image sheet (v11); the page link itself only works signed in, so it is never shared.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Share, X } from "lucide-react";
 import type { RecapCard, Theme } from "./recapCards";
 import RecapShareSheet from "./RecapShareSheet";
 import type { ShareContent } from "@/lib/recapShare.mjs";
+import { reducedMotion } from "@/lib/a11y";
+import { easeOut } from "@/lib/motion";
 
 const THEME: Record<Theme, { bg: string; fg: string; btn: string; track: string }> = {
   lime: {
@@ -43,29 +45,31 @@ export default function RecapStory({
 }) {
   const router = useRouter();
   const [i, setI] = useState(0);
-  const [shown, setShown] = useState(true);
   const [toast, setToast] = useState("");
   const [sharing, setSharing] = useState(false);
   const region = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const previousCard = useRef(i);
   const x0 = useRef<number | null>(null);
   const swiped = useRef(false);
-  const fadeT = useRef<ReturnType<typeof setTimeout>>(undefined);
   const toastT = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const close = useCallback(() => router.push("/recap"), [router]);
   const go = useCallback(
-    (dir: number) =>
-      setI((cur) => {
-        const n = Math.max(0, Math.min(cards.length - 1, cur + dir));
-        if (n !== cur) {
-          setShown(false);
-          clearTimeout(fadeT.current);
-          fadeT.current = setTimeout(() => setShown(true), 30);
-        }
-        return n;
-      }),
+    (dir: number) => setI((cur) => Math.max(0, Math.min(cards.length - 1, cur + dir))),
     [cards.length],
   );
+
+  useLayoutEffect(() => {
+    const direction = Math.sign(i - previousCard.current);
+    previousCard.current = i;
+    if (!direction || reducedMotion()) return;
+    const entrance = card.current?.animate(
+      { opacity: [0.45, 1], transform: [`translateX(${direction * 10}px)`, "none"] },
+      { duration: 280, easing: easeOut },
+    );
+    return () => entrance?.cancel();
+  }, [i]);
 
   useEffect(() => {
     region.current?.focus({ preventScroll: true });
@@ -79,7 +83,6 @@ export default function RecapStory({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      clearTimeout(fadeT.current);
       clearTimeout(toastT.current);
     };
   }, [go, close, sharing]);
@@ -163,10 +166,10 @@ export default function RecapStory({
           </span>
         )}
         <div
+          ref={card}
           aria-live="polite"
           data-testid="recap-card"
-          className="flex flex-1 flex-col justify-center gap-3 transition-[opacity,transform] duration-[250ms,350ms] ease-[ease,cubic-bezier(.2,.8,.2,1)]"
-          style={{ opacity: shown ? 1 : 0, transform: `translateY(${shown ? 0 : 8}px)` }}
+          className="flex flex-1 flex-col justify-center gap-3"
         >
           <span className="text-[12px] font-bold tracking-[.09em] uppercase opacity-75">{c.k}</span>
           <span

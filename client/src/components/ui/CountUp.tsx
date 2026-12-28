@@ -9,7 +9,7 @@ import { countable, countText } from "@/lib/countText.mjs";
 const NO_COUNT = '[role="dialog"], [role="tooltip"], [role="status"], [aria-live]';
 
 /**
- * A large figure that counts up from 0 over 900ms, ease-out quart (v9 §2). It starts the first time
+ * A large figure that counts up from 0 with a gradual ease-out. It starts the first time
  * it is 60% on screen and shows 0 until then; each figure counts once per browser session (keyed by
  * route and its place in the page), so panels that mount later count too. It takes the final text
  * and counts its first number, keeping grouping, sign, decimals and L/Cr/K/% suffixes exactly; only
@@ -46,8 +46,8 @@ export default function CountUp({ text, value = 0 }: { text?: string; value?: nu
         } catch {}
         const t0 = performance.now();
         const step = (now: number) => {
-          const t = Math.min(1, (now - t0) / 900);
-          setP(1 - Math.pow(1 - t, 4));
+          const t = Math.min(1, (now - t0) / 1000);
+          setP(1 - Math.pow(1 - t, 3));
           if (t < 1) raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);

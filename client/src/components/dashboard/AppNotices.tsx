@@ -135,7 +135,7 @@ export default function AppNotices({
     setTimeout(() => {
       if (which === "policy") setAccepted(POLICY_VERSION);
       else setWhich(null);
-    }, 400);
+    }, 280);
   };
 
   return (
@@ -144,8 +144,8 @@ export default function AppNotices({
       aria-labelledby="an-title"
       aria-live="polite"
       className={clsx(
-        "fixed right-3 bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-3 z-[69] flex flex-col gap-3 rounded-[20px] border border-line-2 bg-tile px-[22px] py-5 text-[14px] leading-[1.5] text-ink shadow-[0_30px_80px_-30px_rgba(0,0,0,.7)] transition-[opacity,transform] duration-[350ms,450ms] ease-[ease,cubic-bezier(.2,.7,.2,1)] min-[720px]:right-5 min-[720px]:bottom-5 min-[720px]:left-auto min-[720px]:w-[380px]",
-        shown ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0",
+        "fixed right-3 bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-3 z-[69] flex flex-col gap-3 rounded-[20px] border border-line-2 bg-tile px-[22px] py-5 text-[14px] leading-[1.5] text-ink shadow-[0_30px_80px_-30px_rgba(0,0,0,.7)] transition-[opacity,translate] duration-[280ms] ease-soft min-[720px]:right-5 min-[720px]:bottom-5 min-[720px]:left-auto min-[720px]:w-[380px]",
+        shown ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
       )}
     >
       <div className="flex items-center gap-2.5">

@@ -17,7 +17,7 @@ import Button from "./Button";
 import { useModalBehavior, useScrimClose } from "./useModalBehavior";
 import { useKeyboardInset } from "./useKeyboardInset";
 import { reducedMotion } from "@/lib/a11y";
-import { EASE_OUT } from "@/lib/motion";
+import { easeIn, easeOut } from "@/lib/motion";
 
 const WIDTHS = {
   sm: "max-w-[440px]",
@@ -28,7 +28,6 @@ const WIDTHS = {
 } as const;
 /** Dragging the sheet down further than this closes it (design handoff v3, Mobile). */
 const DRAG_CLOSE_PX = 110;
-const CLOSE_MAIN = "cubic-bezier(.4,0,1,1)";
 const phone = () => window.matchMedia("(max-width: 640px)").matches;
 // The Log expense sheet swaps for Record income (and back) in place: the next one skips its entrance.
 let mainGhost: HTMLElement | null = null;
@@ -40,6 +39,7 @@ let mainGoneAt = -Infinity;
  */
 function leaveGhost(root: HTMLElement, main: boolean) {
   if (reducedMotion()) return;
+  const opacity = getComputedStyle(root).opacity;
   const ghost = root.cloneNode(true) as HTMLElement;
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");
@@ -51,13 +51,12 @@ function leaveGhost(root: HTMLElement, main: boolean) {
   }
   document.body.append(ghost);
   const ms = main ? 220 : 180;
-  const easing = main ? CLOSE_MAIN : "ease-in";
-  const to = main ? (phone() ? "translateY(105%)" : "translateY(28px) scale(.94)") : "translateY(12px) scale(.95)";
+  const to = main ? (phone() ? "translateY(105%)" : "translateY(16px) scale(.985)") : "translateY(8px) scale(.99)";
   (ghost.firstElementChild as HTMLElement | null)?.animate(
     { transform: to },
-    { duration: ms, easing, fill: "forwards" },
+    { duration: ms, easing: easeIn, fill: "forwards" },
   );
-  ghost.animate({ opacity: [1, 0] }, { duration: ms, easing, fill: "forwards" }).finished.then(
+  ghost.animate({ opacity: [opacity, 0] }, { duration: ms, easing: easeOut, fill: "forwards" }).finished.then(
     () => ghost.remove(),
     () => ghost.remove(),
   );
@@ -152,17 +151,17 @@ export default function Dialog({
     };
   }, [mounted, main, instant]);
 
-  // Field groups cascade in behind the panel (v9 §2): 320ms, 70ms then 28ms apart, max 10.
+  // A short stagger lets the fields follow the panel without making the form wait.
   useEffect(() => {
     if (!shown) return;
     setEntered(true);
     if (instant || !body.current) return;
     const reduce = reducedMotion();
     [...body.current.children].slice(0, 10).forEach((el, i) =>
-      el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ["translateY(10px)", "none"] }, {
-        duration: 320,
-        easing: `cubic-bezier(${EASE_OUT.join(",")})`,
-        delay: 70 + i * 28,
+      el.animate(reduce ? { opacity: [0, 1] } : { opacity: [0.4, 1], transform: ["translateY(5px)", "none"] }, {
+        duration: reduce ? 160 : 260,
+        easing: easeOut,
+        delay: reduce ? 0 : 30 + Math.min(i * 18, 90),
         fill: "backwards",
       }),
     );
@@ -197,7 +196,7 @@ export default function Dialog({
       ref={root}
       {...scrim}
       className={clsx(
-        "fixed inset-0 z-60 flex items-center justify-center bg-scrim p-6 transition-opacity max-[640px]:items-end max-[640px]:p-0",
+        "fixed inset-0 z-60 flex items-center justify-center bg-scrim p-6 transition-opacity ease-soft max-[640px]:items-end max-[640px]:p-0",
         // v9 §2: the backdrop fades in over 200ms and out over 180ms (220ms both ways for the main sheet).
         shown ? "opacity-100" : "opacity-0",
         main ? "duration-[220ms]" : shown ? "duration-200" : "duration-[180ms]",
@@ -215,25 +214,23 @@ export default function Dialog({
         aria-labelledby={titleId}
         className={clsx(
           "flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-[22px] border border-line-2 bg-tile shadow-[0_40px_100px_-30px_rgba(0,0,0,.7)] max-[640px]:max-h-[calc(100dvh-env(safe-area-inset-top)-12px)] max-[640px]:rounded-b-none",
-          // v9 §2. Dialogs: in with a 340ms spring from 16px at .93 (70px on the phone sheet), out in
-          // 180ms to 12px at .95. The main sheet: in from 28px at .94 with a 420ms spring (from fully
-          // off-screen over 480ms on phones), out over 220ms back to where it came from.
+          // Centered dialogs travel a little; the main phone sheet still enters from the edge.
           dragY === null &&
             !instant &&
             (shown
               ? main
-                ? "transition-transform duration-[420ms] ease-spring max-[640px]:duration-[480ms] max-[640px]:ease-[cubic-bezier(.16,1,.3,1)]"
-                : "transition-transform duration-[340ms] ease-spring"
+                ? "transition-transform duration-[420ms] ease-spring max-[640px]:duration-[420ms] max-[640px]:ease-sheet"
+                : "transition-transform duration-[320ms] ease-spring"
               : main
-                ? "transition-transform duration-[220ms] ease-[cubic-bezier(.4,0,1,1)]"
-                : "transition-transform duration-[180ms] ease-in"),
+                ? "transition-transform duration-[220ms] ease-exit"
+                : "transition-transform duration-[180ms] ease-exit"),
           WIDTHS[size],
           !shown &&
             (main
-              ? "translate-y-[28px] scale-[.94] max-[640px]:translate-y-[105%] max-[640px]:scale-100"
+              ? "translate-y-5 scale-[.985] max-[640px]:translate-y-[105%] max-[640px]:scale-100"
               : entered
-                ? "translate-y-3 scale-[.95]"
-                : "translate-y-4 scale-[.93] max-[640px]:translate-y-[70px] max-[640px]:scale-100"),
+                ? "translate-y-2 scale-[.99]"
+                : "translate-y-3 scale-[.985] max-[640px]:translate-y-10 max-[640px]:scale-100"),
         )}
         style={{
           ...(dragY ? { transform: `translateY(${dragY}px)` } : null),

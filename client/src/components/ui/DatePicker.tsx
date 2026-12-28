@@ -728,7 +728,7 @@ export default function DatePicker(p: DatePickerProps) {
             aria-modal="true"
             aria-label={dlgLabel}
             onKeyDown={onDlgKey}
-            className="absolute z-[80] flex w-[340px] max-w-[calc(100vw-24px)] flex-col gap-2.5 rounded-2xl border border-line-2 bg-tile px-4 pt-3.5 pb-3 shadow-[0_24px_60px_-18px_rgba(0,0,0,.55)] transition-[opacity,transform] duration-[160ms] ease-out motion-reduce:transition-none"
+            className="absolute z-[80] flex w-[340px] max-w-[calc(100vw-24px)] flex-col gap-2.5 rounded-2xl border border-line-2 bg-tile px-4 pt-3.5 pb-3 shadow-[0_24px_60px_-18px_rgba(0,0,0,.55)] transition-[opacity,transform] duration-200 ease-soft motion-reduce:transition-none"
             style={{
               top: above ? "auto" : "calc(100% + 6px)",
               bottom: above ? "calc(100% + 6px)" : "auto",
@@ -775,7 +775,7 @@ export default function DatePicker(p: DatePickerProps) {
             aria-label={dlgLabel}
             onKeyDown={onDlgKey}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92%] w-full max-w-[480px] flex-col gap-3 overflow-auto rounded-t-[20px] border border-b-0 border-line-2 bg-tile px-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-[0_-20px_60px_-20px_rgba(0,0,0,.5)] transition-transform duration-[280ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+            className="flex max-h-[92%] w-full max-w-[480px] flex-col gap-3 overflow-auto rounded-t-[20px] border border-b-0 border-line-2 bg-tile px-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-[0_-20px_60px_-20px_rgba(0,0,0,.5)] transition-transform duration-[320ms] ease-sheet motion-reduce:transition-none"
             style={{ transform: entered ? "none" : "translateY(100%)" }}
           >
             <div aria-hidden className="flex h-[22px] items-center justify-center">
