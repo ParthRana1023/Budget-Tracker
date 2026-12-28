@@ -18,7 +18,7 @@ import { cardDebtCarry, cycleBefore, lastCycleChange, lastCycleChanges } from "@
 import { debtBreakdown } from "@/lib/debtBreakdown.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { setSelfName, splitFor, splitLive } from "@/lib/people.mjs";
-import { budgetWarnings, weeklyCheckDue } from "@/lib/notices.mjs";
+import { budgetWarnings, expectsSalary, salaryAlreadyRecorded, weeklyCheckDue } from "@/lib/notices.mjs";
 import {
   baseCurrency,
   currencySymbol,
@@ -302,6 +302,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [pendingLeftover, setPendingLeftover] = useState<PendingLeftover | null>(null);
   const [endedReviewCycle, setEndedReviewCycle] = useState<string | null>(null);
   const reviewPromptChecked = useRef<string | null>(null);
+  const salaryPromptShown = useRef<string | null>(null);
   const reviewRequest = useRef(0);
   /** Entries counting on or before this day can't be changed (locked_through; v5 0b). */
   const [lockedThrough, setLockedThrough] = useState<string | null>(null);
@@ -702,6 +703,41 @@ export default function DashboardClient(props: DashboardClientProps) {
     };
   }, [period.startStr, period.endStr, today, userId]);
   const pendingCycleEnd = pendingLeftover?.cycle_end;
+  const salaryNoticeDue =
+    today === period.startStr &&
+    expectsSalary(settings, period.startStr, recurringItems) &&
+    !salaryAlreadyRecorded(transactions, period.startStr);
+  useEffect(() => {
+    if (!salaryNoticeDue || view !== "dashboard" || offline || loadFailed || !reviews) return;
+    const cycleStart = period.startStr;
+    const storageKey = `sf-salary-prompt-${userId}`;
+    let retry: number | undefined;
+    const show = () => {
+      window.clearTimeout(retry);
+      if (salaryPromptShown.current === cycleStart || document.visibilityState !== "visible") return;
+      try {
+        if (localStorage.getItem(storageKey) === cycleStart) return;
+      } catch {}
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        retry = window.setTimeout(show, 1000);
+        return;
+      }
+      salaryPromptShown.current = cycleStart;
+      try {
+        setPref(storageKey, cycleStart);
+      } catch {}
+      toast("Your new cycle started. Record your salary if it has arrived.", {
+        tone: "info",
+        action: { label: "Record salary", onClick: () => setIncome({}) },
+      });
+    };
+    retry = window.setTimeout(show, 300);
+    document.addEventListener("visibilitychange", show);
+    return () => {
+      window.clearTimeout(retry);
+      document.removeEventListener("visibilitychange", show);
+    };
+  }, [salaryNoticeDue, period.startStr, userId, view, offline, loadFailed, reviews, toast]);
   const reviewPromptDay = new Date().toLocaleDateString("sv-SE", { timeZone: settings?.timezone });
   const reviewPromptKey = `${userId}:${reviewPromptDay}`;
   useEffect(() => {
@@ -797,6 +833,14 @@ export default function DashboardClient(props: DashboardClientProps) {
   };
   const cycleNotes = (
     [
+      salaryNoticeDue && {
+        key: `salary-${period.startStr}`,
+        label: "Record salary",
+        tone: "var(--lime-text)",
+        text: "Your new cycle started. Record your salary if it has arrived.",
+        action: { label: "Record salary", onClick: openIncome },
+        persistent: true,
+      },
       pendingLeftover && {
         key: `pending-review-${pendingLeftover.cycle_end}`,
         label: "Cycle review",

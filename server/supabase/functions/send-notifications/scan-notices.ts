@@ -1,11 +1,27 @@
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
-import { effectiveDate } from "../_shared/budget/cycle.mjs";
+import { EARLY_INCOME_DAYS, effectiveDate } from "../_shared/budget/cycle.mjs";
 import { bankGap } from "../_shared/budget/accountBalance.mjs";
 import { bankEntries } from "../_shared/budget/cash.mjs";
 import { bankMoves } from "../_shared/budget/investments.mjs";
-import { weeklyCheckDue } from "../_shared/budget/notices.mjs";
+import { expectsSalary, salaryAlreadyRecorded, weeklyCheckDue } from "../_shared/budget/notices.mjs";
 import { addDays, cycleOf, fetchAll } from "./logic.mjs";
 import { balanceNotices, cycleNotices, dashboardNoticeUrl, dueNotices, limitNotices } from "./dashboard-notices.mjs";
+
+async function hasRecordedSalary(db: any, user: string, cycleStart: string) {
+  const earliest = addDays(cycleStart, -EARLY_INCOME_DAYS);
+  const { data, error } = await fetchAll(() =>
+    db
+      .from("transactions")
+      .select("type, date, counts_from, income:income_sources(type)")
+      .eq("user_id", user)
+      .eq("type", "income")
+      .lte("date", cycleStart)
+      .or(`date.gte.${earliest},counts_from.eq.${cycleStart}`)
+      .order("id"),
+  );
+  if (error) throw error;
+  return salaryAlreadyRecorded(data, cycleStart);
+}
 
 export async function scanNotices(
   db: any,
@@ -91,11 +107,24 @@ export async function scanNotices(
   ]);
   const readError = [cats, items, entries, limits, investments].find((result) => "error" in result && result.error);
   if (readError && "error" in readError) throw readError.error;
+  const salaryExpectedToday = today === period.startStr && expectsSalary(s, period.startStr, items.data);
+  if (salaryExpectedToday && !(await hasRecordedSalary(db, s.user_id, period.startStr))) {
+    await queue([
+      {
+        ref: `salary:${period.startStr}`,
+        title: "Record salary",
+        body: "Your new cycle started. Record your salary if it has arrived.",
+      },
+    ]);
+  }
   const cycleTransactions = entries.data.filter((row: any) => {
     const date = effectiveDate(row);
     return date >= period.startStr && date <= period.endStr;
   });
-  await queue(dueNotices({ settings: s, period, today, cycleTransactions, items: items.data }));
+  const dueItems = salaryExpectedToday
+    ? items.data.filter((item: any) => item.type !== "income" || item.income_type !== "salary")
+    : items.data;
+  await queue(dueNotices({ settings: s, period, today, cycleTransactions, items: dueItems }));
   const transactions = await inBaseCurrency(entries.data, [...cats.data, ...items.data]);
   const model = buildCycleModel({
     settings: s,
@@ -145,6 +174,8 @@ export async function noticeIsCurrent(db: any, user: string, ref: string, s: any
       break;
     case "review":
       return key === today;
+    case "salary":
+      return key === today && !(await hasRecordedSalary(db, user, key));
     case "cash-count":
       return key === s.cash_as_of && (s.cash_reminder_snoozed_until ?? "") === day;
     case "bank-check": {

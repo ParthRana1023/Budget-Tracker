@@ -1,4 +1,41 @@
-import { addDaysStr } from "./cycle.mjs";
+import { addDaysStr, EARLY_INCOME_DAYS } from "./cycle.mjs";
+import { planFor } from "./plan.mjs";
+
+/**
+ * No reminder for an account without planned salary or an active salary schedule.
+ * @param {Parameters<typeof planFor>[0]} settings
+ * @param {string} cycleStart
+ * @param {{ type: string, income_type?: string | null, active: boolean, starts_on?: string | null }[]} recurringItems
+ */
+export function expectsSalary(settings, cycleStart, recurringItems) {
+  return (
+    Number(planFor(settings, cycleStart).take_home_pay) > 0 ||
+    recurringItems.some(
+      (item) =>
+        item.active &&
+        item.type === "income" &&
+        item.income_type === "salary" &&
+        (!item.starts_on || item.starts_on <= cycleStart),
+    )
+  );
+}
+
+/**
+ * Find an actual salary from payday or the preceding early-pay window. An explicit
+ * counts_from date takes precedence when the user assigned the entry to a cycle.
+ * @param {{ type: string, date: string, counts_from?: string | null,
+ *   income?: { type: string } | { type: string }[] | null }[]} entries
+ * @param {string} cycleStart
+ */
+export function salaryAlreadyRecorded(entries, cycleStart) {
+  const earliest = addDaysStr(cycleStart, -EARLY_INCOME_DAYS);
+  return entries.some((entry) => {
+    if (entry.type !== "income" || entry.date > cycleStart) return false;
+    const income = Array.isArray(entry.income) ? entry.income[0] : entry.income;
+    if (income?.type !== "salary") return false;
+    return entry.counts_from ? entry.counts_from === cycleStart : entry.date >= earliest;
+  });
+}
 
 /**
  * A check is due after a week. Its snooze ends on the selected calendar day.
