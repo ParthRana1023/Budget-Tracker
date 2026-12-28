@@ -3,7 +3,7 @@
 import { siteExampleBudget } from "@/lib/siteExampleBudget";
 import SafeToSpend from "./dashboard/SafeToSpend";
 
-const { period, today, transactions, model, breakdown, outstandingDebt, invested } = siteExampleBudget;
+const { period, today, transactions, model, breakdown, invested } = siteExampleBudget;
 
 export default function SafeToSpendExample({ compact = false }: { compact?: boolean }) {
   return (
@@ -12,7 +12,6 @@ export default function SafeToSpendExample({ compact = false }: { compact?: bool
       compact={compact}
       model={model}
       breakdown={breakdown}
-      outstandingDebt={outstandingDebt}
       invested={invested}
       transactions={transactions}
       today={today}

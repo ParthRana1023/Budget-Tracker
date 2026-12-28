@@ -19,7 +19,6 @@ type Model = ReturnType<typeof buildCycleModel>;
 export default function SafeToSpend({
   model,
   breakdown,
-  outstandingDebt,
   daysLeft,
   carriedFrom,
   onLastCycle,
@@ -34,7 +33,6 @@ export default function SafeToSpend({
 }: {
   model: Model;
   breakdown: ReturnType<typeof debtBreakdown>;
-  outstandingDebt: number;
   /** All entries (the week chart's usual looks back 8 weeks, Log again 60 days). */
   transactions: Parameters<typeof weekVsUsual>[0]["transactions"];
   today: string;
@@ -80,18 +78,19 @@ export default function SafeToSpend({
   const lcAmt = `${lc < 0 ? "−" : "+"}${inr(Math.abs(lc))}`;
   // The Invested segment takes its width out of this cycle's savings (D1: it can't be wider).
   const investedW = Math.min(Math.max(0, invested), Math.max(0, model.bar.savings));
-  const debtBar: Array<[number, string]> = outstandingDebt > 0 ? [[outstandingDebt, "var(--debt)"]] : [];
-  const debtLegend: Array<[string, string, string]> =
-    outstandingDebt > 0 ? [["var(--debt)", "Debt", inr(outstandingDebt)]] : [];
+  const { spent, unpaidSpent } = breakdown;
+  const paidShare = spent > 0 ? ((spent - unpaidSpent) / spent) * 100 : 100;
+  const spentColor = "var(--spent)";
+  const spentFill =
+    unpaidSpent > 0 ? `linear-gradient(to right, ${spentColor} ${paidShare}%, var(--debt) ${paidShare}%)` : spentColor;
   const bar: Array<[number, string]> = [
     [model.bar.savings - investedW, "var(--savings)"],
     [investedW, "var(--investment-chart)"],
     [breakdown.bills, "var(--bills)"],
-    ...debtBar,
-    [breakdown.spent, "var(--spent)"],
+    [spent, spentColor],
     [model.bar.safe, "var(--available)"],
   ];
-  // Outstanding debt can span cycles, so the displayed amounts can exceed this cycle's income.
+  // Spending and allocations can exceed this cycle's income.
   const base = Math.max(
     model.income,
     bar.reduce((s, [v]) => s + Math.max(0, v), 0),
@@ -171,7 +170,7 @@ export default function SafeToSpend({
       </div>
       <WeekChart week={week} />
       {onLogAgain && <LogAgain chips={chips} onLog={onLogAgain} />}
-      <div className="flex flex-col gap-2.5">
+      <div className="@container flex min-w-0 flex-col gap-2.5">
         <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">
           {bar.map(([v, c], i) => (
             <div
@@ -179,8 +178,8 @@ export default function SafeToSpend({
               className="rv-bar rounded-md"
               style={{
                 width: pct(v),
-                background: c,
-                transitionDelay: `${[0.3, 0.38, 0.45, 0.52, 0.6, 0.75][i]}s`,
+                background: c === spentColor ? spentFill : c,
+                transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s`,
               }}
             />
           ))}
@@ -190,12 +189,25 @@ export default function SafeToSpend({
             ["var(--savings)", "Savings", inr(Math.max(0, model.fundedSavings - invested))],
             ["var(--investment-chart)", "Invested", inr(Math.max(0, invested))],
             ["var(--bills)", "Bills", inr(breakdown.bills)],
-            ...debtLegend,
-            ["var(--spent)", "Spent", inr(breakdown.spent)],
+            [
+              spentColor,
+              "Spent",
+              inr(spent),
+              unpaidSpent > 0 ? (
+                <>
+                  {" ("}
+                  <span aria-hidden className="mx-1 inline-block size-1.5 rounded-full bg-debt align-middle" />
+                  <span className="me-1">{inr(unpaidSpent)} unpaid</span>)
+                </>
+              ) : undefined,
+            ],
             ["var(--available)", "Safe", inr(model.safe)],
           ]}
-        />
-        <span className="tabular text-[13px] text-muted">Income this cycle {inr(model.income)}</span>
+        >
+          <span className="ms-2.5">
+            Income <strong className="font-semibold text-ink">{inr(model.income)}</strong>
+          </span>
+        </Legend>
       </div>
     </Reveal>
   );

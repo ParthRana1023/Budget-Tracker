@@ -7,6 +7,7 @@ import { categoryParts, counted } from "./split.mjs";
 import { planFor, saveFirstAmount } from "./plan.mjs";
 import { flexParts, fullCycles, FULL_CYCLES, MIN_CYCLES, quantile, rankSuggestions, usual } from "./forecast.mjs";
 import { cardsSummary } from "./cards.mjs";
+import { cardSpendAllocation } from "./debtBreakdown.mjs";
 import { schedule } from "./debts.mjs";
 import { bankMoves } from "./investments.mjs";
 import { netWorthOn } from "./netWorth.mjs";
@@ -152,9 +153,7 @@ export function monthOverMonth(
   const fixed = new Set(categories.filter((c) => c.type === "fixed").map((c) => c.id));
   const loanItems = new Set(debts.map((debt) => debt.recurring_item_id).filter(Boolean));
   const loanEntries = new Set(payments.map((payment) => payment.transaction_id).filter(Boolean));
-  const cardCharges = transactions
-    .filter((entry) => entry.type === "expense" && entry.payment_method === "credit_card" && entry.card_id)
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  const unpaidCardSpending = cardSpendAllocation(transactions);
   return cycles.map((cycle) => {
     const cutoff = cycle.partial ? today : cycle.period.endStr;
     const invested = Math.max(0, -bankMoves(investments, cycle.period.startStr, cutoff));
@@ -191,21 +190,7 @@ export function monthOverMonth(
       { settings: null, entries: transactions, cards: periodCards, debts, payments },
       cutoff,
     ).liabilitiesTotal;
-    const entriesToDate = transactions.filter((entry) => entry.date <= cutoff);
-    const remaining = new Map(
-      cardsSummary(periodCards, entriesToDate, cutoff).cards.map((card) => [card.id, card.owed]),
-    );
-    let unpaidSpent = 0;
-    // Payments cover the oldest charges first. Only the unpaid share of this period's spending goes in the stack.
-    for (const charge of cardCharges) {
-      const amount = amt(charge);
-      const balance = remaining.get(charge.card_id) ?? 0;
-      if (charge.date > cutoff || amount <= 0 || balance <= 0) continue;
-      const unpaid = Math.min(balance, amount);
-      remaining.set(charge.card_id, balance - unpaid);
-      unpaidSpent += ((cardSpending.get(charge) ?? 0) * unpaid) / amount;
-    }
-    unpaidSpent = Math.min(spent, Math.round(unpaidSpent));
+    const unpaidSpent = Math.min(spent, unpaidCardSpending(periodCards, cutoff, cardSpending));
     return {
       cycle,
       savings,

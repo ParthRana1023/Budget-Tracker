@@ -69,7 +69,7 @@ export const siteExampleBudget = {
   family: snapshot.families[0],
   invested: dueBetween(investments, period.startStr, today).reduce((total, item) => total + item.amount, 0),
   model,
-  breakdown: debtBreakdown({ model, debts, recurringItems, period, today }),
+  breakdown: debtBreakdown({ model, debts, recurringItems, period, today, cards, transactions }),
   outstandingDebt:
     cardsSummary(cards, transactions, today).total +
     debts.reduce((sum, debt) => sum + outstanding(debt, payments, today), 0),

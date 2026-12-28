@@ -35,8 +35,47 @@ test("the cycle breakdown groups card debt, unpaid EMIs and logged loan payments
   });
   const debts = [{ ...home, recurring_item_id: "emi" }];
   const breakdown = debtBreakdown({ model, debts, recurringItems, period, today });
-  assert.deepEqual(breakdown, { bills: 120, unpaidBills: 40, debt: 250, spent: 50 });
+  assert.deepEqual(breakdown, { bills: 120, unpaidBills: 40, debt: 250, spent: 50, unpaidSpent: 0 });
   assert.equal(breakdown.bills + breakdown.debt + breakdown.spent, model.bar.bills + model.bar.spent);
+});
+
+test("the dashboard shades only unpaid card charges included in this cycle's Spent total", () => {
+  const today = "2026-11-20";
+  const period = getPeriodRange(new Date(2026, 10, 20));
+  const categories = [{ id: "rent", name: "Rent", type: "fixed", monthly_limit: 300 }];
+  const card = { id: "card", name: "Main card", statement_day: 1, due_day: 25, opening_balance: 500 };
+  const otherCard = { ...card, id: "another", opening_balance: 2000 };
+  const expense = (id, amount, date, extra = {}) => ({ id, amount, date, type: "expense", ...extra });
+  const onCard = { payment_method: "credit_card", card_id: "card" };
+  const charges = [
+    expense("old", 100, "2026-10-25", onCard),
+    expense("groceries", 150, "2026-11-05", { ...onCard, shares: { Alex: 50 } }),
+    expense("rent", 300, "2026-11-08", { ...onCard, category_id: "rent" }),
+    expense("cash", 200, "2026-11-10"),
+  ];
+  const breakdown = (paid) => {
+    const transactions = [
+      ...charges,
+      { id: "payment", date: today, amount: paid, type: "card_payment", card_id: "card" },
+    ];
+    const model = buildCycleModel({ settings: null, categories, recurringItems: [], transactions, period, today });
+    return debtBreakdown({
+      model,
+      debts: [],
+      recurringItems: [],
+      period,
+      today,
+      transactions,
+      cards: [card, otherCard],
+    });
+  };
+  assert.equal(breakdown(600).unpaidSpent, 100, "older balances and fixed bills do not enter Spent");
+  const partial = breakdown(675);
+  assert.equal(partial.spent, 300);
+  assert.equal(partial.unpaidSpent, 50, "a partial payment reduces the unpaid share of the split purchase");
+  const paid = breakdown(1050);
+  assert.equal(paid.spent, 300);
+  assert.equal(paid.unpaidSpent, 0, "the other card's old debt does not replace the paid spending");
 });
 
 test("emiFor matches the bank figure and handles 0%", () => {

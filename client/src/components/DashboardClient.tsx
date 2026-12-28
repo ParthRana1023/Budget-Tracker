@@ -1675,8 +1675,7 @@ export default function DashboardClient(props: DashboardClientProps) {
                 <div className="flex flex-wrap gap-3.5">
                   <SafeToSpend
                     model={model}
-                    breakdown={debtBreakdown({ model, debts, recurringItems, period, today })}
-                    outstandingDebt={worth.liabilitiesTotal}
+                    breakdown={debtBreakdown({ model, debts, recurringItems, period, today, cards, transactions: txs })}
                     daysLeft={period.daysRemaining}
                     carriedFrom={lastMonth}
                     onLastCycle={lastChanges.length ? () => setLastOpen(true) : undefined}
