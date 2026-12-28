@@ -11,10 +11,18 @@ const base = {
   contributions: [],
 };
 
-test("endedCycle: only just after payday", () => {
+test("endedCycle: a missed rollover stays eligible beyond payday", () => {
   assert.equal(endedCycle(settings, "2026-12-01")?.endStr, "2026-11-30");
-  assert.equal(endedCycle(settings, "2026-12-04")?.endStr, "2026-11-30", "a missed run catches up");
-  assert.equal(endedCycle(settings, "2026-12-05"), null, "older cycles are left alone");
+  assert.equal(endedCycle(settings, "2026-12-21")?.endStr, "2026-11-30");
+  assert.equal(endedCycle(settings, "2026-12-21", "2026-11-30"), null);
+  assert.equal(endedCycle(settings, "2026-12-21", null, "2026-12-03"), null);
+});
+
+test("endedCycle: a longer outage catches up in order from the last recorded rollover", () => {
+  const today = "2027-02-21";
+  const first = endedCycle(settings, today, "2026-11-30");
+  assert.equal(first?.endStr, "2026-12-31");
+  assert.equal(endedCycle(settings, today, first.endStr)?.endStr, "2027-01-31");
 });
 
 test("the payday job keeps money set aside for carried card debt out of the leftover", () => {

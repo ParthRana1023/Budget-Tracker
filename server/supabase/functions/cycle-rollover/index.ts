@@ -6,7 +6,8 @@
 // in the cron job; shared with send-notifications).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { addDays, fetchAll, inTodaysBase, localParts, withTripEntries } from "../send-notifications/logic.mjs";
+import { addDays, cycleOf, fetchAll, inTodaysBase, localParts, withTripEntries } from "../send-notifications/logic.mjs";
+import { cycleRates } from "../_shared/budget-fx.mjs";
 import { endedCycle, planRollover } from "./logic.mjs";
 import { cycleBefore } from "../_shared/budget/rollover.mjs";
 
@@ -27,7 +28,7 @@ Deno.serve(async (req) => {
     db
       .from("user_settings")
       .select(
-        "user_id, currency, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)",
+        "user_id, currency, timezone, onboarded_at, take_home_pay, savings_pct, savings_amount, month_start_day, plan_changes(field, from_value, to_value, to_text, applies, effective_from, superseded_at, created_at)",
       )
       .not("onboarded_at", "is", null)
       .order("user_id"),
@@ -39,16 +40,17 @@ Deno.serve(async (req) => {
     failed = 0;
   for (const s of people) {
     try {
-      const period = endedCycle(s, localParts(now, s.timezone).date);
-      if (!period) continue;
       const done = await db
         .from("cycle_rollovers")
-        .select("id")
+        .select("cycle_end")
         .eq("user_id", s.user_id)
-        .eq("cycle_end", period.endStr)
+        .order("cycle_end", { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (done.error) throw done.error;
-      if (done.data) continue;
+      const today = localParts(now, s.timezone).date;
+      const period = endedCycle(s, today, done.data?.cycle_end, localParts(new Date(s.onboarded_at), s.timezone).date);
+      if (!period) continue;
 
       // Early pay (counts_from) and carry are dated up to 6 days before a cycle. The cycle before
       // this one is read too, with its payday snapshot: what changed in it since moves this leftover.
@@ -82,7 +84,10 @@ Deno.serve(async (req) => {
             .order("id"),
         ),
         db.from("cycle_reviews").select("cycle_end, rule, limits, allocation_chosen").eq("user_id", s.user_id),
-        db.from("savings_goals").select("id, target_amount, saved_before, parent_id").eq("user_id", s.user_id),
+        db
+          .from("savings_goals")
+          .select("id, target_amount, saved_before, parent_id, original_currency, fx_rate, fx_date")
+          .eq("user_id", s.user_id),
         fetchAll(() => db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id).order("id")),
         db
           .from("cycle_rollovers")
@@ -97,17 +102,20 @@ Deno.serve(async (req) => {
       if (failedRead) throw failedRead.error;
 
       // Entries from before a base switch, in today's base.
-      const priced = [...(cats.data ?? []), ...(items.data ?? [])];
+      const priced = [...(cats.data ?? []), ...(items.data ?? []), ...(goals.data ?? [])];
       const snapshot = earlierPayday.data?.entries;
+      const entries = withTripEntries(txs.data ?? [], tripTx.data ?? []);
+      const resolveRates = cycleRates(db, s.currency, cycleOf(s, today).startStr, s.plan_changes);
+      const rates = await resolveRates([...entries, ...(snapshot ?? [])], priced);
       const plan = planRollover({
         settings: s,
         period,
         categories: cats.data ?? [],
         recurringItems: items.data ?? [],
         cards: cards.data ?? [],
-        transactions: inTodaysBase(withTripEntries(txs.data ?? [], tripTx.data ?? []), s.currency, priced),
+        transactions: inTodaysBase(entries, s.currency, rates),
         trips: trips.data ?? [],
-        earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, priced) : null,
+        earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rates) : null,
         reviews: reviews.data ?? [],
         goals: goals.data ?? [],
         contributions: contribs.data ?? [],

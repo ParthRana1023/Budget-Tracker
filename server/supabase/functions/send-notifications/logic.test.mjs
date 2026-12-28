@@ -7,7 +7,7 @@ import {
   cardPush,
   categoryAlerts,
   categoryPush,
-  claimThenSend,
+  runNotificationCheck,
   recapPush,
   recapsDue,
   cardReminders,
@@ -212,20 +212,35 @@ test("the weekly summary's safe to spend is the Dashboard's: pay minus savings, 
   assert.equal(r.safe, 4700000);
 });
 
-test("a week across a base switch: older entries in today's base, at the rate rows set in it carry", () => {
+test("a week across a base switch converts all monetary parts, or refuses to total incomplete data", () => {
   const entries = [
-    { amount: 200000, base_currency: "INR" }, // ₹2,000
+    {
+      amount: 200000,
+      base_currency: "INR",
+      goal_cover: 10000,
+      shares: { Alex: 10000 },
+      split: [
+        { category_id: "groceries", amount: 100000 },
+        { category_id: "supplies", amount: 100000 },
+      ],
+    },
     { amount: 2500, base_currency: "USD" },
-    { amount: 9999, base_currency: "EUR" }, // no rate known: left out
+    { amount: 10000, base_currency: "EUR" },
   ];
-  const rows = [
-    { original_currency: "INR", fx_rate: 0.0125, fx_date: "2026-11-01" },
-    { original_currency: "INR", fx_rate: 0.012, fx_date: "2026-12-01" },
-  ];
+  const rates = new Map([["INR", 0.012]]);
+  assert.throws(() => inTodaysBase(entries, "USD", rates), /No exchange rate for EUR to USD/);
+  rates.set("EUR", 1.1);
+  const converted = inTodaysBase(entries, "USD", rates);
   assert.deepEqual(
-    inTodaysBase(entries, "USD", rows).map((t) => t.amount),
-    [2400, 2500],
+    converted.map((t) => t.amount),
+    [2400, 2500, 11000],
   );
+  assert.deepEqual(
+    converted[0].split.map((part) => part.amount),
+    [1200, 1200],
+  );
+  assert.deepEqual(converted[0].shares, { Alex: 120 });
+  assert.equal(converted[0].goal_cover, 120);
 });
 
 test("card bill reminders: 3 days before and on the due day, per card, only while the bill is unpaid", () => {
@@ -414,73 +429,39 @@ test("recapPush: saved, rate and no-spend days, opening the recap", () => {
   );
 });
 
-/** A fake service client over an in-memory notification_log with a unique (user_id, kind, ref). */
-const fakeLog = (existing = []) => {
-  const rows = [...existing];
-  const same = (a, b) => a.user_id === b.user_id && a.kind === b.kind && a.ref === b.ref;
-  return {
-    rows,
+test("a failed notification scan releases its marker and duplicate scans skip work", async () => {
+  let held = false;
+  const row = { user_id: "u1", kind: "bill", ref: "scan" };
+  const db = {
     from: () => ({
-      insert: (row) => ({
-        select: async () => {
-          if (rows.some((r) => same(r, row))) return { error: { code: "23505" } };
-          rows.push(row);
-          return { error: null };
-        },
-      }),
+      insert: async () => {
+        if (held) return { error: { code: "23505" } };
+        held = true;
+        return { error: null };
+      },
       delete: () => ({
-        match: async (row) => {
-          rows.splice(
-            rows.findIndex((r) => same(r, row)),
-            1,
-          );
+        match: async () => {
+          held = false;
           return { error: null };
         },
       }),
     }),
   };
-};
-const bill = (ref) => ({ user_id: "u1", kind: "bill", ref });
-
-test("claimThenSend gives the claim back when sending fails, so the next run retries", async () => {
-  const db = fakeLog();
   await assert.rejects(
-    claimThenSend(db, [bill("rent")], async () => {
-      throw new Error("Resend 503");
+    runNotificationCheck(db, row, async () => {
+      throw new Error("read failed");
     }),
+    /read failed/,
   );
-  assert.deepEqual(db.rows, []);
-  let sends = 0;
-  assert.equal(await claimThenSend(db, [bill("rent")], async (went) => (sends++, went())), true);
-  assert.equal(sends, 1);
-  assert.deepEqual(db.rows, [bill("rent")]);
-});
-
-test("claimThenSend keeps the claim once something went out, so nothing is sent twice", async () => {
-  const db = fakeLog();
-  await assert.rejects(
-    claimThenSend(db, [bill("rent")], async (went) => {
-      went(); // the email went out
-      throw new Error("push 500");
-    }),
-  );
-  assert.deepEqual(db.rows, [bill("rent")]);
-  let sends = 0;
-  assert.equal(await claimThenSend(db, [bill("rent")], async () => sends++), false);
-  assert.equal(sends, 0);
-});
-
-test("claimThenSend sends only for rows it claimed, and gives back only those", async () => {
-  const db = fakeLog([bill("late:a:0")]);
-  let got;
-  await assert.rejects(
-    claimThenSend(db, [bill("late:a:0"), bill("late:b:0")], async (_went, claimed) => {
-      got = claimed.map((r) => r.ref);
-      throw new Error("Resend down");
-    }),
-  );
-  assert.deepEqual(got, ["late:b:0"]);
-  assert.deepEqual(db.rows, [bill("late:a:0")]);
+  assert.equal(held, false);
+  let runs = 0;
+  await runNotificationCheck(db, row, async () => {
+    runs++;
+  });
+  await runNotificationCheck(db, row, async () => {
+    runs++;
+  });
+  assert.equal(runs, 1);
 });
 
 test("nudge push text (v12, Push States 3l)", () => {

@@ -2,7 +2,6 @@
 // just ended, its leftover and how to place it (plans/v4-handoff-plan.md, Step 5).
 import { buildCycleModel } from "../_shared/budget/cycleModel.mjs";
 import { cycleFor, paySchedule } from "../_shared/budget/periods.mjs";
-import { addDaysStr } from "../_shared/budget/cycle.mjs";
 import {
   cardDebtCarry,
   cycleBefore,
@@ -13,23 +12,29 @@ import {
   rolloverParts,
 } from "../_shared/budget/rollover.mjs";
 
-/** Within this many days after payday, a missed run still applies; older cycles are left alone. */
-export const CATCH_UP_DAYS = 3;
-
 const at = (/** @type {string} */ date) => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, m - 1, d, 12);
 };
 
 /**
- * The cycle that ended before `today`'s, if it ended in the last CATCH_UP_DAYS days.
- * @param {any} settings @param {string} today 'YYYY-MM-DD' in the user's timezone
+ * The next closed cycle after the last recorded rollover. With no prior record, start
+ * with the most recent closed cycle so existing accounts don't replay their entire history.
+ * @param {any} settings @param {string} today @param {string | null} lastEnd
+ * @param {string | null} onboardedDate local date the account started budgeting
  */
-export function endedCycle(settings, today) {
+export function endedCycle(settings, today, lastEnd = null, onboardedDate = null) {
   const schedule = paySchedule(settings);
   const now = cycleFor(at(today), schedule);
-  if (today > addDaysStr(now.startStr, CATCH_UP_DAYS)) return null;
-  return cycleFor(at(addDaysStr(now.startStr, -1)), schedule);
+  const latest = cycleBefore(now, settings);
+  if (latest.endStr < (onboardedDate ?? "") || (lastEnd && latest.endStr <= lastEnd)) return null;
+  let next = latest;
+  while (lastEnd) {
+    const earlier = cycleBefore(next, settings);
+    if (earlier.endStr <= lastEnd || earlier.endStr < (onboardedDate ?? "")) break;
+    next = earlier;
+  }
+  return next;
 }
 
 /**

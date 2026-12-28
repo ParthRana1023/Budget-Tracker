@@ -3,8 +3,7 @@
 // Monday mornings, a weekly summary, by email (users who turned it on) and Web Push (devices that
 // turned it on in Settings). Nothing
 // goes out in a user's quiet hours; anything due waits for the next run outside them.
-// notification_log stops repeats: each reminder is claimed once, then sent on every channel; a
-// send that fails before anything went out gives its claim back for the next run (claimThenSend).
+// notification_log deduplicates reminders. The delivery queue retries each email and device separately.
 // Emails use the v11 shell (_shared/budget/emails.mjs); the optional ones carry an unsubscribe
 // link and List-Unsubscribe headers. Policy changes are emailed once to every account (v11).
 //
@@ -39,7 +38,7 @@ import {
   cardPush,
   cardReminders,
   channels,
-  claimThenSend,
+  runNotificationCheck,
   cycleOf,
   fetchAll,
   isQuiet,
@@ -70,20 +69,31 @@ import {
   weeklyEmail,
 } from "../_shared/budget/emails.mjs";
 import { needsPolicyNotice, POLICY_POINTS, POLICY_VERSION } from "../_shared/budget/policy.mjs";
+import { cycleRates } from "../_shared/budget-fx.mjs";
+import { deliverQueued } from "./deliveries.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const emailReady = !!(env("RESEND_API_KEY") && env("EMAIL_FROM") && env("EMAIL_TOKEN_SECRET"));
 const pushReady = !!(env("VAPID_PUBLIC_KEY") && env("VAPID_PRIVATE_KEY") && env("VAPID_SUBJECT"));
 if (pushReady) webpush.setVapidDetails(env("VAPID_SUBJECT"), env("VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
 
-type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
+type Sub = { id: string; user_id: string };
 type Message = { title: string; body: string; url: string; tag: string; actions?: { action: string; title: string }[] };
 
 type Email = { subject: string; html: string; text: string };
-async function sendEmail(to: string, email: Email, headers?: Record<string, string>) {
+type Preference = keyof ReturnType<typeof channels> | "account";
+type Delivery = { preference: Preference } & (
+  | { channel: "email"; payload: { email: Email; headers?: Record<string, string>; policyVersion?: string } }
+  | { channel: "push"; subscription_id: string; payload: Message }
+);
+async function sendEmail(id: string, to: string, email: Email, headers?: Record<string, string>) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${env("RESEND_API_KEY")}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": id,
+    },
     body: JSON.stringify({ from: env("EMAIL_FROM"), to, ...email, ...(headers ? { headers } : {}) }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}`);
@@ -110,16 +120,14 @@ Deno.serve(async (req) => {
   // Every read pages past the API's 1000-row limit (fetchAll), which otherwise drops rows silently.
   const devices = new Map<string, Sub[]>();
   if (pushReady) {
-    const { data, error } = await fetchAll(() =>
-      db.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").order("id"),
-    );
+    const { data, error } = await fetchAll(() => db.from("push_subscriptions").select("id, user_id").order("id"));
     if (error) return Response.json({ error: error.message }, { status: 500 });
     for (const s of data as Sub[]) devices.set(s.user_id, [...(devices.get(s.user_id) ?? []), s]);
   }
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, cash_check_payments, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, cash_check_payments, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at, to_text)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [
@@ -144,62 +152,73 @@ Deno.serve(async (req) => {
   }
   const people = [...byUser.values()];
 
-  // Sends to every device; a device the push service reports gone (404/410) is deleted.
-  // `went` is called after each delivery (claimThenSend keeps a claim once anything went out).
-  const push = async (subs: Sub[], msg: Message, went: () => void) => {
-    let ok = 0;
-    for (const s of subs) {
-      try {
-        await webpush.sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify(msg),
-          { TTL: 60 * 60 * 24 },
-        );
-        ok++;
-        went();
-      } catch (e) {
-        const status = (e as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) await db.from("push_subscriptions").delete().eq("id", s.id);
-        else throw e;
-      }
-    }
-    return ok;
+  const queue = async (user: string, kind: string, refs: string[], deliveries: Delivery[]) => {
+    const { data, error } = await db.rpc("queue_notification", {
+      p_user: user,
+      p_kind: kind,
+      p_refs: refs,
+      p_deliveries: deliveries,
+    });
+    if (error) throw error;
+    return data === true;
   };
+  const accountUsers = new Map<string, any>();
+  let accountReadFailed = false;
 
   const now = new Date();
-  let sent = 0,
-    failed = 0;
+  let failed = 0;
   for (const s of people) {
     try {
       const local = localParts(now, s.timezone);
       if (isQuiet(local.hour, s)) continue;
       const subs = devices.get(s.user_id) ?? [];
       const on = channels(s, { emailReady, pushReady, devices: subs.length });
-      let to = "";
-      if (on.bills.email || on.weekly.email || on.recap.email) {
-        const { data: user } = await db.auth.admin.getUserById(s.user_id);
-        to = user?.user?.email ?? "";
-      }
+      const resolveRates = cycleRates(db, s.currency, cycleOf(s, local.date).startStr, s.plan_changes);
+      const inBaseCurrency = async (rows: any[], prices: any[]) =>
+        inTodaysBase(rows, s.currency, await resolveRates(rows, prices));
       // The email settings links in this person's optional emails.
-      const token = to ? await emailToken(s.user_id, env("EMAIL_TOKEN_SECRET")) : "";
+      const token =
+        on.bills.email || on.weekly.email || on.recap.email
+          ? await emailToken(s.user_id, env("EMAIL_TOKEN_SECRET"))
+          : "";
       const optional = (pref: "bills" | "weekly" | "recaps") => {
         const links = unsubscribeLinks(app(), token, pref);
         return { links, headers: unsubscribeHeaders(links) };
       };
-      // Each reminder is claimed in notification_log, then sent (claimThenSend): a second run can't
-      // send it again, and a send that fails before anything went out is retried next hour.
-      const once = (kind: string, refs: string[], send: (went: () => void, refs: string[]) => Promise<unknown>) =>
-        claimThenSend(
-          db,
-          refs.map((ref) => ({ user_id: s.user_id, kind, ref })),
-          (went, claimed) =>
-            send(
-              went,
-              claimed.map((r: { ref: string }) => r.ref),
-            ),
+      const check = (ref: string, run: () => Promise<void>) =>
+        runNotificationCheck(db, { user_id: s.user_id, kind: "bill", ref }, run);
+      const once = async (
+        kind: string,
+        refs: string[],
+        preference: Preference,
+        build: (
+          email: (message: Email, headers?: Record<string, string>) => void,
+          push: (message: Message) => void,
+        ) => void | Promise<void>,
+      ) => {
+        if (!refs.length) return false;
+        const existing = await db
+          .from("notification_log")
+          .select("ref")
+          .eq("user_id", s.user_id)
+          .eq("kind", kind)
+          .eq("ref", refs[0])
+          .maybeSingle();
+        if (existing.error) throw existing.error;
+        if (refs.length === 1 && existing.data) return false;
+        const deliveries: Delivery[] = [];
+        await build(
+          (email, headers) => {
+            deliveries.push({ channel: "email", preference, payload: { email, headers } });
+          },
+          (payload) => {
+            for (const sub of subs) deliveries.push({ channel: "push", preference, subscription_id: sub.id, payload });
+          },
         );
+        return queue(s.user_id, kind, refs, deliveries);
+      };
 
-      const billByEmail = on.bills.email && !!to;
+      const billByEmail = on.bills.email;
       if (billByEmail || on.bills.push) {
         const days = s.bill_reminder_days;
         const due = addDays(local.date, days);
@@ -208,11 +227,10 @@ Deno.serve(async (req) => {
           db.from("categories").select("*").eq("user_id", s.user_id),
         ]);
         for (const bill of billsDueOn(items.data ?? [], cats.data ?? [], due)) {
-          await once("bill", [bill.ref], async (went) => {
+          await once("bill", [bill.ref], "bills", (email, push) => {
             if (billByEmail) {
               const { links, headers } = optional("bills");
-              await sendEmail(
-                to,
+              email(
                 billEmail({
                   app: app(),
                   links,
@@ -223,10 +241,8 @@ Deno.serve(async (req) => {
                 }),
                 headers,
               );
-              went();
-              sent++;
             }
-            if (on.bills.push) sent += await push(subs, billPush(bill, days, due, s.currency), went);
+            if (on.bills.push) push(billPush(bill, days, due, s.currency));
           });
         }
       }
@@ -257,11 +273,12 @@ Deno.serve(async (req) => {
             db.from("recurring_items").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
             db.from("categories").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
           ]);
-          if (entries.error) throw entries.error;
-          const inBase = inTodaysBase(entries.data ?? [], s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
+          const failedRead = [entries, cats, items].find((r) => r.error);
+          if (failedRead) throw failedRead.error;
+          const inBase = await inBaseCurrency(entries.data ?? [], [...(cats.data ?? []), ...(items.data ?? [])]);
           for (const r of cardReminders(cards, inBase, local.date)) {
-            await once("bill", [r.ref], async (went) => {
-              sent += await push(subs, cardPush(r, s.currency), went);
+            await once("bill", [r.ref], "cards", (_email, push) => {
+              push(cardPush(r, s.currency));
             });
           }
         }
@@ -269,7 +286,7 @@ Deno.serve(async (req) => {
 
       // Late recurring shares (v8): 7 days after a share was added, then monthly until it's paid.
       // Same switches as bill reminders. One message per run, for the oldest, like the People tile.
-      const lateByEmail = on.bills.email && !!to;
+      const lateByEmail = on.bills.email;
       if (lateByEmail || on.bills.push) {
         const { data: rules, error: rulesError } = await db
           .from("recurring_items")
@@ -291,35 +308,30 @@ Deno.serve(async (req) => {
               .order("id"),
           );
           if (txError) throw txError;
-          const late = lateReminders(txs, local.date);
+          const late = lateReminders(await inBaseCurrency(txs, []), local.date);
           // One message for all of them, sent when at least one is newly due.
           await once(
             "bill",
             late.map((r) => r.ref),
-            async (went) => {
+            "bills",
+            (email, push) => {
               const msg = latePush(
                 late.map((r) => r.item),
                 s.currency,
               );
               if (lateByEmail) {
                 const { links, headers } = optional("bills");
-                await sendEmail(
-                  to,
-                  lateEmail({ app: app(), links, title: msg.title, body: msg.body, url: msg.url }),
-                  headers,
-                );
-                went();
-                sent++;
+                email(lateEmail({ app: app(), links, title: msg.title, body: msg.body, url: msg.url }), headers);
               }
-              if (on.bills.push) sent += await push(subs, msg, went);
+              if (on.bills.push) push(msg);
             },
           );
         }
       }
 
-      const weeklyByEmail = on.weekly.email && !!to;
+      const weeklyByEmail = on.weekly.email;
       if ((weeklyByEmail || on.weekly.push) && local.weekday === 1 && local.hour >= WEEKLY_HOUR) {
-        await once("weekly", [local.date], async (went) => {
+        await once("weekly", [local.date], "weekly", async (email, push) => {
           // A cycle is at most about two months (pay-day changes), so this covers it, the cycle
           // before (whose changes since its payday count here) and last week.
           const [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
@@ -362,7 +374,7 @@ Deno.serve(async (req) => {
           const failedRead = [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           // Entries from before a base switch, in today's base.
-          const entries = inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, [
+          const entries = await inBaseCurrency(withTripEntries(txs.data, tripTx.data), [
             ...(cats.data ?? []),
             ...(items.data ?? []),
           ]);
@@ -373,9 +385,7 @@ Deno.serve(async (req) => {
           const count = spent.length;
           if (weeklyByEmail) {
             const { links, headers } = optional("weekly");
-            await sendEmail(to, weeklyEmail({ app: app(), links, spent: money(total, s.currency), count }), headers);
-            went();
-            sent++;
+            email(weeklyEmail({ app: app(), links, spent: money(total, s.currency), count }), headers);
           }
           if (on.weekly.push) {
             // The cycle before this one ended the day before this cycle's first day.
@@ -390,17 +400,17 @@ Deno.serve(async (req) => {
               trips: trips.data ?? [],
               cards: cards.data ?? [],
               earlierAtPayday: snapshot
-                ? inTodaysBase(snapshot, s.currency, [...(cats.data ?? []), ...(items.data ?? [])])
+                ? await inBaseCurrency(snapshot, [...(cats.data ?? []), ...(items.data ?? [])])
                 : null,
               cycleLimits: cycleLimits.data ?? [],
             });
-            sent += await push(subs, weeklyPush(total, cycle.safe, cycle.cycleEnd, s.currency), went);
+            push(weeklyPush(total, cycle.safe, cycle.cycleEnd, s.currency));
           }
         });
       }
 
       if (on.recurringFound.push && local.hour >= WEEKLY_HOUR) {
-        await once("bill", [`recurring-check:${local.date}`], async () => {
+        await check(`recurring-check:${local.date}`, async () => {
           const yesterday = addDays(local.date, -1);
           const [txs, items, dis, cats] = await Promise.all([
             fetchAll(() =>
@@ -424,11 +434,11 @@ Deno.serve(async (req) => {
           const failedRead = [txs, items, dis, cats].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           const hidden = hiddenKeys(dis.data ?? [], s, local.date);
-          const entries = inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]);
+          const entries = await inBaseCurrency(txs.data, [...(cats.data ?? []), ...(items.data ?? [])]);
           for (const c of detectRecurring(entries, items.data ?? [], yesterday, hidden)) {
             if (c.dates.at(-1) !== yesterday) continue;
-            await once("bill", [`recurring:${c.key}`], async (went) => {
-              sent += await push(subs, recurringFoundPush(c, s.currency), went);
+            await once("bill", [`recurring:${c.key}`], "recurringFound", (_email, push) => {
+              push(recurringFoundPush(c, s.currency));
             });
           }
         });
@@ -442,7 +452,7 @@ Deno.serve(async (req) => {
         (on.category.push || on.pace.push || on.priceUp.push || on.short.push) &&
         local.hour >= (on.short.push ? SHORT_HOUR : ALERT_HOUR)
       ) {
-        await once("bill", [`category-check:${local.date}`], async () => {
+        await check(`category-check:${local.date}`, async () => {
           // Up to 3 earlier cycles of history; a cycle is at most about two months (pay-day changes).
           const [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits] = await Promise.all([
             db.from("categories").select("*").eq("user_id", s.user_id),
@@ -484,7 +494,7 @@ Deno.serve(async (req) => {
           const failedRead = [cats, items, cards, txs, trips, tripTx, paydays, cycleLimits].find((r) => r.error);
           if (failedRead) throw failedRead.error;
           const rateRows = [...(cats.data ?? []), ...(items.data ?? [])];
-          const inBase = inTodaysBase(txs.data, s.currency, rateRows);
+          const inBase = await inBaseCurrency(txs.data, rateRows);
           let alerted = false;
           if (on.category.push) {
             const { cycleStart, day, alerts } = categoryAlerts({
@@ -495,51 +505,55 @@ Deno.serve(async (req) => {
               thresholdPct: s.category_alert_pct ?? 40,
               minAmount: Number(s.category_alert_min ?? 50000),
             });
-            for (const a of alerts)
-              await once("bill", [`category:${cycleStart}:${a.categoryId}`], async (went) => {
-                sent += await push(subs, categoryPush(a, day, s.currency), went);
-                alerted = true;
-              });
+            for (const a of alerts) {
+              const queued = await once(
+                "bill",
+                [`category:${cycleStart}:${a.categoryId}`],
+                "category",
+                (_email, push) => {
+                  push(categoryPush(a, day, s.currency));
+                },
+              );
+              alerted ||= queued;
+            }
           }
           // This cycle, worked out as on the Dashboard: for the pace and likely-short nudges.
-          const cycleInput = () => {
+          const cycleInput = async () => {
             const start = cycleOf(s, local.date).startStr;
             const snapshot = (paydays.data ?? []).find((r) => r.cycle_end === addDays(start, -1))?.entries;
             return {
               settings: s,
               categories: cats.data ?? [],
-              transactions: inTodaysBase(withTripEntries(txs.data, tripTx.data), s.currency, rateRows),
+              transactions: await inBaseCurrency(withTripEntries(txs.data, tripTx.data), rateRows),
               recurringItems: items.data ?? [],
               today: local.date,
               trips: trips.data ?? [],
               cards: cards.data ?? [],
-              earlierAtPayday: snapshot ? inTodaysBase(snapshot, s.currency, rateRows) : null,
+              earlierAtPayday: snapshot ? await inBaseCurrency(snapshot, rateRows) : null,
               cycleLimits: cycleLimits.data ?? [],
             };
           };
           if (on.priceUp.push) {
             for (const x of priceUps({ transactions: inBase, recurringItems: items.data ?? [], today: local.date }))
-              await once("bill", [`price:${x.itemId}:${x.date}`], async (went) => {
-                sent += await push(subs, priceUpPush(x, s.currency), went);
+              await once("bill", [`price:${x.itemId}:${x.date}`], "priceUp", (_email, push) => {
+                push(priceUpPush(x, s.currency));
               });
           }
           // Work out both nudges together so the daily claim doesn't consume the short check at 6 pm.
-          const short = on.short.push ? likelyShort(cycleInput()) : null;
+          const short = on.short.push ? likelyShort(await cycleInput()) : null;
           let shortSent = false;
           if (short)
-            await once("bill", [`short:${short.cycleStart}`], async (went) => {
-              const count = await push(subs, shortPush(short, s.currency), went);
-              sent += count;
-              shortSent = count > 0;
+            shortSent = await once("bill", [`short:${short.cycleStart}`], "short", (_email, push) => {
+              push(shortPush(short, s.currency));
             });
           if (on.pace.push && !alerted && !shortSent) {
-            const cycle = safeNow(cycleInput());
+            const cycle = safeNow(await cycleInput());
             const p = overallPace(cycle, cycle);
             // Once a week: the claim is for the week's Monday.
             const monday = addDays(local.date, -((local.weekday + 6) % 7));
             if (p)
-              await once("bill", [`pace:${monday}`], async (went) => {
-                sent += await push(subs, pacePush(p, s.currency), went);
+              await once("bill", [`pace:${monday}`], "pace", (_email, push) => {
+                push(pacePush(p, s.currency));
               });
           }
         });
@@ -548,7 +562,7 @@ Deno.serve(async (req) => {
       // Loan milestones (v12): the morning after the EMI that crosses one is logged. Each loan's
       // milestone goes out once.
       if (on.debt.push && local.hour >= WEEKLY_HOUR) {
-        await once("bill", [`debt-check:${local.date}`], async () => {
+        await check(`debt-check:${local.date}`, async () => {
           const [debts, payments] = await Promise.all([
             db.from("debts").select("*").eq("user_id", s.user_id).is("closed_on", null),
             fetchAll(() => db.from("debt_payments").select("*").eq("user_id", s.user_id).order("id")),
@@ -557,8 +571,8 @@ Deno.serve(async (req) => {
           if (payments.error) throw payments.error;
           const plan = { extra: Number(s.payoff_extra ?? 0), method: s.payoff_method };
           for (const m of debtMilestones(debts.data ?? [], payments.data ?? [], local.date, plan))
-            await once("bill", [`debt:${m.debtId}:${m.key}`], async (went) => {
-              sent += await push(subs, debtPush(m, local.date, s.currency), went);
+            await once("bill", [`debt:${m.debtId}:${m.key}`], "debt", (_email, push) => {
+              push(debtPush(m, local.date, s.currency));
             });
         });
       }
@@ -566,7 +580,7 @@ Deno.serve(async (req) => {
       // Net worth (v12): last month against the last tracked month, on the 1st (to 3rd). Nothing goes
       // out (and the claim stays) while there's no bank balance or either month is unknown.
       if (on.netWorth.push && netWorthDue(local.date) && local.hour >= WEEKLY_HOUR) {
-        await once("bill", [`networth:${local.date.slice(0, 7)}`], async (went) => {
+        await once("bill", [`networth:${local.date.slice(0, 7)}`], "netWorth", async (_email, push) => {
           const [cats, items, txs, investments, interest, values, cards, debts, payments, manual] = await Promise.all([
             db.from("categories").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
             db.from("recurring_items").select("original_currency, fx_rate, fx_date").eq("user_id", s.user_id),
@@ -586,7 +600,7 @@ Deno.serve(async (req) => {
           if (failedRead) throw failedRead.error;
           const c = lastMonthChange({
             settings: s,
-            entries: inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+            entries: await inBaseCurrency(txs.data, [...(cats.data ?? []), ...(items.data ?? [])]),
             investments: investments.data ?? [],
             interest: interest.data,
             values: values.data,
@@ -597,17 +611,17 @@ Deno.serve(async (req) => {
             today: local.date,
           });
           if (!c) return;
-          sent += await push(subs, netWorthPush(c, s.currency), went);
+          push(netWorthPush(c, s.currency));
         });
       }
 
       // Recaps (v10): the cycle that just ended and, in early January, the year before.
-      const recapByEmail = on.recap.email && !!to;
+      const recapByEmail = on.recap.email;
       if ((recapByEmail || on.recap.push) && local.hour >= WEEKLY_HOUR) {
         for (const key of recapsDue(s, local.date)) {
           const period = recapPeriod(key, s);
           if (!period) continue;
-          await once("bill", [`recap:${key}`], async (went) => {
+          await once("bill", [`recap:${key}`], "recap", async (email, push) => {
             const [cats, items, txs, goals, contributions, trips] = await Promise.all([
               db.from("categories").select("*").eq("user_id", s.user_id),
               db.from("recurring_items").select("*").eq("user_id", s.user_id),
@@ -633,7 +647,7 @@ Deno.serve(async (req) => {
             if (failedRead) throw failedRead.error;
             const r = recap({
               period,
-              transactions: inTodaysBase(txs.data, s.currency, [...(cats.data ?? []), ...(items.data ?? [])]),
+              transactions: await inBaseCurrency(txs.data, [...(cats.data ?? []), ...(items.data ?? [])]),
               categories: cats.data ?? [],
               settings: s,
               today: local.date,
@@ -646,8 +660,7 @@ Deno.serve(async (req) => {
             const msg = recapPush(r, s.currency);
             if (recapByEmail) {
               const { links, headers } = optional("recaps");
-              await sendEmail(
-                to,
+              email(
                 recapEmailOf({
                   app: app(),
                   links,
@@ -659,10 +672,8 @@ Deno.serve(async (req) => {
                 }),
                 headers,
               );
-              went();
-              sent++;
             }
-            if (on.recap.push) sent += await push(subs, msg, went);
+            if (on.recap.push) push(msg);
           });
         }
       }
@@ -683,25 +694,30 @@ Deno.serve(async (req) => {
         .or(`policy_version.is.null,policy_version.lt.${POLICY_VERSION}`)
         .order("user_id"),
     );
-    if (staleError) failed++;
+    if (staleError) {
+      failed++;
+      accountReadFailed = true;
+    }
     for (const p of stale) {
       try {
-        if (isQuiet(localParts(now, p.timezone).hour, p)) continue;
         const acceptedOn = p.policy_accepted_at ? String(p.policy_accepted_at).slice(0, 10) : null;
         if (!needsPolicyNotice({ policyVersion: p.policy_version, acceptedOn })) continue;
-        await claimThenSend(
-          db,
-          [{ user_id: p.user_id, kind: "account", ref: `policy:${POLICY_VERSION}` }],
-          async (went) => {
-            const { data: user } = await db.auth.admin.getUserById(p.user_id);
-            if (!user?.user?.email) return;
-            await sendEmail(
-              user.user.email,
-              policyEmail({ app: app(), dateLabel: dayLabel(POLICY_VERSION, true), points: POLICY_POINTS }),
-            );
-            went();
-            sent++;
-          },
+        accountUsers.set(p.user_id, p);
+        if (isQuiet(localParts(now, p.timezone).hour, p)) continue;
+        await queue(
+          p.user_id,
+          "account",
+          [`policy:${POLICY_VERSION}`],
+          [
+            {
+              channel: "email",
+              preference: "account",
+              payload: {
+                policyVersion: POLICY_VERSION,
+                email: policyEmail({ app: app(), dateLabel: dayLabel(POLICY_VERSION, true), points: POLICY_POINTS }),
+              },
+            },
+          ],
         );
       } catch (e) {
         failed++;
@@ -711,5 +727,86 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return Response.json({ sent, failed });
+  const deliveryNow = new Date();
+  const { error: expireError } = await db
+    .from("notification_deliveries")
+    .delete()
+    .lte("expires_at", deliveryNow.toISOString());
+  if (expireError) failed++;
+  const ready = [...(emailReady ? ["email"] : []), ...(pushReady ? ["push"] : [])];
+  if (!ready.length) return Response.json({ sent: 0, failed });
+  const pending = await fetchAll(() =>
+    db
+      .from("notification_deliveries")
+      .select("*")
+      .in("channel", ready)
+      .lte("available_at", deliveryNow.toISOString())
+      .gt("expires_at", deliveryNow.toISOString())
+      .order("id"),
+  );
+  if (pending.error) return Response.json({ error: pending.error.message, failed }, { status: 500 });
+
+  const addresses = new Map<string, string | null>();
+  const delivery = await deliverQueued(
+    db,
+    pending.data,
+    deliveryNow,
+    async (job: Delivery & { id: string; user_id: string }) => {
+      const s = job.preference === "account" ? accountUsers.get(job.user_id) : byUser.get(job.user_id);
+      if (
+        job.preference === "account" &&
+        (job.channel !== "email" || job.payload.policyVersion !== POLICY_VERSION || (!s && !accountReadFailed))
+      ) {
+        return "discard";
+      }
+      if (!s) return "wait";
+      if (isQuiet(localParts(new Date(), s.timezone).hour, s)) return "wait";
+      const subs = devices.get(job.user_id) ?? [];
+      if (job.preference !== "account") {
+        const enabled = channels(s, { emailReady, pushReady, devices: subs.length })[job.preference];
+        if (job.channel === "push" ? !enabled.push : !("email" in enabled && enabled.email)) return "discard";
+      }
+      if (job.channel === "email") {
+        if (!addresses.has(job.user_id)) {
+          const { data, error } = await db.auth.admin.getUserById(job.user_id);
+          if (error) throw error;
+          addresses.set(job.user_id, data.user?.email ?? null);
+        }
+        const to = addresses.get(job.user_id);
+        if (!to) return "discard";
+        await sendEmail(job.id, to, job.payload.email, job.payload.headers);
+        return "sent";
+      }
+
+      // A device can be transferred to another account without changing its subscription ID.
+      const { data: sub, error: subError } = await db
+        .from("push_subscriptions")
+        .select("id, endpoint, p256dh, auth")
+        .eq("id", job.subscription_id)
+        .eq("user_id", job.user_id)
+        .maybeSingle();
+      if (subError) throw subError;
+      if (!sub) return "discard";
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          JSON.stringify(job.payload),
+          { TTL: 86400, topic: job.id.replaceAll("-", ""), timeout: 10000 },
+        );
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode;
+        if (status !== 404 && status !== 410) throw e;
+        const { error } = await db.from("push_subscriptions").delete().eq("id", sub.id).eq("user_id", job.user_id);
+        if (error) throw error;
+        return "discard";
+      }
+      return "sent";
+    },
+    (error: unknown) => {
+      console.error(
+        JSON.stringify({ level: "error", event: "notification_delivery_failed", message: String(error).slice(0, 200) }),
+      );
+    },
+  );
+  return Response.json({ sent: delivery.sent, failed: failed + delivery.failed });
 });

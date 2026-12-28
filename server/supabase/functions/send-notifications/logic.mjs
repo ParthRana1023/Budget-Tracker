@@ -17,6 +17,7 @@ export { detectRecurring, hiddenKeys } from "../_shared/budget/forecast.mjs";
 import { learnForecast, MIN_CYCLES } from "../_shared/budget/forecast.mjs";
 import { projectUntilPayday } from "../_shared/budget/untilPayday.mjs";
 import { addDaysStr } from "../_shared/budget/cycle.mjs";
+import { rescaleSplit } from "../_shared/budget/split.mjs";
 
 /**
  * The user's local date ('YYYY-MM-DD'), hour (0-23) and weekday (0 Sunday) at `now`.
@@ -104,40 +105,31 @@ export function money(minor, currency = "INR") {
 
 const digitsOf = (/** @type {string} */ currency) =>
   new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-
 /**
- * Entries in today's base (like the Dashboard, lib/baseSwitch.mjs). A week or the reserve can
- * straddle a base switch: entries from an older base convert at today's rate, which bills, limits
- * and goals set in that base carry (re-priced each cycle). Entries in a base with no known rate
- * are left out rather than mixed in.
- * @template {{ amount: number, base_currency?: string | null, my_share?: number | null }} T
- * @param {T[]} entries @param {string} base
- * @param {Array<{ original_currency?: string | null, fx_rate?: number | null, fx_date?: string | null }>} rateRows
+ * Convert a complete set of entries before calculating any totals.
+ * @template {{ amount: number, base_currency?: string | null, my_share?: number | null, goal_cover?: number | null, shares?: Record<string, number> | null, split?: Array<{ amount: number }> | null }} T
+ * @param {T[]} entries @param {string} base @param {Map<string, number>} rates
  * @returns {T[]}
  */
-export function inTodaysBase(entries, base, rateRows) {
-  /** @type {Map<string, { rate: number, date: string }>} */
-  const rates = new Map();
-  for (const r of rateRows) {
-    const c = r.original_currency,
-      rate = Number(r.fx_rate);
-    if (c && rate > 0 && (!rates.has(c) || (r.fx_date ?? "") > /** @type {any} */ (rates.get(c)).date))
-      rates.set(c, { rate, date: r.fx_date ?? "" });
-  }
-  return entries.flatMap((t) => {
+export function inTodaysBase(entries, base, rates) {
+  return entries.map((t) => {
     const c = t.base_currency ?? base;
-    if (c === base) return [t];
-    const r = rates.get(c);
-    if (!r) return [];
-    const minor = (amount) => Math.round((Number(amount) / 10 ** digitsOf(c)) * r.rate * 10 ** digitsOf(base));
-    return [
-      {
-        ...t,
-        amount: minor(t.amount),
-        recorded_amount: Number(t.amount),
-        ...(t.my_share != null && { my_share: minor(t.my_share) }),
-      },
-    ];
+    if (c === base) return t;
+    const rate = rates.get(c);
+    if (rate == null || !(rate > 0) || !Number.isFinite(rate)) throw new Error(`No exchange rate for ${c} to ${base}`);
+    const minor = (amount) => Math.round((Number(amount) / 10 ** digitsOf(c)) * rate * 10 ** digitsOf(base));
+    const amount = minor(t.amount);
+    return {
+      ...t,
+      amount,
+      recorded_amount: Number(t.amount),
+      ...(t.my_share != null && { my_share: minor(t.my_share) }),
+      ...(t.goal_cover != null && { goal_cover: minor(t.goal_cover) }),
+      ...(t.shares && {
+        shares: Object.fromEntries(Object.entries(t.shares).map(([name, share]) => [name, minor(share)])),
+      }),
+      ...(t.split?.length && { split: rescaleSplit(t.split, amount) }),
+    };
   });
 }
 
@@ -545,28 +537,22 @@ export const lateReminders = (entries, today) =>
   }));
 
 /**
- * Claims reminders (one notification_log row each), then sends them, so a second run (or a retry)
- * can't send the same reminder again. `send` calls `went()` after each message that went out. If
- * it throws before anything went out, the claims are given back and the next run tries again; once
- * something went out they stay, so nothing is sent twice.
- * @param {any} db service client
- * @param {Array<{ user_id: string, kind: string, ref: string }>} rows
- * @param {(went: () => void, claimed: typeof rows) => Promise<unknown>} send
- * @returns {Promise<boolean>} false when every row was already claimed (nothing sent)
+ * Run a daily scan once, releasing its marker on failure. Delivery jobs have their own durable claims.
+ * @param {any} db
+ * @param {{ user_id: string, kind: string, ref: string }} row
+ * @param {() => Promise<void>} run
  */
-export async function claimThenSend(db, rows, send) {
-  const claimed = [];
-  for (const row of rows)
-    if ((await db.from("notification_log").insert(row).select()).error === null) claimed.push(row);
-  if (!claimed.length) return false;
-  let sentAny = false;
+export async function runNotificationCheck(db, row, run) {
+  const { error } = await db.from("notification_log").insert(row);
+  if (error?.code === "23505") return;
+  if (error) throw error;
   try {
-    await send(() => (sentAny = true), claimed);
+    await run();
   } catch (e) {
-    if (!sentAny) for (const row of claimed) await db.from("notification_log").delete().match(row);
+    const { error: releaseError } = await db.from("notification_log").delete().match(row);
+    if (releaseError) throw new AggregateError([e, releaseError], "Could not release notification scan");
     throw e;
   }
-  return true;
 }
 
 /**
