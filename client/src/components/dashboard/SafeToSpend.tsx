@@ -111,9 +111,11 @@ export default function SafeToSpend({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="eyebrow">{example && "Example · "}Safe to spend this cycle</span>
-        <span className="rounded-full bg-lime-soft px-2.5 py-[3px] text-xs font-semibold text-lime-text">
-          Savings set aside first
-        </span>
+        {model.fundedSavings > 0 && (
+          <span className="rounded-full bg-lime-soft px-2.5 py-[3px] text-xs font-semibold text-lime-text">
+            Savings set aside first
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-2.5">
         <span
@@ -151,8 +153,10 @@ export default function SafeToSpend({
           </button>
         )}
         <p className="m-0 max-w-[540px] font-serif text-[clamp(20px,2.2vw,25px)] leading-[1.25] text-pretty text-ink-2">
-          That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days, after{" "}
-          {inr(model.savedTotal)} to savings and {inr(breakdown.unpaidBills)} in bills still due.
+          That’s <em className="text-ink">{inr(model.perDay)} a day</em> for the next {daysLeft} days
+          {model.fundedSavings < model.savedTotal
+            ? `. ${inr(breakdown.unpaidBills)} in bills still due.`
+            : `, after ${inr(model.fundedSavings)} to savings and ${inr(breakdown.unpaidBills)} in bills still due.`}
         </p>
         {streakText && (
           <span
@@ -183,7 +187,7 @@ export default function SafeToSpend({
         </div>
         <Legend
           items={[
-            ["var(--savings)", "Savings", inr(Math.max(0, model.savedTotal - invested))],
+            ["var(--savings)", "Savings", inr(Math.max(0, model.fundedSavings - invested))],
             ["var(--investment-chart)", "Invested", inr(Math.max(0, invested))],
             ["var(--bills)", "Bills", inr(breakdown.bills)],
             ...debtLegend,

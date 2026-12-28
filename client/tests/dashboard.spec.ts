@@ -11,7 +11,8 @@ test.describe("Dashboard", () => {
     await expect(page.getByText(/^Cycle .* · Day \d+ of \d+$/)).toBeVisible();
     // No salary recorded yet: nothing is safe to spend.
     await expect(page.getByTestId("safe-to-spend")).toHaveText("₹0", { timeout: 5_000 });
-    await expect(page.getByText(/after ₹20,000 to savings and ₹28,000 in bills still due/)).toBeVisible();
+    await expect(page.getByText("Savings ₹0", { exact: true })).toBeVisible();
+    await expect(page.getByText(/₹28,000 in bills still due/)).toBeVisible();
 
     await show(page, "Budgets");
     const groceries = page.locator('[data-testid="budget-row"][data-name="Groceries"]');

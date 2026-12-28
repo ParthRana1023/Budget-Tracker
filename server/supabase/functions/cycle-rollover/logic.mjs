@@ -38,11 +38,11 @@ export function endedCycle(settings, today) {
  * review's limit changes (a reused rule brings no limits).
  * @param {{ settings: any, period: any,
  *   categories: any[], transactions: any[], recurringItems: any[],
- *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[] }>,
+ *   reviews: Array<{ cycle_end: string, rule: any, limits?: any[], allocation_chosen?: boolean }>,
  *   goals: any[], contributions: any[], earlierAtPayday?: any[] | null, trips?: any[], cards?: any[] }} input
  *   transactions: from the cycle before's first day - 6; earlierAtPayday: that cycle's
- *   cycle_rollovers.entries (null when it had no payday), in today's base; trips: every trip, with
- *   all entries of its safe-to-spend ones in `transactions` (the trip hold, v7 decision C)
+ *   cycle_rollovers.entries (null when it had no payday), in today's base; trips: include older
+ *   trip entries in `transactions` to account for any hold from an earlier rollover
  */
 export function planRollover({
   settings,
@@ -79,6 +79,16 @@ export function planRollover({
   });
   const leftover = leftoverAt(model);
   const own = reviews.find((r) => r.cycle_end === period.endStr);
+  if (leftover > 0 && (!own || own.allocation_chosen === false))
+    return {
+      cycleEnd: period.endStr,
+      leftover,
+      source: "pending",
+      carried: 0,
+      saved: 0,
+      goals: [],
+      limits: own?.limits ?? [],
+    };
   const last = reviews
     .filter((r) => r.cycle_end < period.endStr)
     .sort((a, b) => (a.cycle_end < b.cycle_end ? 1 : -1))[0];

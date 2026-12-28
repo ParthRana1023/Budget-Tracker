@@ -16,25 +16,22 @@ import { categoryParts, counted } from "./split.mjs";
  *   split?: Array<{ category_id: string, amount: number }> | null, shares?: Record<string, number> | null,
  *   goal_cover?: number | null, dest?: string | null, trip_id?: string | null, paid_by?: string | null,
  *   my_share?: number | null, counts_from?: string | null }} Tx
- * @typedef {{ id: string, start_date: string, fund: string, trip_limit?: number | null, ended_at?: string | null }} TripRow
+ * @typedef {{ id: string, start_date: string, fund: string, legacy_trip_limit?: number | null, ended_at?: string | null }} TripRow
  */
 
 /**
- * What a safe-to-spend trip takes from one cycle (v7 decision C). Its limit is set aside in the
- * cycle the trip starts in, less the bookings counted in earlier cycles (those cost their own
- * cycles). Later cycles of the same trip take only spending past what was set aside. Once the trip
- * is ended, it holds only what was spent, so the unused part comes back in the cycle it ended.
- * Cycles before its start cycle take its bookings as they happen.
+ * Account for a trip budget held by an earlier rollover. Spending uses that hold first,
+ * and any unspent amount is released when the trip ends.
  * @param {TripRow} trip @param {Tx[]} transactions every entry of the trip (older ones too)
  * @param {{ startStr: string, endStr: string }} period @param {string} from the trip's start cycle's first day
  */
-export function tripCharge(trip, transactions, period, from) {
+function tripCharge(trip, transactions, period, from) {
   const spend = transactions.filter((t) => t.trip_id === trip.id && t.type === "expense" && !t.from_reserve);
   const sum = (/** @type {string} */ lo, /** @type {string} */ hi) =>
     spend.reduce((s, t) => s + (effectiveDate(t) >= lo && effectiveDate(t) <= hi ? counted(t) : 0), 0);
   if (period.endStr < from) return sum(period.startStr, period.endStr);
   const before = spend.reduce((s, t) => s + (effectiveDate(t) < from ? counted(t) : 0), 0);
-  const hold = Math.max(0, Number(trip.trip_limit ?? 0) - before);
+  const hold = Math.max(0, Number(trip.legacy_trip_limit ?? 0) - before);
   const ended = trip.ended_at ? toLocalDateString(new Date(trip.ended_at)) : null;
   // What the trip has taken from its start cycle through day x.
   const taken = (/** @type {string} */ x) => {
@@ -57,8 +54,8 @@ export function tripCharge(trip, transactions, period, from) {
  *   cycleLimits?: Array<{ category_id: string, cycle_start: string, monthly_limit: number | string }>
  * }} input lastCycleChange: what changed in the previous cycle after its payday (rollover.mjs
  *   lastCycleChange); it comes off (or onto) this cycle's safe to spend (v5 Phase 0b, approach A).
- *   trips: for the safe-to-spend trip hold (tripCharge); `transactions` must then hold every entry of
- *   those trips, older ones included. Without trips, trip spending counts as it happens.
+ *   trips: used to account for budget holds from earlier rollovers. Include older entries
+ *   of those trips in `transactions` so the remaining hold can be calculated.
  *   cycleLimits: category_cycle_limits rows; the ones for this period replace those limits.
  */
 export function buildCycleModel({
@@ -122,12 +119,11 @@ export function buildCycleModel({
     } else if (t.type === "reserve_transfer") reservedThisCycle += amt(t);
   }
 
-  // Safe-to-spend trips: their limit set aside in their start cycle (tripCharge) instead of what
-  // was spent. tripHeld is the part not spent yet (below 0 when an ended trip gives some back).
+  // Apply any existing trip hold so spending covered by it only costs Safe to Spend once.
   let tripHeld = 0;
   const schedule = paySchedule(settings);
   for (const tr of trips) {
-    if (tr.fund !== "safe" || !tr.trip_limit) continue;
+    if (tr.fund !== "safe" || !tr.legacy_trip_limit) continue;
     const [y, m, d] = tr.start_date.split("-").map(Number);
     const from = cycleFor(new Date(y, m - 1, d, 12), schedule).startStr;
     if (period.endStr < from) continue;
@@ -175,6 +171,9 @@ export function buildCycleModel({
   const plan = planFor(settings, period.startStr);
   const savingsTarget = saveFirstAmount(plan);
   const savingsSetAside = Math.max(savingsTarget, regularSaved);
+  const savedTotal = savingsSetAside + windfallSaved;
+  // Show planned savings only to the extent recorded income covers them, and always show logged savings.
+  const fundedSavings = Math.max(regularSaved + windfallSaved, Math.min(savedTotal, Math.max(0, income)));
   // What this cycle's entries leave, before the no-income rule below.
   const net =
     income +
@@ -208,8 +207,9 @@ export function buildCycleModel({
     savingsTarget,
     regularSaved,
     windfallSaved,
-    /** Savings for the hero line: the monthly target (or more, if more was saved) plus windfall savings. */
-    savedTotal: savingsSetAside + windfallSaved,
+    /** Savings reserved by the plan and recorded transfers. */
+    savedTotal,
+    fundedSavings,
     reservedThisCycle,
     reserveIn,
     reserveOut,
@@ -228,9 +228,9 @@ export function buildCycleModel({
     perDay: Math.floor(Math.max(0, safe) / Math.max(1, period.daysRemaining)),
     /** Hero bar parts; the UI divides each by max(income, 1). */
     bar: {
-      savings: savingsSetAside + windfallSaved + reservedThisCycle,
+      savings: fundedSavings + reservedThisCycle,
       bills: fixedCommitted + cardDebtCarry,
-      spent: flexSpent + tripSpent + tripHeld,
+      spent: flexSpent + tripSpent,
       safe,
     },
     /** Positive = under where an even spend of the flexible budget would be by today. */

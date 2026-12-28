@@ -4,7 +4,7 @@
 // count (lib/cash.mjs). Withdraw moves money from the bank to cash. Differences can be reconciled
 // by fixing old entries or recording an expense or income before saving the count.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Banknote, Wallet } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { fixCandidates } from "@/lib/accountBalance.mjs";
@@ -44,13 +44,22 @@ export default function CashInHand({
   settings,
   act,
   renderDifferenceEntry,
+  askCount,
+  onAsked,
 }: {
   ctx: PopupContext;
   settings: Settings | null;
   act: BalanceAction;
   renderDifferenceEntry: DifferenceEntry;
+  askCount?: boolean;
+  onAsked?: () => void;
 }) {
   const [open, setOpen] = useState<null | "withdraw" | "count">(null);
+  useEffect(() => {
+    if (!askCount) return;
+    setOpen("count");
+    onAsked?.();
+  }, [askCount, onAsked]);
   const tracked = cashTracked(settings);
   const cash = cashInHand(settings, ctx.transactions);
   const low = Number(settings?.cash_low ?? 0);

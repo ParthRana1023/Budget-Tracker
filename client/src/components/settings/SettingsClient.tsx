@@ -43,8 +43,8 @@ export type SettingsPageData = {
   recurringItems: RecurringItem[];
   transactions: Tx[];
   cards: CreditCard[];
-  /** Safe-to-spend trips, for the trip hold in safe to spend. */
-  trips: Pick<Trip, "id" | "start_date" | "fund" | "trip_limit" | "ended_at">[];
+  /** Safe-to-spend trips that may have a hold from an earlier rollover. */
+  trips: Pick<Trip, "id" | "start_date" | "fund" | "legacy_trip_limit" | "ended_at">[];
   /** Open loans, for Notifications › Loan milestones. */
   loans: number;
   /** One-cycle limits (v13), for this cycle's safe to spend. */

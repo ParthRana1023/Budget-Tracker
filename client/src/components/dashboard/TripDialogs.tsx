@@ -10,7 +10,6 @@ import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras } from "@/lib/trips.mjs";
 import { useExtraChoice } from "./ExtraChoice";
-import { tripCharge } from "@/lib/cycleModel.mjs";
 import { DEFAULT_PAYMENT_METHOD, type PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
 import DatePicker from "../ui/DatePicker";
@@ -118,16 +117,6 @@ export function TripDialog({
     gSaved: "",
   });
   const newGoal = form.fund === "goal" && form.goal === NEW_GOAL;
-  // Decision C: a safe-to-spend trip sets its limit aside in the cycle it starts. Starting this
-  // cycle, warn when the limit is more than this cycle's safe to spend (less what this trip holds now).
-  const { period } = ctx;
-  const thisCycle = form.start >= period.startStr && form.start <= period.endStr;
-  const freeNow =
-    ctx.model.safe +
-    (edit?.fund === "safe" && edit.trip_limit && edit.start_date >= period.startStr
-      ? tripCharge(edit, ctx.transactions, period, period.startStr)
-      : 0);
-  const overSafe = form.fund === "safe" && thisCycle ? paise(form.limit) - Math.max(0, freeNow) : 0;
   const tripMonth = form.start.slice(0, 7);
   const gBy = form.gBy || (tripMonth > nextMonth(today) ? tripMonth : nextMonth(today));
   const gTarget = paise(form.gTarget),
@@ -427,7 +416,7 @@ export function TripDialog({
         <span className="text-[13px] text-pretty text-muted">
           {form.fund === "goal"
             ? "Trip spending comes out of the goal, not this cycle. If it runs past the goal, the rest comes from safe to spend."
-            : "Trip spending counts against this cycle’s safe to spend, with its own limit."}
+            : "The trip limit tracks spending. Each expense counts toward safe to spend in its own cycle."}
         </span>
       </div>
       {form.fund === "goal" ? (
@@ -460,25 +449,6 @@ export function TripDialog({
               className="tabular min-w-0 flex-1 border-0 bg-transparent text-[15px] font-semibold text-ink outline-none focus-visible:outline-none"
             />
           </span>
-          {overSafe > 0 && (
-            <span
-              role="status"
-              className="flex flex-col items-start gap-2 rounded-[14px] bg-warn-soft px-4 py-3 text-sm text-pretty"
-            >
-              <span className="tabular">
-                That’s {inr(overSafe)} more than the {inr(Math.max(0, freeNow))} safe to spend this cycle. The limit is
-                set aside when the trip starts, so safe to spend would go below {inr(0)} until payday. Nothing is taken
-                from your savings.
-              </span>
-              <button
-                type="button"
-                onClick={() => set({ fund: "goal" })}
-                className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-ink-2"
-              >
-                Pay from a goal instead
-              </button>
-            </span>
-          )}
         </Labeled>
       )}
       {newGoal && (

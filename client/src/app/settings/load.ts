@@ -27,10 +27,10 @@ export async function loadSettingsPage(): Promise<SettingsPageData> {
       .gte("date", since)
       .order("date", { ascending: false }),
     supabase.from("credit_cards").select("*").eq("user_id", user.id).order("created_at"),
-    // Safe-to-spend trips and all their expenses, for the trip hold in safe to spend (v7).
+    // Safe-to-spend trips and their expenses for holds from earlier rollovers.
     supabase
       .from("trips")
-      .select("id, start_date, fund, trip_limit, ended_at")
+      .select("id, start_date, fund, legacy_trip_limit, ended_at")
       .eq("user_id", user.id)
       .eq("fund", "safe"),
     fetchAll(() =>

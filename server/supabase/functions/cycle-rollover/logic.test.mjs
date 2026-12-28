@@ -47,16 +47,22 @@ test("planRollover: the leftover placed by this cycle's review, with its limits"
   assert.equal(p.source, "review");
   assert.deepEqual(p.limits, review.limits);
 
-  // No review this cycle: last time's split, without its limits.
+  // Only a choice for this cycle places money at payday.
   const old = { ...review, cycle_end: "2026-10-31" };
   const q = planRollover({ ...base, period, transactions, reviews: [old] });
-  assert.equal(q.source, "last");
+  assert.equal(q.source, "pending");
   assert.deepEqual(q.limits, []);
-  // Never chosen: carried in full.
-  assert.deepEqual(planRollover({ ...base, period, transactions, reviews: [] }).carried, 1000000);
+  assert.deepEqual([q.carried, q.saved, q.goals], [0, 0, []]);
+  assert.equal(planRollover({ ...base, period, transactions, reviews: [] }).source, "pending");
+  const limitsOnly = { ...review, allocation_chosen: false };
+  const waiting = planRollover({ ...base, period, transactions, reviews: [limitsOnly] });
+  assert.equal(waiting.source, "pending");
+  assert.deepEqual(waiting.limits, review.limits);
   // Overspent: nothing to place.
   const over = [...transactions, { id: "tv", type: "expense", amount: 2000000, date: "2026-11-20" }];
-  assert.equal(planRollover({ ...base, period, transactions: over, reviews: [] }).leftover, 0);
+  const empty = planRollover({ ...base, period, transactions: over, reviews: [] });
+  assert.equal(empty.leftover, 0);
+  assert.equal(empty.source, "default");
 });
 
 test("planRollover: a change to the cycle before, after its payday, moves this leftover (v5 0b)", () => {

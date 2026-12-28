@@ -8,6 +8,7 @@
 import { useExampleMoney } from "@/components/site/ExampleMoney";
 import { useEffect, useId, useRef } from "react";
 import { plan, rebalance, type SplitValue } from "@/lib/moneySplit.mjs";
+import { currencySymbol as symbolFor, formatTrimmed } from "@/lib/money.mjs";
 import { cleanAmount, FIELD } from "./dashboard/popups/parts";
 
 export type SplitPlace = {
@@ -54,10 +55,11 @@ export default function MoneySplit({
   extra?: Array<{ k: string; v: string; c: string }>;
   note?: string;
 }) {
-  const { inr, toMinor } = useExampleMoney();
+  const money = useExampleMoney();
   const id = useId();
   const L = Math.round(total || 0);
   const v = value;
+  const inr = v.currency ? (amount: number) => formatTrimmed(amount, v.currency) : money.inr;
   const ds = v.dests ?? [];
   const custom = v.smode === "custom";
   const P = plan(v, L);
@@ -70,7 +72,7 @@ export default function MoneySplit({
     ...(goals.length ? [["goal", goalCard, "Moves it to a goal you pick"] as [string, string, string]] : []),
     ["split", "Split it", "Share it between them"],
   ];
-  const offBy = custom && ds.length >= 2 && Math.abs(sum - L) > toMinor(1);
+  const offBy = custom && ds.length >= 2 && Math.abs(sum - L) > money.toMinor(1, v.currency);
   const bad = v.mode === "split" && (ds.length < 2 || offBy);
   const status = !ds.length
     ? "Pick where it goes."
@@ -158,6 +160,7 @@ export default function MoneySplit({
           onChange={onChange}
           status={status}
           invalid={bad}
+          formatAmount={inr}
         />
       )}
 
@@ -316,7 +319,7 @@ export function SplitAllocation({
                 )}
                 {custom ? (
                   <span className={`${BOX} w-[130px]`}>
-                    <span className="text-muted">{currencySymbol()}</span>
+                    <span className="text-muted">{v.currency ? symbolFor(v.currency) : currencySymbol()}</span>
                     <input
                       id={rid}
                       inputMode="decimal"

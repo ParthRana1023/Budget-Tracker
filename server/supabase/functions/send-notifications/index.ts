@@ -331,13 +331,15 @@ Deno.serve(async (req) => {
                 .from("transactions")
                 .select("*")
                 .eq("user_id", s.user_id)
-                .or(`date.gte.${addDays(local.date, -140)},card_id.not.is.null`)
+                .or(
+                  `date.gte.${addDays(local.date, -140)},counts_from.gte.${addDays(local.date, -140)},card_id.not.is.null`,
+                )
                 .order("id"),
             ),
-            // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
+            // Include older bookings when a trip was funded by an earlier rollover hold.
             db
               .from("trips")
-              .select("id, start_date, fund, trip_limit, ended_at")
+              .select("id, start_date, fund, legacy_trip_limit, ended_at")
               .eq("user_id", s.user_id)
               .eq("fund", "safe"),
             fetchAll(() =>
@@ -451,13 +453,15 @@ Deno.serve(async (req) => {
                 .from("transactions")
                 .select("*")
                 .eq("user_id", s.user_id)
-                .or(`date.gte.${addDays(local.date, -240)},card_id.not.is.null`)
+                .or(
+                  `date.gte.${addDays(local.date, -240)},counts_from.gte.${addDays(local.date, -240)},card_id.not.is.null`,
+                )
                 .order("id"),
             ),
             // The pace needs safe to spend, worked out as for the weekly summary.
             db
               .from("trips")
-              .select("id, start_date, fund, trip_limit, ended_at")
+              .select("id, start_date, fund, legacy_trip_limit, ended_at")
               .eq("user_id", s.user_id)
               .eq("fund", "safe"),
             fetchAll(() =>

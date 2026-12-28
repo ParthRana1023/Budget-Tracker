@@ -18,8 +18,28 @@ test("demo account: the handoff's hero numbers", () => {
   assert.equal(m.unpaidBills, 5500 * R, "₹5,500 in bills still due");
   assert.equal(m.safe, 16800 * R, "safe to spend ₹16,800");
   assert.equal(m.perDay, 1120 * R, "₹1,120 a day for the next 15 days");
-  assert.equal(m.savedTotal, 30000 * R, "savings line uses the target when less was moved so far");
+  assert.equal(m.savedTotal, 30000 * R);
+  assert.equal(m.fundedSavings, 30000 * R, "recorded income covers the full savings target");
   assert.deepEqual(m.bar, { savings: 30000 * R, bills: 35300 * R, spent: 12900 * R, safe: 16800 * R });
+});
+
+test("displayed savings reflects only funded plans and logged transfers", () => {
+  const build = (transactions) => buildCycleModel({ ...DEMO, transactions });
+  const empty = build([]);
+  assert.equal(empty.savingsTarget, 30000 * R);
+  assert.equal(empty.fundedSavings, 0);
+  assert.equal(empty.bar.savings, 0);
+
+  const partPay = { id: "pay", type: "income", amount: 8000 * R, date: DEMO.today };
+  const partial = build([partPay]);
+  assert.equal(partial.fundedSavings, 8000 * R);
+  assert.equal(partial.bar.savings, 8000 * R);
+  assert.equal(partial.savedTotal, empty.savingsTarget, "budgeting still accounts for the savings target");
+
+  const transfer = { id: "saved", type: "savings_transfer", amount: 4000 * R, date: DEMO.today };
+  const leftover = { ...transfer, id: "leftover", amount: 2000 * R, source: "rollover" };
+  assert.equal(build([transfer, leftover]).fundedSavings, 6000 * R, "logged savings still count without income");
+  assert.equal(build([partPay, transfer, leftover]).fundedSavings, 8000 * R, "transfers share the funded amount");
 });
 
 test("windfall savings, reserve and reserve-paid bills", () => {

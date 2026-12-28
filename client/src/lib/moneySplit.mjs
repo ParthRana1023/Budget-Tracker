@@ -4,7 +4,7 @@
 // lib/money.mjs cleanTyped) so the fields show what was typed.
 
 import { shareOut } from "./goalSplit.mjs";
-import { inr, toMajor, toMinor } from "./money.mjs";
+import { formatMoney, inr, toMajor, toMinor } from "./money.mjs";
 import { setPref } from "./consent.mjs";
 
 /**
@@ -17,13 +17,14 @@ import { setPref } from "./consent.mjs";
  *   vals: Record<string, string>,
  *   locked: string[],
  *   ratios: Record<string, string>,
+ *   currency?: string,
  * }} SplitValue
  * mode: a place key, "goal" (one goal, `goal`) or "split" (`dests`). Goal keys are "g:<id>".
  */
 
 const num = (/** @type {unknown} */ v) => parseFloat(String(v ?? "").replace(/,/g, "")) || 0;
 /** Typed major amount -> minor units. */
-const minor = (/** @type {unknown} */ v) => toMinor(num(v));
+const minor = (/** @type {unknown} */ v, /** @type {string | undefined} */ currency) => toMinor(num(v), currency);
 
 /** @param {string} mode @param {string[]} [dests] @param {Partial<SplitValue>} [extra] @returns {SplitValue} */
 export const init = (mode, dests, extra) => ({
@@ -65,7 +66,7 @@ export function plan(v, total) {
   if (v.mode !== "split") return { [v.mode]: L };
   const ks = v.dests ?? [];
   if (!ks.length) return {};
-  if (v.smode === "custom") return Object.fromEntries(ks.map((k) => [k, minor(v.vals?.[k])]));
+  if (v.smode === "custom") return Object.fromEntries(ks.map((k) => [k, minor(v.vals?.[k], v.currency)]));
   const w = ks.map((k) => (v.smode === "ratio" ? (v.ratios?.[k] === undefined ? 1 : num(v.ratios[k])) : 1));
   const parts = byWeights(L, w);
   return Object.fromEntries(ks.map((k, i) => [k, parts[i]]));
@@ -89,10 +90,10 @@ export function rebalance(v, total, key, val) {
   }
   if (ks.every((k) => locked.has(k))) locked = new Set(key ? [key] : []);
   const free = ks.filter((k) => !locked.has(k));
-  const rem = L - [...locked].reduce((a, k) => a + minor(vals[k]), 0);
+  const rem = L - [...locked].reduce((a, k) => a + minor(vals[k], v.currency), 0);
   const each = free.length ? Math.floor(rem / free.length) : 0;
   free.forEach((k, i) => {
-    vals[k] = String(toMajor(Math.max(0, i === free.length - 1 ? rem - each * (free.length - 1) : each)));
+    vals[k] = String(toMajor(Math.max(0, i === free.length - 1 ? rem - each * (free.length - 1) : each), v.currency));
   });
   return { ...v, vals, locked: [...locked] };
 }
@@ -108,8 +109,9 @@ export function check(v, total) {
   if (v.mode === "split" && (v.dests ?? []).length < 2) return "Pick at least two places, or choose one option above.";
   const amounts = Object.values(plan(v, L)),
     sum = amounts.reduce((a, b) => a + b, 0);
-  if (amounts.some((x) => x < 0)) return `Amounts can’t be below ${inr(0)}.`;
-  if (Math.abs(sum - L) > toMinor(1)) return `The amounts add up to ${inr(sum)}, not ${inr(L)}.`;
+  const format = v.currency ? (/** @type {number} */ amount) => formatMoney(amount, null, v.currency) : inr;
+  if (amounts.some((x) => x < 0)) return `Amounts can’t be below ${format(0)}.`;
+  if (Math.abs(sum - L) > toMinor(1, v.currency)) return `The amounts add up to ${format(sum)}, not ${format(L)}.`;
   return "";
 }
 

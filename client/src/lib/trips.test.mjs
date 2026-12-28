@@ -27,6 +27,7 @@ import {
   vsOthers,
 } from "./trips.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
+import { debtBreakdown } from "./debtBreakdown.mjs";
 import { savingsPool } from "./savings.mjs";
 import { bankSign } from "./accountBalance.mjs";
 import { cashSign } from "./cash.mjs";
@@ -554,6 +555,22 @@ test("trip spend costs safe to spend but stays out of category budgets and the e
   assert.equal(t.paceDiff, base.paceDiff);
   assert.equal(t.tripSpent - base.tripSpent, 600 * R);
   assert.equal(t.bar.spent - base.bar.spent, 600 * R);
+});
+
+test("the dashboard spending breakdown only includes recorded trip expenses", () => {
+  const demo = demoAccount();
+  const { period, recurringItems, today } = demo;
+  const trip = { ...goa, fund: "safe", trip_limit: 1000 * R };
+  const breakdownFor = (transactions) => {
+    const model = buildCycleModel({ ...demo, transactions, trips: [trip] });
+    return debtBreakdown({ model, recurringItems, period, today, debts: [] });
+  };
+
+  const before = breakdownFor([]);
+  assert.equal(before.spent, 0);
+
+  const after = breakdownFor([x("hotel", "2026-11-13", "groc", 200, null)]);
+  assert.equal(after.spent, 200 * R);
 });
 
 test("EVERYDAY: money others owe you on expenses outside trips, trip entries left out", () => {

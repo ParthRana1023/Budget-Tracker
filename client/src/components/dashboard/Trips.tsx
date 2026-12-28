@@ -94,7 +94,6 @@ export function TripsCard({
   goals,
   contributions,
   today,
-  setAside = 0,
   onOpen,
 }: {
   trips: Trip[];
@@ -102,8 +101,6 @@ export function TripsCard({
   goals: Goal[];
   contributions: Contribution[];
   today: string;
-  /** Safe-to-spend trip limits set aside this cycle and not spent yet (model.tripHeld, decision C). */
-  setAside?: number;
   onOpen: () => void;
 }) {
   const { open, trip, sm } = useTrip(trips, null, entries, goals, contributions, today);
@@ -146,14 +143,7 @@ export function TripsCard({
               About {inr(sm.projOver)} over by the end
             </span>
           ) : (
-            <span className="tabular text-sm text-ink-2">{inr(sm.left)} left</span>
-          )}
-          {trip.fund === "safe" && (setAside > 0 || sm.upcoming) && (
-            <span className="tabular text-[13px] text-pretty text-muted">
-              {setAside > 0
-                ? `${inr(setAside)} set aside from safe to spend`
-                : `${inr(Math.max(0, sm.budget - sm.pre))} gets set aside from safe to spend in the pay cycle it starts`}
-            </span>
+            <span className="tabular text-sm text-ink-2">{inr(sm.left)} left in trip budget</span>
           )}
         </>
       ) : (

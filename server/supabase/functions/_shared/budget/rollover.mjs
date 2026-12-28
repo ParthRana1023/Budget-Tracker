@@ -10,7 +10,7 @@ import { cardsSummary } from "./cards.mjs";
 
 /** @typedef {{ carry?: number, savings?: number, goals?: Array<{ goal_id: string, share: number }> }} Rule */
 export const CARRY_ALL = /** @type {Rule} */ ({ carry: 10000, savings: 0, goals: [] });
-export const REVIEW_DAYS = 5;
+export const REVIEW_DAYS = 1;
 
 /** What's left of a finished cycle to place: its safe to spend, when above 0. @param {{ safe: number }} model */
 export const leftoverAt = (model) => Math.max(0, Math.round(model.safe));
@@ -76,7 +76,7 @@ export function rolloverParts(leftover, rule, live) {
  * @param {{ settings: any, categories: any[], recurringItems: any[],
  *   period: { startStr: string, endStr: string, totalDays: number, daysElapsed: number, daysRemaining: number },
  *   transactions: any[], atPayday: any[] | null | undefined, trips?: any[] }} input period: the earlier
- *   cycle; trips: as in buildCycleModel (the safe-to-spend trip hold)
+ *   cycle; trips: as in buildCycleModel (holds from earlier rollovers)
  */
 export function lastCycleChange({ settings, categories, recurringItems, period, transactions, atPayday, trips = [] }) {
   if (!atPayday) return 0;

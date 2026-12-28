@@ -94,28 +94,56 @@ test("account balance: add it, check against the bank, fix an old entry, undo", 
   await expect(card).toContainText("Your bank showed ₹47,500 today, ₹500 less than your entries.");
 });
 
-test("account balance: a weekly reminder to check against the bank", async ({ page }) => {
+test("Notices offers weekly bank and cash checks with independent snoozes", async ({ page }) => {
   const email = await setUpAccount(page);
   const { admin, userId } = await asAdmin(email);
   const weekAgo = new Date();
   weekAgo.setDate(weekAgo.getDate() - 8);
   const { error } = await admin
     .from("user_settings")
-    .update({ balance_amount: 1000000, balance_as_of: ymd(weekAgo) })
+    .update({
+      balance_amount: 1000000,
+      balance_as_of: ymd(weekAgo),
+      cash_amount: 150000,
+      cash_as_of: ymd(weekAgo),
+      cash_from: ymd(weekAgo),
+    })
     .eq("user_id", userId);
   expect(error).toBeNull();
   await page.reload();
 
-  const card = page.getByRole("region", { name: "Account balance" });
-  await expect(card.getByTestId("bank-reminder")).toHaveText(
+  const notices = page.getByRole("region", { name: "Notices", exact: true });
+  const bankNotice = notices
+    .getByRole("status")
+    .filter({ hasText: "A weekly check catches anything you missed logging." });
+  const cashNotice = notices.getByRole("status").filter({ hasText: "Last counted your cash" });
+  await expect(bankNotice).toContainText(
     "You haven’t checked this against your bank yet. A weekly check catches anything you missed logging.",
   );
-  await card.getByRole("button", { name: "Check against my bank" }).click();
+  await expect(bankNotice.getByRole("button", { name: "Remind me tomorrow" })).toBeVisible();
+  await cashNotice.getByRole("button", { name: "Remind me tomorrow" }).click();
+  await expect(cashNotice).toHaveCount(0);
+  await page.reload();
+  await expect(bankNotice).toBeVisible();
+  await expect(cashNotice).toHaveCount(0);
+
+  await bankNotice.getByRole("button", { name: "Check now" }).click();
   const check = page.getByRole("dialog", { name: "Check against my bank" });
   await check.getByLabel("Balance your bank shows").fill("10000");
   await check.getByRole("button", { name: "Done" }).click();
+  const card = page.getByRole("region", { name: "Account balance" });
   await expect(card).toContainText("Matches your bank (checked today)");
-  await expect(card.getByTestId("bank-reminder")).toHaveCount(0);
+  await expect(bankNotice).toHaveCount(0);
+
+  // An expired cash snooze gives the reminder back its Count now action.
+  const expired = await admin
+    .from("user_settings")
+    .update({ cash_reminder_snoozed_until: ymd(new Date()) })
+    .eq("user_id", userId);
+  expect(expired.error).toBeNull();
+  await page.reload();
+  await cashNotice.getByRole("button", { name: "Count now" }).click();
+  await expect(page.getByRole("dialog", { name: "Count my cash" })).toBeVisible();
 });
 
 test("a reimbursement removed and entered again still matches the saved bank check", async ({ page }) => {

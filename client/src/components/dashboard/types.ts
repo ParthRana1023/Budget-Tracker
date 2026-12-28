@@ -119,6 +119,7 @@ export interface Goal {
 }
 
 export interface Contribution {
+  transaction_id?: string | null;
   /** Needed to split a goal's contributions into its sub-goals (lib/goalSplit.mjs planSplit). */
   id?: string;
   goal_id: string;
@@ -156,6 +157,7 @@ export interface Settings {
   /** When the bank figure was entered: entries logged after it aren't part of the check. */
   bank_checked_at?: string | null;
   bank_check_payments?: import("@/lib/ledgerPayments.mjs").CheckedPayment[] | null;
+  bank_reminder_snoozed_until?: string | null;
   /** Cash in hand (v6 §4): the last count, its day, that day's entries it includes, the day tracking
    * started, and the low-cash reminder (lib/cash.mjs). */
   cash_amount?: number | null;
@@ -164,6 +166,7 @@ export interface Settings {
   cash_check_payments?: import("@/lib/ledgerPayments.mjs").CheckedPayment[] | null;
   cash_from?: string | null;
   cash_low?: number | null;
+  cash_reminder_snoozed_until?: string | null;
   onboarded_at?: string | null;
   /** v11: the policy version (YYYY-MM-DD) accepted, and when (sign-up or accept_policy). */
   policy_version?: string | null;
@@ -309,6 +312,7 @@ export type Trip = {
   fund: "goal" | "safe";
   goal_id: string | null;
   trip_limit: number | null;
+  legacy_trip_limit?: number | null;
   people: string[];
   destination: string | null;
   currency: string | null;

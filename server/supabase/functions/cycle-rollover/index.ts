@@ -1,7 +1,6 @@
 // Hourly payday job (Supabase Edge Function, Deno), called by pg_cron (server/supabase/cron/cycle-rollover.sql).
 // For each set-up user whose cycle has just ended (in their timezone), places the old cycle's leftover
-// as their review chose (or the last review's split, or carry it all) and applies the review's limit
-// changes, through apply_cycle_rollover. That call records the cycle, so a second run does nothing.
+// as their review chose, or holds it for an explicit review on the dashboard.
 //
 // Secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (set by Supabase), CRON_SECRET (same value as
 // in the cron job; shared with send-notifications).
@@ -63,14 +62,14 @@ Deno.serve(async (req) => {
             .from("transactions")
             .select("*")
             .eq("user_id", s.user_id)
-            .or(`date.gte.${addDays(earlier.startStr, -6)},card_id.not.is.null`)
+            .or(`date.gte.${addDays(earlier.startStr, -6)},counts_from.gte.${earlier.startStr},card_id.not.is.null`)
             .lte("date", period.endStr)
             .order("id"),
         ),
-        // Safe-to-spend trips and all their expenses, older bookings too (the trip hold, v7).
+        // Include older bookings when a trip was funded by an earlier rollover hold.
         db
           .from("trips")
-          .select("id, start_date, fund, trip_limit, ended_at")
+          .select("id, start_date, fund, legacy_trip_limit, ended_at")
           .eq("user_id", s.user_id)
           .eq("fund", "safe"),
         fetchAll(() =>
@@ -82,7 +81,7 @@ Deno.serve(async (req) => {
             .not("trip_id", "is", null)
             .order("id"),
         ),
-        db.from("cycle_reviews").select("cycle_end, rule, limits").eq("user_id", s.user_id),
+        db.from("cycle_reviews").select("cycle_end, rule, limits, allocation_chosen").eq("user_id", s.user_id),
         db.from("savings_goals").select("id, target_amount, saved_before, parent_id").eq("user_id", s.user_id),
         fetchAll(() => db.from("goal_contributions").select("goal_id, amount").eq("user_id", s.user_id).order("id")),
         db
@@ -113,17 +112,26 @@ Deno.serve(async (req) => {
         goals: goals.data ?? [],
         contributions: contribs.data ?? [],
       });
-      const { error: rpcError } = await db.rpc("apply_cycle_rollover", {
-        p_user: s.user_id,
-        p_cycle_end: plan.cycleEnd,
-        p_leftover: plan.leftover,
-        p_carried: plan.carried,
-        p_saved: plan.saved,
-        p_goals: plan.goals,
-        p_rule_source: plan.source,
-        p_limits: plan.limits,
-        p_note: "Leftover from last cycle",
-      });
+      const { error: rpcError } =
+        plan.source === "pending"
+          ? await db.rpc("hold_cycle_leftover", {
+              p_user: s.user_id,
+              p_cycle_end: plan.cycleEnd,
+              p_leftover: plan.leftover,
+              p_currency: s.currency,
+              p_limits: plan.limits,
+            })
+          : await db.rpc("apply_cycle_rollover", {
+              p_user: s.user_id,
+              p_cycle_end: plan.cycleEnd,
+              p_leftover: plan.leftover,
+              p_carried: plan.carried,
+              p_saved: plan.saved,
+              p_goals: plan.goals,
+              p_rule_source: plan.source,
+              p_limits: plan.limits,
+              p_note: "Leftover from last cycle",
+            });
       if (rpcError) throw rpcError;
       applied++;
     } catch (e) {

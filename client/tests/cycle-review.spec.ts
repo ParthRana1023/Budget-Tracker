@@ -74,3 +74,60 @@ test("cycle review: carry, save or split the leftover; a split must add up", asy
   await expect(again.getByLabel("Goa trip", { exact: true })).toHaveValue("2");
   await expect(again).toContainText("Goa trip ₹10,400");
 });
+
+test("an ended cycle keeps prompting until its held leftover is moved", async ({ page }) => {
+  const { admin, userId } = await asAdmin(await setUpAccount(page));
+  const ended = await page.evaluate(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE");
+  });
+  const { error } = await admin.rpc("hold_cycle_leftover", {
+    p_user: userId,
+    p_cycle_end: ended,
+    p_leftover: 175000,
+    p_currency: "INR",
+    p_limits: [],
+  });
+  expect(error).toBeNull();
+
+  await page.evaluate(() => localStorage.setItem("sf-notices-hidden", "1"));
+  await page.reload();
+  const prompt = page
+    .getByRole("region", { name: "Notices", exact: true })
+    .getByRole("status")
+    .filter({ hasText: "₹1,750 left in Safe to Spend" });
+  await expect(prompt.getByRole("button", { name: "Review cycle" })).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+  const dialog = page.getByRole("dialog").filter({ hasText: "Safe to Spend left" });
+  await expect(dialog).toBeVisible();
+  const move = dialog.getByRole("button", { name: "Move leftover" });
+  await move.click();
+  await expect(dialog.getByRole("alert")).toContainText("Choose where the leftover goes.");
+  await dialog.getByRole("button", { name: "Review later" }).click();
+  await expect(prompt).toBeVisible();
+  const reminderChecked = page.waitForResponse((r) => r.url().includes("/rpc/claim_cycle_review_prompt") && r.ok());
+  await page.reload();
+  expect(await (await reminderChecked).json()).toBe(false);
+  await expect(dialog).toHaveCount(0);
+  await expect(prompt).toBeVisible();
+
+  const priorDay = await admin.from("user_settings").update({ cycle_review_prompted_on: ended }).eq("user_id", userId);
+  expect(priorDay.error).toBeNull();
+  await page.reload();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("radio", { name: /^Save it all/ }).click();
+  await move.click();
+  await expect(prompt).toHaveCount(0);
+
+  await page.reload();
+  await expect(prompt).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  const saved = await admin
+    .from("cycle_rollovers")
+    .select("saved")
+    .eq("user_id", userId)
+    .eq("cycle_end", ended)
+    .single();
+  expect(saved.error).toBeNull();
+  expect(saved.data?.saved).toBe(175000);
+});

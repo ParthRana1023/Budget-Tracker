@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
+import { cycleFor, msUntilNextLocalMidnight, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
 import { cycleKey, cycleKeyFor, cycleLabel, dayLabel, dueDateInCycle, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { detectRecurring, hiddenKeys, seasonNotes } from "@/lib/forecast.mjs";
 import { categoryChartColors } from "@/lib/chartColors.mjs";
@@ -18,11 +18,12 @@ import { cardDebtCarry, cycleBefore, lastCycleChange, lastCycleChanges } from "@
 import { debtBreakdown } from "@/lib/debtBreakdown.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import { setSelfName, splitFor, splitLive } from "@/lib/people.mjs";
-import { budgetWarnings } from "@/lib/notices.mjs";
+import { budgetWarnings, weeklyCheckDue } from "@/lib/notices.mjs";
 import {
   baseCurrency,
   currencySymbol,
   formatExact,
+  formatTrimmed,
   inr,
   setCurrency,
   setNumberFormat,
@@ -45,7 +46,7 @@ import { useToast } from "./ui/Toast";
 import AccountBalance from "./dashboard/AccountBalance";
 import CashInHand from "./dashboard/CashInHand";
 import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
-import { seenBy, trackedBalance } from "@/lib/accountBalance.mjs";
+import { bankGap, seenBy, trackedBalance, whenSaid } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import Trips, { TripsCard } from "./dashboard/Trips";
 import { goalHeld, openTrips, summarize } from "@/lib/trips.mjs";
@@ -97,7 +98,8 @@ import CategoriesDialog from "./dashboard/popups/CategoriesDialog";
 import RecurringDialog from "./dashboard/popups/RecurringDialog";
 import CardBillDialog from "./dashboard/popups/CardBillDialog";
 import ReviewDialog, { monthName, type Review } from "./dashboard/popups/ReviewDialog";
-import { REVIEW_DAYS, liveGoals, resolveRule, rolloverParts } from "@/lib/rollover.mjs";
+import EndedCycleReviewDialog, { type PendingLeftover } from "./dashboard/popups/EndedCycleReviewDialog";
+import { REVIEW_DAYS, liveGoals, rolloverParts } from "@/lib/rollover.mjs";
 import { addDaysStr } from "@/lib/cycle.mjs";
 import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
@@ -122,7 +124,7 @@ type Rollover = {
   carried: number;
   saved: number;
   to_goals: Array<{ goal_id: string; amount: number }>;
-  rule_source: "review" | "last" | "default";
+  rule_source: "review" | "last" | "default" | "pending";
   seen_at: string | null;
   /** The cycle's entries as they were at payday (v5 Phase 0b). */
   entries?: Tx[];
@@ -266,6 +268,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [debtSub, setDebtSub] = useState(false);
   // Net worth's "Add my balance": the Account balance tile opens its starting-balance sheet.
   const [askBalance, setAskBalance] = useState(false);
+  const [askCashCount, setAskCashCount] = useState(false);
   const [netWorthMonths, setNetWorthMonths] = useState(props.initialNetWorthMonths);
   const [cycleLimits, setCycleLimits] = useState(props.initialCycleLimits);
   /** A goal's ⋯ "Plan a trip with it": Trips opens New trip with it picked. */
@@ -291,10 +294,14 @@ export default function DashboardClient(props: DashboardClientProps) {
   /** "Card bill paid": the card tapped, or null for the most urgent one. */
   const [payCard, setPayCard] = useState<{ cardId: string | null } | null>(null);
   // End-of-cycle review (handoff v4 §8): this cycle's and the last one's, and what last payday did.
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewCycle, setReviewCycle] = useState<string | null>(null);
   // null until loaded: the review sheet starts from them.
   const [reviews, setReviews] = useState<{ own: Review | null; last: Review | null } | null>(null);
   const [rollover, setRollover] = useState<Rollover | null>(null);
+  const [pendingLeftover, setPendingLeftover] = useState<PendingLeftover | null>(null);
+  const [endedReviewCycle, setEndedReviewCycle] = useState<string | null>(null);
+  const reviewPromptChecked = useRef<string | null>(null);
+  const reviewRequest = useRef(0);
   /** Entries counting on or before this day can't be changed (locked_through; v5 0b). */
   const [lockedThrough, setLockedThrough] = useState<string | null>(null);
   const [pendingAct, setPendingAct] = useState<"make" | "not" | null>(null);
@@ -333,7 +340,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       window.history.replaceState(null, "", "/dashboard");
     }
     if (q.get("modal") === "review") {
-      setReviewOpen(true);
+      setReviewCycle(period.endStr);
       window.history.replaceState(null, "", "/dashboard");
     }
     // A tapped card bill reminder: ?modal=payCard&card=<card>, the sheet filled in for it.
@@ -406,9 +413,9 @@ export default function DashboardClient(props: DashboardClientProps) {
   // The theme saved to the account follows the user across devices.
   useEffect(() => syncSavedTheme(settings?.theme), [settings?.theme]);
 
-  const today = toLocalDateString();
+  const [today, setToday] = useState(() => toLocalDateString());
   const schedule = useMemo(() => paySchedule(settings), [settings]);
-  const period = useMemo(() => cycleFor(new Date(), schedule), [schedule]);
+  const period = useMemo(() => cycleFor(new Date(`${today}T12:00:00`), schedule), [schedule, today]);
   const pendingPayDay = payDayStatus(schedule, today).pending;
   const activeCategories = useMemo(() => categories.filter((c) => c.is_active !== false), [categories]);
 
@@ -421,7 +428,12 @@ export default function DashboardClient(props: DashboardClientProps) {
     [recurringItems, categories, goals, fetchedRates],
   );
   const txBase = (t: Tx) => t.base_currency;
-  const contributionBase = (c: Contribution) => baseOn(settings, c.date ?? today);
+  const rolloverBases = useMemo(
+    () => new Map(transactions.filter((t) => t.source === "rollover").map((t) => [t.id, t.base_currency])),
+    [transactions],
+  );
+  const contributionBase = (c: Contribution) =>
+    (c.transaction_id && rolloverBases.get(c.transaction_id)) || baseOn(settings, c.date ?? today);
   const missingRates = [
     ...new Set([...otherBases(transactions, txBase), ...otherBases(contributions, contributionBase)]),
   ].filter((c) => !rates.has(c));
@@ -459,7 +471,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   );
   const contribs = useMemo(
     () => inTodaysBase(contributions, contributionBase, rates),
-    [contributions, rates, settings, today],
+    [contributions, rates, settings, today, rolloverBases],
   );
   // Savings since logging began, less goals and investments: only the free part can be invested.
   const pool = useMemo(
@@ -624,10 +636,11 @@ export default function DashboardClient(props: DashboardClientProps) {
       : []),
   ];
   const loadReviews = async () => {
-    const [r, ro, lock] = await Promise.all([
+    const request = ++reviewRequest.current;
+    const [r, ro, lock, pending] = await Promise.all([
       db()
         .from("cycle_reviews")
-        .select("cycle_end, rule, limits")
+        .select("cycle_end, rule, limits, allocation_chosen")
         .eq("user_id", userId)
         .lte("cycle_end", period.endStr)
         .order("cycle_end", { ascending: false })
@@ -639,7 +652,17 @@ export default function DashboardClient(props: DashboardClientProps) {
         .eq("cycle_end", addDaysStr(period.startStr, -1))
         .maybeSingle(),
       db().rpc("locked_through", { p_user: userId }),
+      db()
+        .from("cycle_rollovers")
+        .select("cycle_end, leftover, leftover_currency")
+        .eq("user_id", userId)
+        .eq("rule_source", "pending")
+        .order("cycle_end")
+        .limit(1)
+        .maybeSingle(),
     ]);
+    if (request !== reviewRequest.current) return;
+    if (!pending.error) setPendingLeftover(pending.data as PendingLeftover | null);
     setLockedThrough((lock.data as string | null) ?? null);
     const list = (r.data ?? []) as Review[];
     setReviews({
@@ -650,7 +673,73 @@ export default function DashboardClient(props: DashboardClientProps) {
   };
   useEffect(() => {
     void loadReviews();
-  }, [period.startStr, period.endStr]);
+    const checkPayday = () => {
+      if (document.visibilityState !== "visible") return;
+      const date = toLocalDateString();
+      if (date !== today) setToday(date);
+      else void loadReviews();
+    };
+    const timer = window.setInterval(checkPayday, 5 * 60 * 1000);
+    const midnight = window.setTimeout(checkPayday, msUntilNextLocalMidnight());
+    document.addEventListener("visibilitychange", checkPayday);
+    return () => {
+      reviewRequest.current++;
+      window.clearInterval(timer);
+      window.clearTimeout(midnight);
+      document.removeEventListener("visibilitychange", checkPayday);
+    };
+  }, [period.startStr, period.endStr, today, userId]);
+  const pendingCycleEnd = pendingLeftover?.cycle_end;
+  const reviewPromptDay = new Date().toLocaleDateString("sv-SE", { timeZone: settings?.timezone });
+  const reviewPromptKey = `${userId}:${reviewPromptDay}`;
+  useEffect(() => {
+    if (!pendingCycleEnd || endedReviewCycle === pendingCycleEnd || offline || loadFailed) return;
+    let stopped = false;
+    let checking = false;
+    let claimed = false;
+    let retry: number | undefined;
+
+    const showReview = async () => {
+      window.clearTimeout(retry);
+      if (stopped || checking || document.visibilityState !== "visible") return;
+      if (!claimed && reviewPromptChecked.current === reviewPromptKey) return;
+      // Let a form the user already opened finish before showing the reminder.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        retry = window.setTimeout(showReview, 1000);
+        return;
+      }
+      if (!claimed) {
+        checking = true;
+        const { data, error } = await db().rpc("claim_cycle_review_prompt", { p_cycle_end: pendingCycleEnd });
+        checking = false;
+        if (stopped) return;
+        if (error) {
+          retry = window.setTimeout(showReview, 30000);
+          return;
+        }
+        reviewPromptChecked.current = reviewPromptKey;
+        if (!data) return;
+        claimed = true;
+        void showReview();
+        return;
+      }
+      setEndedReviewCycle(pendingCycleEnd);
+    };
+
+    void showReview();
+    document.addEventListener("visibilitychange", showReview);
+    return () => {
+      stopped = true;
+      window.clearTimeout(retry);
+      document.removeEventListener("visibilitychange", showReview);
+    };
+  }, [pendingCycleEnd, endedReviewCycle, offline, loadFailed, reviewPromptKey]);
+  const openEndedReview = async (cycleEnd: string) => {
+    setEndedReviewCycle(cycleEnd);
+    if (reviewPromptChecked.current === reviewPromptKey) return;
+    reviewPromptChecked.current = reviewPromptKey;
+    await db().rpc("claim_cycle_review_prompt", { p_cycle_end: cycleEnd });
+  };
   const goalName = (id: string) => goals.find((g) => g.id === id)?.name ?? "a goal";
   const nextMonth = monthName(addDaysStr(period.endStr, 1));
   const lastMonth = monthName(addDaysStr(period.startStr, -1));
@@ -694,27 +783,35 @@ export default function DashboardClient(props: DashboardClientProps) {
       .filter(Boolean)
       .join(" ");
   };
-  const daysWord = `${period.daysRemaining} day${period.daysRemaining === 1 ? "" : "s"}`;
   const cycleNotes = (
     [
+      pendingLeftover && {
+        key: `pending-review-${pendingLeftover.cycle_end}`,
+        label: "Cycle review",
+        tone: "var(--lime-text)",
+        text: `${formatTrimmed(Number(pendingLeftover.leftover), pendingLeftover.leftover_currency)} left in Safe to Spend from the cycle that ended ${shortDate(pendingLeftover.cycle_end)}.`,
+        action: { label: "Review cycle", onClick: () => void openEndedReview(pendingLeftover.cycle_end) },
+        persistent: true,
+      },
       period.daysRemaining <= REVIEW_DAYS &&
         (reviews?.own
           ? {
               key: `review-${period.endStr}`,
-              label: "Payday soon",
+              label: "Payday tomorrow",
               tone: "var(--lime-text)",
               text: `${nextMonth} is set up · applies at payday`,
-              action: { label: "Change", onClick: () => setReviewOpen(true) },
+              action: { label: "Change", onClick: () => setReviewCycle(period.endStr) },
               action2: { label: "Undo setup", onClick: () => void undoSetup(reviews.own!) },
             }
           : {
               key: `review-${period.endStr}`,
-              label: "Payday soon",
+              label: "Payday tomorrow",
               tone: "var(--lime-text)",
-              text: `${monthName(period.startStr)} ends in ${daysWord}. See how the cycle went and set up the next one.`,
-              action: { label: "Review cycle", onClick: () => setReviewOpen(true) },
+              text: "Your cycle ends today. Review your spending and choose where any leftover goes.",
+              action: { label: "Review cycle", onClick: () => setReviewCycle(period.endStr) },
             }),
       rollover &&
+        rollover.rule_source !== "pending" &&
         !rollover.seen_at &&
         Number(rollover.leftover) > 0 && {
           key: `rollover-${rollover.cycle_end}`,
@@ -723,7 +820,7 @@ export default function DashboardClient(props: DashboardClientProps) {
           text: rolloverText(rollover),
         },
     ] as Array<Note | false | null>
-  ).filter((n): n is Note => !!n && !notesOff.includes(n.key));
+  ).filter((n): n is Note => !!n && (n.persistent || !notesOff.includes(n.key)));
 
   // More (phones): a live summary under each Plan row. Bills still to pay counts the same
   // things as "still to pay" on Bills & recurring.
@@ -1251,6 +1348,66 @@ export default function DashboardClient(props: DashboardClientProps) {
     },
   };
 
+  const balanceEntries = useMemo(() => bankEntries(txs, settings), [txs, settings]);
+  const bankDiscrepancy = useMemo(
+    () =>
+      settings?.balance_as_of && settings.bank_date
+        ? bankGap(
+            settings,
+            balanceEntries,
+            bankMoves(investments, settings.balance_as_of, settings.bank_date, settings.bank_checked_at),
+          )
+        : null,
+    [settings, balanceEntries, investments],
+  );
+  const checkedBankOn = bankDiscrepancy === null ? null : settings?.bank_date;
+  const lastBankCheck = checkedBankOn ?? settings?.balance_as_of;
+  const bankCheckDue = settings?.balance_amount != null && weeklyCheckDue(lastBankCheck, today);
+  const lastCashCount = cashTracked(settings) ? settings?.cash_as_of : null;
+  const balanceNotices: Note[] = [];
+  const snoozeReminder = async (field: "bank_reminder_snoozed_until" | "cash_reminder_snoozed_until") => {
+    const tomorrow = addDaysStr(today, 1);
+    const { error } = await db()
+      .from("user_settings")
+      .update({ [field]: tomorrow })
+      .eq("user_id", userId)
+      .select(field)
+      .single();
+    if (error) {
+      reportClientError("balance_reminder_snooze_failed", { userId, ...errorFields(error) });
+      toast("Couldn’t snooze the reminder. Try again.", { error: true });
+      return;
+    }
+    setSettings((s) => s && { ...s, [field]: tomorrow });
+    toast("Reminder snoozed until tomorrow");
+  };
+  if (
+    bankCheckDue &&
+    (bankDiscrepancy === null || bankDiscrepancy === 0) &&
+    weeklyCheckDue(lastBankCheck, today, settings?.bank_reminder_snoozed_until)
+  ) {
+    balanceNotices.push({
+      key: "bank-check",
+      label: "Bank check",
+      tone: "var(--lime-text)",
+      text: `${checkedBankOn ? `Last checked against your bank ${whenSaid(checkedBankOn, today)}.` : "You haven’t checked this against your bank yet."} A weekly check catches anything you missed logging.`,
+      action: { label: "Check now", onClick: () => setAskBalance(true) },
+      action2: { label: "Remind me tomorrow", onClick: () => void snoozeReminder("bank_reminder_snoozed_until") },
+      dismissible: false,
+    });
+  }
+  if (lastCashCount && weeklyCheckDue(lastCashCount, today, settings?.cash_reminder_snoozed_until)) {
+    balanceNotices.push({
+      key: "cash-count",
+      label: "Cash count",
+      tone: "var(--lime-text)",
+      text: `Last counted your cash ${whenSaid(lastCashCount, today)}. Count it to check what’s in your wallet.`,
+      action: { label: "Count now", onClick: () => setAskCashCount(true) },
+      action2: { label: "Remind me tomorrow", onClick: () => void snoozeReminder("cash_reminder_snoozed_until") },
+      dismissible: false,
+    });
+  }
+
   const dateLong = new Date(`${today}T12:00:00`)
     .toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
     .replace(/^(\w+) /, "$1, ");
@@ -1449,7 +1606,7 @@ export default function DashboardClient(props: DashboardClientProps) {
 
                 <Notices
                   familyInvitations={familyInvitations}
-                  notes={[...cycleNotes, ...notes]}
+                  notes={[...cycleNotes, ...balanceNotices, ...notes]}
                   due={due}
                   warnings={warnings}
                   daysLeft={period.daysRemaining}
@@ -1559,7 +1716,9 @@ export default function DashboardClient(props: DashboardClientProps) {
                   <TileGroup title="Money you have" sub="Bank and wallet" headingId="home-tiles">
                     <AccountBalance
                       settings={settings}
-                      entries={txs}
+                      entries={balanceEntries}
+                      gap={bankDiscrepancy}
+                      checkDue={bankCheckDue}
                       byId={model.byId}
                       today={today}
                       earliest={cycleBefore(period, settings).startStr}
@@ -1574,6 +1733,8 @@ export default function DashboardClient(props: DashboardClientProps) {
                       ctx={popupCtx}
                       settings={settings}
                       act={act}
+                      askCount={askCashCount}
+                      onAsked={() => setAskCashCount(false)}
                       renderDifferenceEntry={(difference, onClose, onSaved) =>
                         difference < 0 ? (
                           <ExpenseDialog
@@ -1621,7 +1782,6 @@ export default function DashboardClient(props: DashboardClientProps) {
                       goals={goals}
                       contributions={contribs}
                       today={today}
-                      setAside={model.tripHeld}
                       onOpen={() => go("trips")}
                     />
                     <DebtsCard
@@ -1789,7 +1949,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       {categoriesOpen && <CategoriesDialog ctx={popupCtx} onClose={() => setCategoriesOpen(false)} />}
       {editingItem && <RecurringDialog ctx={popupCtx} item={editingItem} onClose={() => setEditingItem(null)} />}
       {payCard && <CardBillDialog ctx={popupCtx} cardId={payCard.cardId} onClose={() => setPayCard(null)} />}
-      {reviewOpen && reviews && (
+      {reviewCycle === period.endStr && reviews && (
         <ReviewDialog
           ctx={popupCtx}
           own={reviews.own}
@@ -1798,8 +1958,23 @@ export default function DashboardClient(props: DashboardClientProps) {
           forecastInputs={{ settings, debts, payments: debtPayments }}
           hidden={forecastHidden}
           onClose={() => {
-            setReviewOpen(false);
+            setReviewCycle(null);
             void loadReviews();
+          }}
+        />
+      )}
+      {pendingLeftover && endedReviewCycle === pendingLeftover.cycle_end && (
+        <EndedCycleReviewDialog
+          key={pendingLeftover.cycle_end}
+          ctx={popupCtx}
+          pending={pendingLeftover}
+          settings={settings}
+          live={liveGoals(goals, contribs)}
+          onClose={() => setEndedReviewCycle(null)}
+          onAllocated={async (applied) => {
+            setEndedReviewCycle(null);
+            await Promise.all([loadReviews(), refreshData()]);
+            toast(applied ? "Leftover moved" : "This leftover was already moved");
           }}
         />
       )}

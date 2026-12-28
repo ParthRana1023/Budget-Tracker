@@ -1,3 +1,15 @@
+import { addDaysStr } from "./cycle.mjs";
+
+/**
+ * A check is due after a week. Its snooze ends on the selected calendar day.
+ * @param {string | null | undefined} lastCheck
+ * @param {string} today
+ * @param {string | null} [snoozedUntil]
+ */
+export function weeklyCheckDue(lastCheck, today, snoozedUntil = null) {
+  return !!lastCheck && lastCheck <= addDaysStr(today, -7) && (!snoozedUntil || snoozedUntil <= today);
+}
+
 // Budget warnings for the dashboard Notices card (design handoff): one per flexible
 // category at 80% or more of its limit, or over it. Each can be dismissed on its own;
 // the key includes the level, so crossing from 80% to over shows the warning again.

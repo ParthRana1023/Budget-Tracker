@@ -21,7 +21,12 @@ import Dialog from "../../ui/Dialog";
 import type { PopupContext } from "./context";
 import { SAVE_FAILED, usePopupForm } from "./parts";
 
-export type Review = { cycle_end: string; rule: Rule; limits: Array<{ category_id: string; monthly_limit: number }> };
+export type Review = {
+  cycle_end: string;
+  rule: Rule;
+  limits: Array<{ category_id: string; monthly_limit: number }>;
+  allocation_chosen: boolean;
+};
 export const monthName = (date: string) => new Date(`${date}T12:00:00`).toLocaleString("en-GB", { month: "long" });
 
 export default function ReviewDialog({
@@ -100,19 +105,23 @@ export default function ReviewDialog({
       .filter((r) => r.sug !== null && form.limits[r.c.id])
       .map((r) => ({ category_id: r.c.id, monthly_limit: r.sug! }));
     const db = createClient();
-    const row = { user_id: ctx.userId, cycle_end: period.endStr, rule, limits };
-    const said = limits.length
-      ? `your leftover choice and ${limits.length} limit${limits.length === 1 ? "" : "s"} are saved`
-      : "your leftover choice is saved";
+    const allocation_chosen = leftover > 0 || own?.allocation_chosen === true;
+    const row = { user_id: ctx.userId, cycle_end: period.endStr, rule, limits, allocation_chosen };
+    const limitLabel = `${limits.length} limit${limits.length === 1 ? "" : "s"}`;
+    const said = allocation_chosen
+      ? limits.length
+        ? `your leftover choice and ${limitLabel} are saved`
+        : "your leftover choice is saved"
+      : limits.length
+        ? `${limitLabel} saved`
+        : "cycle review saved";
     save(
       () => db.from("cycle_reviews").upsert(row, { onConflict: "user_id,cycle_end" }),
       async () => {
         onClose();
         await ctx.saved(`${next} is set up · ${said}`, () =>
           own
-            ? db
-                .from("cycle_reviews")
-                .upsert({ ...row, rule: own.rule, limits: own.limits }, { onConflict: "user_id,cycle_end" })
+            ? db.from("cycle_reviews").upsert({ user_id: ctx.userId, ...own }, { onConflict: "user_id,cycle_end" })
             : db.from("cycle_reviews").delete().eq("user_id", ctx.userId).eq("cycle_end", period.endStr),
         );
       },
@@ -244,9 +253,10 @@ export default function ReviewDialog({
           </>
         ) : (
           <p className="m-0 text-sm text-pretty text-ink-2">
-            {projection.hasEstimate
-              ? "No leftover is expected at payday. Your choice is kept for next time."
-              : "Nothing is available now. Your choice will apply to any money left at payday."}
+            {projection.hasEstimate ? "No leftover is expected at payday." : "Nothing is available now."}{" "}
+            {own?.allocation_chosen
+              ? "Your saved choice will apply if money is left at payday."
+              : "If money is left at payday, you’ll be asked where to move it."}
           </p>
         )}
       </div>

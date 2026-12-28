@@ -6,25 +6,23 @@
 // one commit with Undo) or by logging a missed entry. Nothing here changes safe to spend.
 
 import { useEffect, useState } from "react";
-import { BellRing, Check, Plus, Scale } from "lucide-react";
+import { Check, Plus, Scale } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import {
   bankCheckEntries,
-  bankGap,
   fixCandidates,
   netSinceLogging,
   seenBy,
   trackedBalance,
   whenSaid,
 } from "@/lib/accountBalance.mjs";
-import { addDaysStr, dayLabel, shortDate } from "@/lib/cycle.mjs";
+import { dayLabel, shortDate } from "@/lib/cycle.mjs";
 import { currencySymbol, formatTrimmed, showTyped } from "@/lib/money.mjs";
 import DatePicker from "../ui/DatePicker";
 import Dialog from "../ui/Dialog";
 import FixEntriesDialog, { type BalanceAction } from "./FixEntriesDialog";
 import { cleanAmount, paise, toField } from "./popups/parts";
 import { bankMoves } from "@/lib/investments.mjs";
-import { bankEntries } from "@/lib/cash.mjs";
 import type { Category, Investment, Settings, Tx } from "./types";
 import CountUp from "@/components/ui/CountUp";
 
@@ -37,7 +35,9 @@ const AMOUNT_BOX =
 
 export default function AccountBalance({
   settings,
-  entries: all,
+  entries,
+  gap,
+  checkDue,
   byId,
   today,
   earliest,
@@ -54,8 +54,10 @@ export default function AccountBalance({
   /** Investments: what went into them left the bank. */
   investments?: Investment[];
   settings: Settings | null;
-  /** Every entry, in today's base. */
+  /** Entries affecting the bank balance, in today's base. */
   entries: Tx[];
+  gap: number | null;
+  checkDue: boolean;
   byId: Map<string, Category>;
   today: string;
   /** Last cycle's first day: the earliest entry that can still be changed. */
@@ -64,8 +66,6 @@ export default function AccountBalance({
   act: BalanceAction;
   refresh: () => Promise<unknown>;
 }) {
-  // While cash is tracked, cash spending and income stay in the wallet (v6 D5).
-  const entries = bankEntries(all, settings);
   // Money put into (or back from) investments moves the bank too (D1).
   const movesTo = (to: string, checkedAt?: string | null) =>
     settings?.balance_as_of ? bankMoves(investments, settings.balance_as_of, to, checkedAt) : 0;
@@ -73,16 +73,9 @@ export default function AccountBalance({
   const tracked = trackedBalance(settings, currentEntries, movesTo(today));
   // Net money into investments since the "as of" day, named in the line under the figure (v6 §2).
   const investedOut = Math.max(0, -movesTo(today));
-  // The bank figure against the entries it had seen: later entries move the balance, not the gap.
-  const gap = settings?.bank_date
-    ? bankGap(settings, entries, movesTo(settings.bank_date, settings.bank_checked_at))
-    : null;
   const seen = settings ? bankCheckEntries(settings, entries) : entries;
   /** What the entries say the bank had on a day (all of that day's entries logged so far). */
   const trackedOn = (date: string) => trackedBalance(settings, seenBy(entries, date), movesTo(date)) ?? 0;
-  // Weekly nudge: a week since the last bank check (or since the starting balance, if never).
-  const lastCheck = gap === null ? settings?.balance_as_of : settings?.bank_date;
-  const due = tracked !== null && !!lastCheck && lastCheck <= addDaysStr(today, -7);
   const fromEntries = tracked === null ? netSinceLogging(currentEntries) : null;
   const logged = fromEntries && {
     ...fromEntries,
@@ -172,22 +165,7 @@ export default function AccountBalance({
               </div>
             </div>
           )}
-          {due && (gap === null || gap === 0) && (
-            <div
-              role="status"
-              data-testid="bank-reminder"
-              className="flex items-start gap-2 rounded-[14px] bg-tile-2 px-3.5 py-3"
-            >
-              <BellRing size={15} aria-hidden className="mt-[3px] flex-none text-lime-text" />
-              <span className="text-sm text-pretty text-ink">
-                {gap !== null && settings?.bank_date
-                  ? `Last checked against your bank ${whenSaid(settings.bank_date, today)}.`
-                  : "You haven’t checked this against your bank yet."}{" "}
-                A weekly check catches anything you missed logging.
-              </span>
-            </div>
-          )}
-          {discrepancy === 0 && !due && (
+          {discrepancy === 0 && !checkDue && (
             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-lime-text">
               <Check size={14} aria-hidden />
               {sameDayMatch

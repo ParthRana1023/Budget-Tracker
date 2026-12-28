@@ -46,18 +46,41 @@ test("settlements leave the bank or cash; netted (offset) records move nothing; 
   assert.equal(buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, s] }).safe, buildCycleModel(DEMO).safe);
 });
 
-// Manali: safe to spend, ₹28,000 limit, 19–24 Nov (the demo's November cycle), flights booked in October.
-const manali = { id: "m", start_date: "2026-11-19", fund: "safe", trip_limit: 28000 * R, ended_at: null };
+// Manali had a ₹28,000 budget held at rollover, with flights booked in October.
+const manali = {
+  id: "m",
+  start_date: "2026-11-19",
+  fund: "safe",
+  trip_limit: 28000 * R,
+  legacy_trip_limit: 28000 * R,
+  ended_at: null,
+};
 const flights = exp("f", "2026-10-20", 8200, { trip_id: "m" });
 const nov = (extra = [], trip = manali) =>
   buildCycleModel({ ...DEMO, transactions: [...DEMO.transactions, flights, ...extra], trips: [trip] });
 const plain = buildCycleModel(DEMO);
 
-test("hold: the limit less earlier bookings is set aside in the trip's start cycle", () => {
+test("a planned trip budget leaves Safe to Spend available and charges bookings in their own cycles", () => {
+  const planned = { ...manali, legacy_trip_limit: null };
+  const unspent = nov([], planned);
+  assert.equal(
+    unspent.safe,
+    plain.safe,
+    "the October flights and the remaining budget both stay out of November spending",
+  );
+  assert.equal(unspent.tripHeld, 0);
+  const hotel = exp("hotel", "2026-11-19", 5000, { trip_id: "m" });
+  assert.equal(unspent.safe - nov([hotel], planned).safe, 5000 * R);
+  const ended = nov([hotel], { ...planned, ended_at: "2026-11-24T10:00:00Z" });
+  assert.equal(ended.safe, nov([hotel], planned).safe, "ending releases no unheld budget");
+});
+
+test("legacy hold: preserved from the trip's start cycle even if the planning limit is edited", () => {
   const m = nov();
   assert.equal(plain.safe - m.safe, 19800 * R, "₹28,000 − ₹8,200 of October bookings");
   assert.equal(m.tripHeld, 19800 * R);
   assert.equal(m.tripSpent, 0);
+  assert.equal(nov([], { ...manali, trip_limit: 30000 * R }).safe, m.safe);
   // Spending inside the hold doesn't move safe to spend again.
   const spent = nov([exp("d1", "2026-11-19", 5000, { trip_id: "m" })]);
   assert.equal(spent.safe, m.safe);

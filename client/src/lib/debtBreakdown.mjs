@@ -2,7 +2,7 @@ import { dueDate } from "./debts.mjs";
 import { recurringStatus } from "./recurringStatus.mjs";
 import { categoryParts } from "./split.mjs";
 
-/** Split existing budget amounts into bills, debt and other spending for the dashboard. */
+/** Separate bills, debt and recorded expenses for the dashboard. */
 export function debtBreakdown({ model, debts, recurringItems, period, today }) {
   const loanItems = new Set(debts.map((debt) => debt.recurring_item_id).filter(Boolean));
   const fixedPayments = new Map();
@@ -46,6 +46,6 @@ export function debtBreakdown({ model, debts, recurringItems, period, today }) {
     bills: model.fixedCommitted - fixedDebt - unpaidDebt,
     unpaidBills: model.unpaidBills - unpaidDebt,
     debt: model.cardDebtCarry + fixedDebt + unpaidDebt + flexiblePayments,
-    spent: model.bar.spent - flexiblePayments,
+    spent: model.flexSpent + model.tripSpent - flexiblePayments,
   };
 }

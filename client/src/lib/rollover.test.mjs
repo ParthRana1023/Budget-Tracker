@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARRY_ALL,
+  REVIEW_DAYS,
   cardDebtCarry,
   lastCycleChange,
   leftoverAt,
@@ -12,9 +13,18 @@ import {
 import { addDaysStr } from "./cycle.mjs";
 import { buildCycleModel } from "./cycleModel.mjs";
 import { demoAccount, R } from "./demoAccount.fixture.mjs";
+import { cycleFor, parseLocalDate, paySchedule } from "./periods.mjs";
 
 const DEMO = demoAccount();
 const live = new Set(["g1", "g2"]);
+
+test("the pre-payday review notice is due only on the final day of the cycle", () => {
+  const schedule = paySchedule({ month_start_day: 28 });
+  const reviewDue = (date) => cycleFor(parseLocalDate(date), schedule).daysRemaining <= REVIEW_DAYS;
+  assert.equal(reviewDue("2026-12-26"), false);
+  assert.equal(reviewDue("2026-12-27"), true);
+  assert.equal(reviewDue("2026-12-28"), false);
+});
 
 test("unpaid card debt carries across cycles and payment uses the set-aside once", () => {
   const card = { id: "card", name: "Visa", statement_day: 20, due_day: 5, opening_balance: 1000 * R };
