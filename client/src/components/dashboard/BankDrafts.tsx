@@ -51,13 +51,20 @@ export default function BankDrafts({
   const [picked, setPicked] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
-    const { data } = await createClient()
+    const { data, error } = await createClient()
       .from("bank_drafts")
       .select("id, kind, amount, currency, payee, last4, card_id, upi_ref, sms_date, dedupe_key, created_at")
       .eq("status", "new")
       .order("sms_date", { ascending: false })
       .order("created_at", { ascending: false });
+    if (error) return;
     setDrafts((data ?? []).map((d) => ({ ...d, amount: Number(d.amount) })) as BankDraft[]);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("bankMessages") === "1") {
+      url.searchParams.delete("bankMessages");
+      window.history.replaceState(window.history.state, "", url);
+      if (data?.length) setOpen(true);
+    }
   }, []);
   // Reloads whenever the ledger changes (a draft was logged, or an Undo put one back).
   useEffect(() => void load(), [load, ctx.transactions]);

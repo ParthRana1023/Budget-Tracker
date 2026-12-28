@@ -71,7 +71,7 @@ import {
 import { needsPolicyNotice, POLICY_POINTS, POLICY_VERSION } from "../_shared/budget/policy.mjs";
 import { cycleRates } from "../_shared/budget-fx.mjs";
 import { deliverQueued } from "./deliveries.mjs";
-
+import { noticeIsCurrent, scanNotices } from "./scan-notices.ts";
 const env = (k: string) => Deno.env.get(k) ?? "";
 const emailReady = !!(env("RESEND_API_KEY") && env("EMAIL_FROM") && env("EMAIL_TOKEN_SECRET"));
 const pushReady = !!(env("VAPID_PUBLIC_KEY") && env("VAPID_PRIVATE_KEY") && env("VAPID_SUBJECT"));
@@ -81,7 +81,7 @@ type Sub = { id: string; user_id: string };
 type Message = { title: string; body: string; url: string; tag: string; actions?: { action: string; title: string }[] };
 
 type Email = { subject: string; html: string; text: string };
-type Preference = keyof ReturnType<typeof channels> | "account";
+type Preference = keyof ReturnType<typeof channels> | "account" | "notices";
 type Delivery = { preference: Preference } & (
   | { channel: "email"; payload: { email: Email; headers?: Record<string, string>; policyVersion?: string } }
   | { channel: "push"; subscription_id: string; payload: Message }
@@ -108,26 +108,19 @@ const dayLabel = (date: string, year = false) =>
     ...(year ? { year: "numeric" } : {}),
     timeZone: "UTC",
   });
-
-Deno.serve(async (req) => {
-  if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
-    return new Response("Forbidden", { status: 403 });
-  }
-  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
-    auth: { persistSession: false },
-  });
-
+type NotificationDb = ReturnType<typeof createClient<any>>;
+async function scheduleNotifications(db: NotificationDb) {
   // Every read pages past the API's 1000-row limit (fetchAll), which otherwise drops rows silently.
   const devices = new Map<string, Sub[]>();
   if (pushReady) {
     const { data, error } = await fetchAll(() => db.from("push_subscriptions").select("id, user_id").order("id"));
-    if (error) return Response.json({ error: error.message }, { status: 500 });
+    if (error) throw error;
     for (const s of data as Sub[]) devices.set(s.user_id, [...(devices.get(s.user_id) ?? []), s]);
   }
 
   // The plan columns and history feed the weekly summary's safe to spend (same maths as the Dashboard).
   const SETTINGS =
-    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, cash_check_payments, week_start, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at, to_text)";
+    "user_id, currency, email_notifications, weekly_summary, notify_due, push_bills, push_weekly, bill_reminder_days, quiet_hours_on, quiet_from, quiet_to, timezone, take_home_pay, savings_pct, savings_amount, month_start_day, push_cards, push_category_alerts, category_alert_pct, category_alert_min, recaps, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, payoff_extra, payoff_method, balance_amount, balance_as_of, cash_amount, cash_as_of, cash_from, cash_seen, cash_check_payments, week_start, onboarded_at, currency_next, currency_from, notify_warn, notify_over, bank_amount, bank_date, bank_checked_at, bank_check_payments, bank_reminder_snoozed_until, cash_reminder_snoozed_until, policy_version, policy_accepted_at, plan_changes(field, from_value, to_value, applies, effective_from, superseded_at, created_at, to_text)";
   // Users with an email on, then users with a device, 200 ids a request so the URL stays short.
   const lists: Array<() => any> = emailReady
     ? [
@@ -147,7 +140,7 @@ Deno.serve(async (req) => {
   const byUser = new Map<string, any>();
   for (const list of lists) {
     const { data, error } = await fetchAll(list);
-    if (error) return Response.json({ error: error.message }, { status: 500 });
+    if (error) throw error;
     for (const p of data) byUser.set(p.user_id, p);
   }
   const people = [...byUser.values()];
@@ -162,9 +155,6 @@ Deno.serve(async (req) => {
     if (error) throw error;
     return data === true;
   };
-  const accountUsers = new Map<string, any>();
-  let accountReadFailed = false;
-
   const now = new Date();
   let failed = 0;
   for (const s of people) {
@@ -181,6 +171,27 @@ Deno.serve(async (req) => {
         on.bills.email || on.weekly.email || on.recap.email
           ? await emailToken(s.user_id, env("EMAIL_TOKEN_SECRET"))
           : "";
+      if (subs.length) {
+        try {
+          const acceptedOn = s.policy_accepted_at ? String(s.policy_accepted_at).slice(0, 10) : null;
+          if (needsPolicyNotice({ policyVersion: s.policy_version, acceptedOn })) {
+            const { error } = await db.rpc("queue_notice_push", {
+              p_user: s.user_id,
+              p_ref: `policy:${POLICY_VERSION}`,
+              p_title: "Privacy policy updated",
+              p_body: "Read what changed in SaveFirst’s privacy policy.",
+              p_url: "/privacy",
+            });
+            if (error) throw error;
+          }
+          if (s.onboarded_at) await scanNotices(db, s, local.date, inBaseCurrency);
+        } catch (error) {
+          failed++;
+          console.error(
+            JSON.stringify({ level: "error", event: "notice_scan_failed", message: String(error).slice(0, 200) }),
+          );
+        }
+      }
       const optional = (pref: "bills" | "weekly" | "recaps") => {
         const links = unsubscribeLinks(app(), token, pref);
         return { links, headers: unsubscribeHeaders(links) };
@@ -242,7 +253,9 @@ Deno.serve(async (req) => {
                 headers,
               );
             }
-            if (on.bills.push) push(billPush(bill, days, due, s.currency));
+            if (on.bills.push && (days !== 0 || !s.onboarded_at || !bill.ref.startsWith("item:"))) {
+              push(billPush(bill, days, due, s.currency));
+            }
           });
         }
       }
@@ -696,13 +709,11 @@ Deno.serve(async (req) => {
     );
     if (staleError) {
       failed++;
-      accountReadFailed = true;
     }
     for (const p of stale) {
       try {
         const acceptedOn = p.policy_accepted_at ? String(p.policy_accepted_at).slice(0, 10) : null;
         if (!needsPolicyNotice({ policyVersion: p.policy_version, acceptedOn })) continue;
-        accountUsers.set(p.user_id, p);
         if (isQuiet(localParts(now, p.timezone).hour, p)) continue;
         await queue(
           p.user_id,
@@ -727,43 +738,68 @@ Deno.serve(async (req) => {
       }
     }
   }
+  return failed;
+}
+
+async function drainNotifications(db: NotificationDb, noticesOnly: boolean, failed: number) {
   const deliveryNow = new Date();
-  const { error: expireError } = await db
-    .from("notification_deliveries")
-    .delete()
-    .lte("expires_at", deliveryNow.toISOString());
-  if (expireError) failed++;
-  const ready = [...(emailReady ? ["email"] : []), ...(pushReady ? ["push"] : [])];
+  if (!noticesOnly) {
+    const { error: expireError } = await db
+      .from("notification_deliveries")
+      .delete()
+      .lte("expires_at", deliveryNow.toISOString());
+    if (expireError) failed++;
+  }
+  const ready = [...(emailReady && !noticesOnly ? ["email"] : []), ...(pushReady ? ["push"] : [])];
   if (!ready.length) return Response.json({ sent: 0, failed });
-  const pending = await fetchAll(() =>
-    db
+  const pending = await fetchAll(() => {
+    const query = db
       .from("notification_deliveries")
       .select("*")
       .in("channel", ready)
       .lte("available_at", deliveryNow.toISOString())
-      .gt("expires_at", deliveryNow.toISOString())
-      .order("id"),
-  );
+      .gt("expires_at", deliveryNow.toISOString());
+    return (noticesOnly ? query.eq("preference", "notices") : query).order("id");
+  });
   if (pending.error) return Response.json({ error: pending.error.message, failed }, { status: 500 });
 
   const addresses = new Map<string, string | null>();
+  const settings = new Map<string, any>();
+  const DELIVERY_PREFS =
+    "timezone, quiet_hours_on, quiet_from, quiet_to, policy_version, policy_accepted_at, email_notifications, notify_due, weekly_summary, push_bills, push_weekly, push_cards, push_category_alerts, push_pace, push_price_up, push_debt, push_net_worth, push_short, push_recurring_found, recaps, cash_as_of, cash_reminder_snoozed_until, bank_amount, bank_date, balance_as_of, bank_reminder_snoozed_until";
   const delivery = await deliverQueued(
     db,
     pending.data,
     deliveryNow,
     async (job: Delivery & { id: string; user_id: string }) => {
-      const s = job.preference === "account" ? accountUsers.get(job.user_id) : byUser.get(job.user_id);
-      if (
-        job.preference === "account" &&
-        (job.channel !== "email" || job.payload.policyVersion !== POLICY_VERSION || (!s && !accountReadFailed))
-      ) {
-        return "discard";
+      if (!settings.has(job.user_id)) {
+        const { data, error } = await db
+          .from("user_settings")
+          .select(DELIVERY_PREFS)
+          .eq("user_id", job.user_id)
+          .maybeSingle();
+        if (error) throw error;
+        settings.set(job.user_id, data);
       }
-      if (!s) return "wait";
+      const s = settings.get(job.user_id);
+      if (!s) return "discard";
       if (isQuiet(localParts(new Date(), s.timezone).hour, s)) return "wait";
-      const subs = devices.get(job.user_id) ?? [];
-      if (job.preference !== "account") {
-        const enabled = channels(s, { emailReady, pushReady, devices: subs.length })[job.preference];
+      if (job.preference === "account") {
+        const acceptedOn = s.policy_accepted_at ? String(s.policy_accepted_at).slice(0, 10) : null;
+        if (
+          job.channel !== "email" ||
+          job.payload.policyVersion !== POLICY_VERSION ||
+          !needsPolicyNotice({ policyVersion: s.policy_version, acceptedOn })
+        )
+          return "discard";
+      } else if (job.preference === "notices") {
+        if (
+          job.channel !== "push" ||
+          !(await noticeIsCurrent(db, job.user_id, job.payload.tag, s, localParts(deliveryNow, s.timezone).date))
+        )
+          return "discard";
+      } else {
+        const enabled = channels(s, { emailReady, pushReady, devices: 1 })[job.preference];
         if (job.channel === "push" ? !enabled.push : !("email" in enabled && enabled.email)) return "discard";
       }
       if (job.channel === "email") {
@@ -809,4 +845,21 @@ Deno.serve(async (req) => {
     },
   );
   return Response.json({ sent: delivery.sent, failed: failed + delivery.failed });
+}
+
+Deno.serve(async (req) => {
+  if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const noticesOnly = new URL(req.url).searchParams.get("notices") === "1";
+  try {
+    const failed = noticesOnly ? 0 : await scheduleNotifications(db);
+    return await drainNotifications(db, noticesOnly, failed);
+  } catch (error) {
+    console.error(
+      JSON.stringify({ level: "error", event: "notification_job_failed", message: String(error).slice(0, 200) }),
+    );
+    return Response.json({ error: "Notification job failed" }, { status: 500 });
+  }
 });

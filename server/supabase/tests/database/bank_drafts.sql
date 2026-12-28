@@ -1,7 +1,7 @@
 -- v10 bank SMS drafts: token, ingest (new / duplicate / card match / bad token), log, dismiss, RLS.
 begin;
 
-select plan(25);
+select plan(28);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', u || '@example.com', '', now(), '{}'::jsonb, '{}'::jsonb
@@ -9,6 +9,10 @@ from (values ('7a7a7a7a-7a7a-7a7a-7a7a-7a7a7a7a7a7a'::uuid), ('7b7b7b7b-7b7b-7b7
 
 insert into public.credit_cards (id, user_id, name, statement_day, due_day, last4)
 values ('7a000000-0000-0000-0000-0000000000c1', '7a7a7a7a-7a7a-7a7a-7a7a-7a7a7a7a7a7a', 'Regalia', 5, 25, '4321');
+
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  ('7a7a7a7a-7a7a-7a7a-7a7a-7a7a7a7a7a7a', 'https://push.example.com/bank-owner', 'pk', 'au'),
+  ('7b7b7b7b-7b7b-7b7b-7b7b-7b7b7b7b7b7b', 'https://push.example.com/other-user', 'pk', 'au');
 
 create temp table tok (t text);
 grant all on tok to authenticated, anon;
@@ -45,6 +49,16 @@ select throws_ok($$select public.ingest_bank_sms('nope', '{}')$$, '28000', 'inva
 select throws_ok($$select public.ingest_bank_sms((select t from tok), '{"kind":"debit","amount":0,"currency":"INR","dedupe_key":"z"}')$$,
   '23514', null, 'zero amount refused by the table check');
 select is((select count(*)::int from public.bank_drafts), 0, 'anon sees no drafts');
+
+reset role;
+select is((select count(*)::int from public.notification_deliveries
+  where user_id = '7a7a7a7a-7a7a-7a7a-7a7a-7a7a7a7a7a7a' and preference = 'notices'),
+  2, 'each new bank message queues a delivery; a duplicate does not');
+select is((select count(*)::int from public.notification_deliveries
+  where user_id = '7b7b7b7b-7b7b-7b7b-7b7b-7b7b7b7b7b7b'), 0, 'the other account receives nothing');
+select ok((select bool_and(payload->>'body' = 'A bank message is ready to review in SaveFirst.')
+  from public.notification_deliveries where user_id = '7a7a7a7a-7a7a-7a7a-7a7a-7a7a7a7a7a7a'),
+  'the push preview contains no bank message details');
 
 -- ===== Owner view =====
 set local role authenticated;

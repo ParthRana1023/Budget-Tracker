@@ -105,6 +105,7 @@ import type { PopupContext } from "./dashboard/popups/context";
 import ReportsView from "./ReportsView";
 import { setPref } from "@/lib/consent.mjs";
 import AppNotices from "./dashboard/AppNotices";
+import { useSessionNoticePush } from "./dashboard/useSessionNoticePush";
 import CookieBanner from "./CookieBanner";
 import Dialog from "./ui/Dialog";
 import FamilyView from "./family/FamilyView";
@@ -601,6 +602,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     },
     switchFailed && {
       key: `base-wait-${today}`,
+      pushRef: `base-wait:${today}`,
       label: "Base currency",
       tone: "var(--warn)",
       text: `Couldn’t get the exchange rate to switch to ${settings?.currency_next}. Everything stays in ${baseCurrency()} until it loads; SaveFirst tries again next time you open it.`,
@@ -620,12 +622,14 @@ export default function DashboardClient(props: DashboardClientProps) {
           fxNote.kind === "stale"
             ? {
                 key: fxKey,
+                pushRef: `rates:stale:${period.startStr}`,
                 label: "Rates",
                 tone: "var(--warn)",
                 text: `Couldn’t update exchange rates. Foreign amounts use the last known rates${fxNote.date ? `, from ${shortDate(fxNote.date)}` : ""}.`,
               }
             : {
                 key: fxKey,
+                pushRef: `rates:updated:${period.startStr}`,
                 label: "New cycle",
                 tone: "var(--lime-text)",
                 text: `Exchange rates updated for this cycle: ${fxNote.rates
@@ -635,6 +639,14 @@ export default function DashboardClient(props: DashboardClientProps) {
         ]
       : []),
   ];
+  useSessionNoticePush(
+    offline
+      ? []
+      : [
+          ...notes.flatMap((note) => (note.pushRef ? [note.pushRef] : [])),
+          ...familyInvitations.invitations.map((invite) => `family:${invite.id}`),
+        ],
+  );
   const loadReviews = async () => {
     const request = ++reviewRequest.current;
     const [r, ro, lock, pending] = await Promise.all([

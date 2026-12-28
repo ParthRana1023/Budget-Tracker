@@ -17,6 +17,7 @@ import { POLICY_POINTS } from "@/lib/policy.mjs";
 import { toLocalDateString } from "@/lib/periods.mjs";
 import { errorFields, log } from "@/lib/log.mjs";
 import { googleAvatarAction } from "@/lib/settings.mjs";
+import { useSessionNoticePush } from "./useSessionNoticePush";
 
 type Which = "policy" | "news" | "google-avatar";
 
@@ -97,6 +98,9 @@ export default function AppNotices({
     };
   }, [accepted, policyAcceptedAt, googleAvatarOffer, avatarHandled]);
 
+  useSessionNoticePush(
+    shown && which === "news" ? [`release:${latest.id}`] : shown && which === "google-avatar" ? [which] : [],
+  );
   if (!which) return null;
   const n = NOTICES[which];
   const finishAvatarOffer = async (action: "use_offer" | "dismiss") => {

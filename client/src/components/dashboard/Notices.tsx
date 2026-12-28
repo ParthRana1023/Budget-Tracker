@@ -3,7 +3,7 @@
 // Notices card (design handoff): recurring items Due and budget warnings. Offline has its own
 // banner (design handoff v3, PWA).
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inr } from "@/lib/money.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { PILL_LIME, PILL_LINE, type RecurringItem } from "./types";
@@ -19,6 +19,7 @@ export type Warning = { key: string; name: string; level: "80" | "over"; pct: nu
 /** A tagged message with optional actions. */
 export type Note = {
   key: string;
+  pushRef?: string;
   label: string;
   tone: string;
   text: string;
@@ -53,6 +54,7 @@ export default function Notices({
   notes?: Note[];
 }) {
   const [open, setOpen] = useState(true);
+  const openedFromPush = useRef(false);
   useEffect(() => {
     try {
       setOpen(localStorage.getItem(HIDDEN_KEY) !== "1");
@@ -67,6 +69,14 @@ export default function Notices({
 
   const { invitations, busy, respond } = familyInvitations;
   const count = invitations.length + notes.length + due.length + warnings.length;
+  useEffect(() => {
+    if (!count || openedFromPush.current) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("scroll") !== "notices") return;
+    openedFromPush.current = true;
+    setOpen(true);
+    document.getElementById("notices")?.scrollIntoView();
+  }, [count]);
   if (!count) return null;
   const collapsibleNotes = notes.filter((n) => !n.persistent);
   const hasCollapsible = invitations.length + collapsibleNotes.length + due.length + warnings.length > 0;
@@ -81,6 +91,7 @@ export default function Notices({
 
   return (
     <section
+      id="notices"
       aria-label="Notices"
       className="flex flex-col rounded-[14px] border border-line bg-tile px-5 py-1.5"
       style={{ animationDelay: ".1s" }}
