@@ -147,7 +147,8 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 </h2>
               </div>
               <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-                Check what might be left by payday, review recent entries, and log expenses as they happen.
+                See how the balance changed since the cycle started and what might be left on payday. Hover, tap, or use
+                the arrow keys on the graph to check a day’s spending and payments.
               </p>
             </div>
             <div className="flex flex-wrap items-start gap-4">
@@ -186,8 +187,8 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 </h2>
               </div>
               <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-                Reports breaks down income, spending, savings, and investments across pay cycles. See how this month’s
-                top payees compare with your past spending, then use Plan ahead to estimate what’s left next cycle.
+                Compare each month’s recorded income with what went to savings, investments, bills and spending. The
+                summary below brings those figures together with card payments and outstanding debt.
               </p>
             </div>
             <ReportExample />

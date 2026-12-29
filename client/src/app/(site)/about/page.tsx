@@ -56,7 +56,10 @@ export default function AboutPage() {
             ],
             [
               "See how your spending changes",
-              "Compare pay cycles in Reports. See where income came from, what went to bills and spending, how much you saved or invested, and what you still owe. Plan ahead uses your recorded history to suggest limits you can try for one cycle.",
+              <>
+                Compare pay cycles in Reports. See where income came from, what went to bills and spending, how much you
+                saved or invested, and what you still owe. <Link href="/#reports">Try the Reports example.</Link>
+              </>,
             ],
             [
               "Shared costs count your share",

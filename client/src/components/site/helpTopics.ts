@@ -26,7 +26,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Compare this week’s flexible spending with your usual spending for each weekday. The bar legend marks days below, near or above usual.",
           "Look below the chart for the cycle breakdown and Income this cycle. Orange inside Spent shows purchases still unpaid on cards. Earlier card debt carried over is shown separately.",
           "Planned savings appear as recorded income funds them. Trip budgets are for planning and logged trip purchases count on their expense dates.",
-          "Try the example on the home page or on wide-screen signup and sign-in pages. All three use the same fictional cycle.",
+          "Try the example on the home page or on wide-screen signup and sign-in pages. All three use the same fictional cycle and a breakdown bar that fills the tile.",
         ],
       ],
       [
@@ -43,7 +43,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "iPhone: open SaveFirst in Safari, tap Share, then Add to Home Screen.",
           "Android: open it in Chrome, tap the menu, then Install app.",
-          "Open it from your Home Screen. The SaveFirst launch page leads to the Dashboard when you’re online and to the offline screen when you’re offline.",
+          "Open it from your Home Screen. The launch page follows your saved theme and uses the Safe to spend colors while the Dashboard loads. If you’re disconnected, it opens the offline screen.",
           "If an existing iPhone installation keeps opening the old start page, add SaveFirst to the Home Screen again from Safari.",
         ],
       ],
@@ -297,6 +297,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         "Read the income, spending and savings summary",
         [
           "Open Reports › Overview and find Income, spending and savings. The summary includes the selected months and the current month so far.",
+          "On the home page, the Reports example shows the same summary with fictional figures.",
           "Income shows salary and other income. Spent breaks out fixed bills, flexible spending and trips when included. Saved separates completed-cycle set-asides, rollover moved to savings and other additions.",
           "Net invested shows contributions less returned principal. Card payments are listed separately from spending. Debt outstanding today shows the current balance.",
         ],
@@ -304,7 +305,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Read the Month over month chart",
         [
-          "In Overview, each stack shows Savings, Invested, Bills and Spent on the same scale. The dashed line marks recorded income. Select a month to see its entries.",
+          "In Overview, each stack shows Savings, Invested, Bills and Spent on the same scale. The dashed line settles at recorded income as the stack grows. Select a month to see its entries.",
           "The orange part of Spent shows purchases from that period still unpaid on a card at the cutoff. The Debt row shows total outstanding debt at that point, including debt carried over.",
           "Savings includes money set aside under your plan in funded cycles and leftover money sent to savings at rollover. Transfers into investments appear under Invested.",
         ],
@@ -312,7 +313,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Read the Until payday forecast",
         [
-          "Open Until payday on Home. The line estimates what you’ll have left after upcoming bills and everyday spending.",
+          "Open Until payday on the Dashboard. The line estimates what you’ll have left after upcoming bills and everyday spending.",
+          "Read the Start, Today and Payday dates and balances below the graph. Today moves between the two ends as the cycle progresses.",
+          "Scheduled payment names, dates and amounts appear below the graph. Hover, tap or use the arrow keys to read the balance and payment details for a day.",
           "After three finished pay cycles with enough spending history, the chart shows a likely range at your usual pace.",
           "Could get tight means the low end of the range falls below zero. Likely short means the most likely line falls below zero.",
           "Try a different daily amount on the slider. Choose Use my pace to see the likely range again.",
@@ -337,6 +340,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         "Read your savings rate",
         [
           "In Reports › Overview, the trend shows how much of your recorded income went to savings. Its headline averages completed periods that had income.",
+          "When the chart comes into view, the line draws across the months and each dot appears as the line reaches it. Select a dot to see that month’s savings entries.",
           "Savings includes funded set-asides from completed cycles and savings you recorded, including rollover you chose to save.",
           "The rate in Income, spending and savings divides total savings by total income across the selected range and current month so far.",
         ],

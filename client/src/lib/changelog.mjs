@@ -57,6 +57,22 @@ export const RELEASES = [
         "Fixed",
         "The payday job catches up after missed runs, and a failed notification can retry for its own email or device. Budget calculations wait for required exchange rates.",
       ],
+      [
+        "Improved",
+        "The home page shows the Reports financial summary with example figures. The Safe to spend breakdown fills the preview on the home, sign-in and signup pages.",
+      ],
+      [
+        "Improved",
+        "The Home Screen launch and Dashboard loading screens share the Safe to spend bar’s colors and growth. The previous page fades during a tab switch, and the loading screen appears only on slower switches.",
+      ],
+      [
+        "Improved",
+        "Until payday keeps dates and balances together below the graph, with Today moving between Start and Payday. Scheduled payment labels wrap below the graph so nearby payments stay readable.",
+      ],
+      [
+        "Fixed",
+        "The Savings rate line draws when the chart comes into view. In Month over month, the income line rocks briefly on landing and then stays level as the slower-growing stack pushes it toward the income reference.",
+      ],
     ],
   },
   {

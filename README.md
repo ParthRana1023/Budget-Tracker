@@ -5,9 +5,9 @@
 [![CI](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ParthRana1023/Budget-Tracker/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-SaveFirst gives you a **Safe to spend** amount for your current pay cycle and a daily allowance until payday. It works from the income you’ve recorded and money carried into the cycle, then accounts for savings, bills, carried-over card debt, trip commitments and logged spending.
+SaveFirst gives you a **Safe to spend** amount for your current pay cycle and a daily allowance until payday. It works from the income you’ve recorded and money carried into the cycle, then accounts for savings, bills, carried-over card debt and logged spending, including trip purchases.
 
-The landing page and the wide-screen signup and sign-in pages show the same Safe to spend card as the Dashboard, using a fictional pay cycle. The example shows the daily allowance, weekly spending comparison and cycle breakdown.
+The landing page and the wide-screen signup and sign-in pages show the same Safe to spend card as the Dashboard, using a fictional pay cycle. The example shows the daily allowance, weekly spending comparison and a full-width cycle breakdown. The landing page also previews the Reports summary for income, spending, savings, investments and debt.
 
 ---
 
@@ -50,7 +50,7 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 
 - **Ledger tools** include search, bulk editing and deletion with Undo, and same-day reordering. In **Log expense**, split one transaction across two to five categories using **Equally**, **Custom amounts** or **By ratio**.
 - **Bank message drafts** turn incoming and outgoing bank SMS alerts into items to review on the Dashboard. The parser handles formats such as HSBC’s Paid and HDFC’s Sent and skips unsupported alerts and duplicates. Payee is filled when available and Note starts blank. For a credit, choose **Record income** or **Link reimbursement**.
-- **Until payday**: see what you might have left after upcoming bills. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
+- **Until payday**: see what you might have left after upcoming bills. Today’s date and balance move between Start and Payday as the cycle progresses. Scheduled payments are listed below the graph, with day-by-day details available by hover, touch or keyboard. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
 - **Reports** keeps Overview, Spending habits, Categories and Plan ahead below the navbar as you scroll, along with Include trips and the range selector. Compare the current cycle with **1M**, **3M**, **6M**, **12M** or **All time**. Longer fixed ranges appear when every month in the range has entries. The selected history drives comparisons where they’re available.
 - **Income, spending and savings** summarizes salary and other income, fixed bills and flexible spending, trip spending when included, savings and the savings rate, net invested, card payments, and debt outstanding today. The totals use the selected range plus the current period, with debt shown as a current balance.
 - **Month over month** stacks Savings, Invested, Bills and Spent on a shared scale with an income reference line. Orange marks the unpaid card portion of Spent. The Debt row shows outstanding debt at each period’s cutoff. Savings reports include income-funded set-asides from completed pay cycles and leftover money moved to savings. Money transferred into investments appears under Invested in the chart.
@@ -65,9 +65,9 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 
 ### App
 
-- **One app shell**: Dashboard, Reports, Trips, Investments and Debts switch in place, with Back and Forward working. People and Family are available from the account menu.
-- **Phone-first PWA** opens from your Home Screen with a lightweight branded launch page, followed by the Dashboard. The app caches the launch and offline pages and public assets. Budget entries require a connection.
-- **Motion**: charts replay on report filter changes. Savings dots appear as the line reaches each month, and Plan ahead fills the pay bar before drawing the rows below it. The app respects reduced-motion preferences.
+- **One app shell**: Dashboard, Reports, Trips, Investments and Debts switch in place, with Back and Forward working. The outgoing page fades as a whole. A loading screen appears when a tab switch takes longer. People and Family are available from the account menu.
+- **Phone-first PWA** opens from your Home Screen with a branded launch screen that follows your saved theme. The launch and Dashboard loading screens use the Safe to spend bar’s colors and staggered growth. The app caches the launch and offline pages and public assets. Budget entries require a connection.
+- **Motion**: charts replay on report filter changes. The Savings rate line draws as the chart comes into view, with dots appearing as it reaches each month. In Month over month, the dashed income line lands on the rising stack, steadies and is carried up to its reference level. Plan ahead fills the pay bar before drawing the rows below it. The app respects reduced-motion preferences.
 - **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them. **Settings › Colors & palettes** has presets and account-synced light and dark overrides for chart colors, categories, payment methods and credit cards. Category tiles use their assigned color when selected, and selected payment methods get a subtle tint in the expense form.
 - **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
 - **Emails**: welcome, new sign-in, sign-in paused and policy updates. Reminders, weekly summary and recaps are optional, with one-click unsubscribe.

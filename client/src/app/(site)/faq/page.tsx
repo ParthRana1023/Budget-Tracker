@@ -92,6 +92,10 @@ const GROUPS: FaqGroup[] = [
         "Money you pay back or receive appears as a separate entry in Ledger on the payment date. If it covers more than one share, open the grouped entry to see the breakdown. The payment settles the balance without counting the expense again.",
       ],
       [
+        "How do I read the Until payday graph?",
+        "Start, Today and Payday show balances below the graph. Today moves between the two dates as the cycle progresses. Scheduled payment names and amounts sit below the graph. Hover, tap or use the arrow keys to see a day’s balance and payments.",
+      ],
+      [
         "What does the Until payday range mean?",
         "The line estimates what will be left on payday after bills and everyday spending. After three finished cycles with enough spending history, the range shows where you might land at your usual pace. One-off purchases can change the outcome.",
       ],

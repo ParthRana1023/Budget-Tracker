@@ -1,6 +1,6 @@
 {
   "name": "budget-tracker-client",
-  "version": "0.195.0",
+  "version": "0.196.0",
   "description": "Frontend web client for SaveFirst Budget Tracker, built with Next.js, Tailwind CSS, and Supabase SSR.",
   "private": true,
   "license": "MIT",
