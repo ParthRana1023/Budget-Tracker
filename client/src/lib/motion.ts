@@ -26,6 +26,8 @@ export const EASE_OUT = [0.22, 0.76, 0.3, 1] as const;
 const EASE_IN = [0.4, 0, 0.8, 0.6] as const;
 export const CHART_GROW_MS = 680;
 export const CHART_STAGGER_MS = 18;
+const STACK_SEGMENT_MS = 280;
+const INCOME_DROP_LEAD_MS = 120;
 
 /** Menus settle toward their trigger with a small change in position and scale. */
 export const MENU = {
@@ -167,6 +169,8 @@ const traces = (svg: Element) =>
 
 /** How long the left-to-right sweep takes across a whole chart. */
 const SWEEP = 950;
+const chartPoints = (svg: SVGSVGElement) =>
+  svg.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-chart-point]");
 // Negative insets keep stroke edges and joins from being cut while the clip moves.
 const HIDDEN = "inset(-20px 100% -20px -20px)";
 const SHOWN = "inset(-20px -20px -20px -20px)";
@@ -175,6 +179,58 @@ const span = (el: Element, box: DOMRect) => {
   const at = (x: number) => Math.min(1, Math.max(0, (x - box.left) / box.width));
   return [at(r.left), at(r.right)] as const;
 };
+
+function incomeStackDrop(
+  stack: number[],
+  income: number,
+  duration: number,
+  pose: (x: number, angle: number, clearance?: number) => string,
+): Keyframe[] {
+  const segmentEffect = new KeyframeEffect(null, null, { duration: STACK_SEGMENT_MS, easing: easeOut, fill: "both" });
+  const segmentClock = new Animation(segmentEffect);
+  // Sample the stack's actual easing so the first impact meets its rising edge.
+  const stackTopAt = (time: number) =>
+    stack.reduce((top, height, index) => {
+      segmentClock.currentTime = Math.max(0, time - index * STACK_SEGMENT_MS);
+      return top + height * (segmentEffect.getComputedTiming().progress ?? 0);
+    }, 0);
+  const stackEnd = stack.length * STACK_SEGMENT_MS;
+  const stackHeight = stack.reduce((total, height) => total + height, 0);
+  let impact = 76;
+  // When income is low, meet the stack earlier so it can still push the line upward.
+  while (impact > 0 && stackTopAt(impact) >= income) impact -= 4;
+  const settled = impact + 58;
+  const contact = stackTopAt(impact);
+  const settledHeight = Math.min(income, stackTopAt(settled));
+  const start = Math.max(contact, income) + 16;
+  const frame = (time: number, bottom: number, transform: string, easing = easeOut) => ({
+    offset: time / duration,
+    bottom: `${bottom}%`,
+    transform,
+    easing,
+  });
+
+  const frames = [
+    { ...frame(0, start, pose(-9, -17), "ease-in"), opacity: 0 },
+    { ...frame(65, start - 2, pose(-7, -17), "ease-in"), opacity: 1 },
+    frame(INCOME_DROP_LEAD_MS + impact, contact, pose(0, -12)),
+    frame(INCOME_DROP_LEAD_MS + impact + 28, Math.min(income, stackTopAt(impact + 28)), pose(3, 8, 3), "ease-in"),
+    frame(INCOME_DROP_LEAD_MS + settled, settledHeight, pose(0, 0), "linear"),
+  ];
+  // Above the stack, stretch its remaining rise across the gap to income. Otherwise
+  // follow the top directly and stop when it reaches the reference level.
+  const rise = stackHeight - settledHeight;
+  for (let time = settled + 16; time < stackEnd; time += 16) {
+    const top = stackTopAt(time);
+    const level =
+      income > stackHeight && rise > 0
+        ? settledHeight + ((top - settledHeight) / rise) * (income - settledHeight)
+        : Math.min(income, top);
+    frames.push(frame(INCOME_DROP_LEAD_MS + time, level, pose(0, 0), "linear"));
+  }
+  frames.push(frame(duration, income, pose(0, 0)));
+  return frames;
+}
 
 /**
  * Reveals a line or area left to right, in step with one sweep across the chart: it starts when the
@@ -195,12 +251,11 @@ const wipe = (el: Element, box: DOMRect, opts: KeyframeAnimationOptions = {}) =>
  * as the sweep reaches them, including chart buttons overlaid next to the SVG, and bars grow up
  * from the baseline. Returns the animations for the viewport observer to pause.
  */
-function drawIn(svg: SVGSVGElement): Animation[] {
+function drawIn(svg: SVGSVGElement, overlayPoints: ReturnType<typeof chartPoints>): Animation[] {
   const box = svg.getBoundingClientRect();
   // Icons are small; charts are at least 80px wide (most are aria-hidden inside a role="img").
   if (box.width < 80) return [];
   const back = { fill: "backwards" as const };
-  const overlayPoints = svg.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-chart-point]");
   const out = overlayPoints?.length
     ? [
         svg.animate(
@@ -258,6 +313,7 @@ export function installCharts(): () => void {
   const grown = new WeakSet<Element>();
   // Track charts waiting to play so changing the filters can release detached charts immediately.
   const pending = new Map<Element, Animation[]>();
+  const chartForContainer = new WeakMap<Element, SVGSVGElement>();
   const waitingForSize = new Set<SVGSVGElement>();
   const changedAt = new WeakMap<Element, number>();
   const resizing = new Map<Element, Animation>();
@@ -273,6 +329,8 @@ export function installCharts(): () => void {
           else a.play();
         });
         played.add(e.target);
+        const chart = chartForContainer.get(e.target);
+        if (chart) played.add(chart);
         view.unobserve(e.target);
       }
     },
@@ -297,11 +355,16 @@ export function installCharts(): () => void {
     }
     known.add(svg);
     if (reducedMotion()) return played.add(svg);
-    const anims = drawIn(svg);
+    const overlayPoints = chartPoints(svg);
+    const anims = drawIn(svg, overlayPoints);
     if (!anims.length) return played.add(svg);
     anims.forEach((a) => a.pause());
-    pending.set(svg, anims);
-    view.observe(svg);
+    // The sweep clips the whole SVG for charts with overlay buttons. Observe the unclipped
+    // container so the clipped start frame cannot keep the chart below the visibility threshold.
+    const target = overlayPoints?.length ? (svg.parentElement ?? svg) : svg;
+    if (target !== svg) chartForContainer.set(target, svg);
+    pending.set(target, [...(pending.get(target) ?? []), ...anims]);
+    view.observe(target);
   };
   // HTML line bars (data-grow) fill from empty, left to right and one after another like the Safe to
   // spend bar, once their card (closest section) is in view. Bars added after that just show.
@@ -341,7 +404,14 @@ export function installCharts(): () => void {
       const drop = b.dataset.grow === "drop";
       const reverse = b.dataset.grow === "reverse";
       const at = prop === "width" ? i : cols.get(b.parentElement)!;
-      const duration = stacked(b) ? 230 : liquid ? 1450 : drop ? 900 : reverse ? 380 : 760;
+      const stackHeights = drop
+        ? bars
+            .filter((segment) => segment.parentElement === b.parentElement && stacked(segment))
+            .reverse()
+            .map((segment) => parseFloat(segment.style.height))
+        : [];
+      const dropDuration = stackHeights.length ? stackHeights.length * STACK_SEGMENT_MS + INCOME_DROP_LEAD_MS : 900;
+      const duration = stacked(b) ? STACK_SEGMENT_MS : liquid ? 1450 : drop ? dropDuration : reverse ? 380 : 760;
       const delay = sequential
         ? nextStart
         : (liquid ? 70 : 160) + Math.min(at, 8) * (liquid ? 22 : 40) + (stackedBars.get(b) ?? 0) * duration;
@@ -367,6 +437,15 @@ export function installCharts(): () => void {
           const lift = Math.round((b.offsetWidth / 2) * Math.sin((Math.abs(angle) * Math.PI) / 180));
           return `translate(${x}px, ${-(lift + clearance)}px) rotate(${angle}deg)`;
         };
+        if (stackHeights.length) {
+          add(
+            b,
+            incomeStackDrop(stackHeights, parseFloat(b.style.bottom), duration, pose),
+            "linear",
+            delay - INCOME_DROP_LEAD_MS,
+          );
+          return animations;
+        }
         add(b, [
           { transform: pose(-9, -17, fall), opacity: 0, easing: "ease-in" },
           { transform: pose(-8, -17, fall * 0.85), opacity: 1, offset: 0.12, easing: "ease-in" },

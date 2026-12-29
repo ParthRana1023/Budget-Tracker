@@ -90,12 +90,8 @@ export default function SafeToSpend({
     [spent, spentColor],
     [model.bar.safe, "var(--available)"],
   ];
-  // Spending and allocations can exceed this cycle's income.
-  const base = Math.max(
-    model.income,
-    bar.reduce((s, [v]) => s + Math.max(0, v), 0),
-    1,
-  );
+  const barTotal = bar.reduce((s, [v]) => s + Math.max(0, v), 0);
+  const base = Math.max(model.income, barTotal, 1);
   const pct = (v: number) => `${((Math.max(0, v) / base) * 100).toFixed(2)}%`;
 
   return (
@@ -171,13 +167,14 @@ export default function SafeToSpend({
       <WeekChart week={week} />
       {onLogAgain && <LogAgain chips={chips} onLog={onLogAgain} />}
       <div className="@container flex min-w-0 flex-col gap-2.5">
-        <div aria-hidden className="flex h-3.5 gap-[3px] overflow-hidden">
+        <div aria-hidden className={`flex h-3.5 gap-[3px] overflow-hidden ${example ? "sf-example-budget-bar" : ""}`}>
           {bar.map(([v, c], i) => (
             <div
               key={c}
               className="rv-bar rounded-md"
               style={{
                 width: pct(v),
+                flexGrow: example && barTotal > 0 ? Math.max(0, v) / barTotal : undefined,
                 background: c === spentColor ? spentFill : c,
                 transitionDelay: `${[0.3, 0.38, 0.45, 0.6, 0.75][i]}s`,
               }}

@@ -73,6 +73,28 @@ test.describe("Authentication and Landing Flow", () => {
     }
   });
 
+  test("the Safe to spend bar fills the landing, signup and sign-in previews", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const hydrationErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" && /hydrat/i.test(message.text())) hydrationErrors.push(message.text());
+    });
+    for (const route of ["/", "/signup", "/login"]) {
+      await page.goto(route);
+      const lastSegment = page.locator(".sf-example-budget-bar > .rv-bar").last();
+      await expect(lastSegment).toBeVisible();
+      await expect
+        .poll(() =>
+          lastSegment.evaluate((segment) => {
+            const gap = segment.parentElement!.getBoundingClientRect().right - segment.getBoundingClientRect().right;
+            return Math.abs(gap);
+          }),
+        )
+        .toBeLessThan(1);
+    }
+    expect(hydrationErrors).toEqual([]);
+  });
+
   test("the landing expense example completes without writing to an account", async ({ page }) => {
     await page.goto("/");
     const writes: string[] = [];

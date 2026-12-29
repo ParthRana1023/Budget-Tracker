@@ -60,7 +60,7 @@ export default function MotionProvider({ children }: { children: ReactNode }) {
         <div
           data-route-content
           inert={fading || pending}
-          className={`flex min-w-0 flex-1 flex-col ${pending ? "invisible" : ""} ${fading ? "opacity-0 transition-opacity duration-[140ms]" : ""}`}
+          className={`flex min-w-0 flex-1 flex-col ${fading ? "transition-opacity duration-[140ms]" : ""} ${fading || pending ? "opacity-0" : ""} ${pending ? "invisible" : ""}`}
         >
           {children}
         </div>
@@ -90,8 +90,8 @@ function usePageSlide() {
       if (timer.current !== null) return;
       const push = () => {
         timer.current = null;
-        setFading(false);
         startTransition(() => {
+          setFading(false);
           if (typeof destination === "string") router.push(destination);
           else destination();
         });

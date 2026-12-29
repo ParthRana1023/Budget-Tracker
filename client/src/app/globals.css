@@ -270,6 +270,9 @@ html[data-theme="light"] {
   .rv-bar {
     transition: width 0.72s var(--ease-out-soft);
   }
+  .sf-example-budget-bar .rv-bar {
+    transition-property: width, flex-grow;
+  }
   .rv-barh {
     transition: height 0.68s var(--ease-out-soft);
   }
@@ -279,6 +282,9 @@ html[data-theme="light"] {
   }
   .rv:not(.rv-on) .rv-bar {
     width: 0 !important;
+  }
+  .rv:not(.rv-on) .sf-example-budget-bar .rv-bar {
+    flex-grow: 0 !important;
   }
   .rv:not(.rv-on) .rv-barh {
     height: 0 !important;

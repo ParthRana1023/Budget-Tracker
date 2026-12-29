@@ -123,6 +123,7 @@ test("Settings fades out completely while Account is loading", async ({ page }) 
     await expect(page.locator("[data-route-pending]")).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(page.locator("[data-route-content]")).toHaveCSS("visibility", "hidden");
+    await expect(page.locator("[data-route-content]")).toHaveCSS("opacity", "0");
     await expect(page.locator("[data-route-content]")).toHaveAttribute("inert", "");
   } finally {
     release();
@@ -205,7 +206,7 @@ test("chart point buttons appear at their position along the line sweep", async 
     document.body.insertAdjacentHTML(
       "beforeend",
       `<div id="point-probe" style="position:relative;margin-top:300vh;width:300px;height:100px">
-        <svg viewBox="0 0 300 100" style="width:100%;height:100%">
+        <svg viewBox="0 0 300 100" style="position:absolute;inset:0;width:100%;height:100%">
           <polyline points="0,90 150,20 300,90" fill="none" stroke="black" />
         </svg>
         <button data-chart-point style="position:absolute;left:0%;margin-left:-6px;width:12px"></button>
@@ -226,6 +227,9 @@ test("chart point buttons appear at their position along the line sweep", async 
   );
   expect(timing.map((point) => point.delay)).toEqual([0, duration / 2, duration]);
   expect(timing.map((point) => point.visibility)).toEqual(["hidden", "hidden", "hidden"]);
+  await page.locator("#point-probe").scrollIntoViewIfNeeded();
+  await expect(svg).toHaveCSS("clip-path", "none");
+  await expect(points.last()).toHaveCSS("visibility", "visible");
 });
 
 test("sequential forecast bars fill left to right first and then right to left", async ({ page }) => {
@@ -435,11 +439,51 @@ test("month over month stacks grow one segment at a time from the bottom", async
         elements.map((el) => el.getAnimations()[0]?.effect?.getTiming().delay ?? null),
       ),
     )
-    .toEqual([390, null, 160]);
+    .toEqual([440, null, 160]);
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect
     .poll(() => segments.evaluateAll((elements) => elements.map((el) => Math.round(el.getBoundingClientRect().height))))
     .toEqual([30, 0, 50]);
+});
+
+test("an income reference lands on the growing stack before settling at income", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="income-drop-probe" style="margin-top:300vh">
+        <div style="position:relative;display:flex;flex-direction:column;justify-content:flex-end;width:100px;height:200px">
+          <span data-grow="drop" style="position:absolute;inset-inline:0;bottom:90%;border-top:2px dashed"></span>
+          <span data-grow="stack" style="height:30%"></span>
+          <span data-grow="stack" style="height:50%"></span>
+        </div>
+      </section>`,
+    );
+  });
+  const line = page.locator('#income-drop-probe [data-grow="drop"]');
+  await expect.poll(() => line.evaluate((el) => el.getAnimations().length)).toBe(1);
+  const contact = await line.evaluate((el) => {
+    const segments = [...el.parentElement!.querySelectorAll('[data-grow="stack"]')];
+    const animation = el.getAnimations()[0];
+    const effect = animation.effect as KeyframeEffect;
+    const { delay, duration } = effect.getTiming();
+    const frames = effect.getKeyframes();
+    const impact = frames.find((frame) => String(frame.transform).includes("rotate(-12deg)"))!;
+    const impactTime = Number(delay) + Number(duration) * impact.computedOffset;
+    animation.currentTime = impactTime;
+    for (const segment of segments) segment.getAnimations()[0].currentTime = impactTime;
+    return {
+      distance: Math.abs(el.getBoundingClientRect().bottom - segments[1].getBoundingClientRect().top),
+      nextSegmentStarts: segments[0].getAnimations()[0].effect!.getTiming().delay,
+      impactTime,
+      end: frames.at(-1)?.bottom,
+      risingTransforms: frames.slice(4).map((frame) => frame.transform),
+    };
+  });
+  expect(contact.distance).toBeLessThan(2);
+  expect(contact.impactTime).toBeLessThan(Number(contact.nextSegmentStarts));
+  expect(contact.end).toBe("90%");
+  expect(new Set(contact.risingTransforms)).toEqual(new Set(["translate(0px, 0px) rotate(0deg)"]));
 });
 
 test("report income bounces and calendar fills rise once their charts come into view", async ({ page }) => {

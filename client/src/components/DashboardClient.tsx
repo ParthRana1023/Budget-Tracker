@@ -227,6 +227,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   // Page entry (v9 §2): the first visit to a view this session gets the full entrance and
   // count-ups; later switches a softer rise. Runs before paint so nothing flashes in place first.
   const shell = useRef<HTMLDivElement>(null);
+  const scrollToView = useRef<View | null>(null);
   const first = useMemo(() => firstVisit(view), [view]);
   // Opened with a full page load (e.g. the installed app): the server's HTML is already showing, so
   // the first view stays as it is instead of being hidden for its entrance.
@@ -236,6 +237,10 @@ export default function DashboardClient(props: DashboardClientProps) {
       hydrating.current = false;
       return;
     }
+    if (scrollToView.current === view) {
+      scrollToView.current = null;
+      window.scrollTo(0, 0);
+    }
     if (shell.current) enterPage(shell.current, first);
   }, [view, first]);
   const go = (v: View) => {
@@ -243,9 +248,10 @@ export default function DashboardClient(props: DashboardClientProps) {
       setFamilyRevision((current) => current + 1);
       return;
     }
+    if (v === view) window.scrollTo(0, 0);
+    else scrollToView.current = v;
     setView(v);
     if (window.location.pathname + window.location.search !== urlFor(v)) window.history.pushState(null, "", urlFor(v));
-    window.scrollTo(0, 0);
   };
   const goToTab = (v: View) => {
     if (v === view) go(v);

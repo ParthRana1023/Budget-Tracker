@@ -184,7 +184,6 @@ export default function UntilPayday({
       id="run"
       aria-labelledby="run-h"
       className="flex min-w-0 flex-[3_1_520px] scroll-mt-24 flex-col gap-4 rounded-[18px] border border-line bg-tile p-[clamp(18px,5vw,24px)]"
-      style={{ transitionDelay: ".5s" }}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2.5 border-b border-line-2 pb-3">
         <div className="flex min-w-0 flex-col gap-1">
