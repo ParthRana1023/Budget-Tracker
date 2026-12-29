@@ -46,13 +46,17 @@ export default function AboutPage() {
               "Safe to spend",
               <>
                 Start with recorded income and any money you carried into the cycle. The Dashboard accounts for savings,
-                bills, carried-over card debt, trips and logged spending. It shows what’s left for the cycle and how
-                much that gives you per day. <Link href="/">See an example on the home page.</Link>
+                bills, carried-over card debt and logged spending, including trip purchases. It shows what’s left for
+                the cycle and how much that gives you per day. <Link href="/">See an example on the home page.</Link>
               </>,
             ],
             [
+              "Choose where leftovers go",
+              "On the last day of the cycle, choose how much to carry forward, save or put toward goals. If there’s money left and you haven’t decided, the Dashboard keeps the review available until you allocate it.",
+            ],
+            [
               "See how your spending changes",
-              "Compare pay cycles in Reports and see what went to savings, investments, bills and spending. Plan ahead uses your recorded history to suggest limits you can try for one cycle.",
+              "Compare pay cycles in Reports. See where income came from, what went to bills and spending, how much you saved or invested, and what you still owe. Plan ahead uses your recorded history to suggest limits you can try for one cycle.",
             ],
             [
               "Shared costs count your share",
@@ -64,7 +68,7 @@ export default function AboutPage() {
             ],
             [
               "Works where you spend",
-              "Install it on your phone’s Home Screen. A lightweight launch page opens before the Dashboard, and an offline screen appears when you have no connection.",
+              "Install it on your phone’s Home Screen. If you allow notifications, you can get reminders to review your cycle, log your salary or check a new bank draft.",
             ],
             [
               "Only the emails you want",

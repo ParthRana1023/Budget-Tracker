@@ -131,7 +131,7 @@ export function PlanExample() {
           {next.totalDays} days.
         </span>
       </div>
-      <PlanBreakdown rows={rows} income={forecast.income} />
+      <PlanBreakdown rows={rows} income={forecast.income} animateWaterfall />
     </Reveal>
   );
 }

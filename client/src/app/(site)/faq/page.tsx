@@ -21,7 +21,10 @@ const GROUPS: FaqGroup[] = [
         "Do I need to connect my bank?",
         "You can log income and expenses yourself or review drafts forwarded by an iPhone Shortcut. SaveFirst never connects to your bank account.",
       ],
-      ["Is it free?", "Yes. Adults can create a free account with email or Google where available."],
+      [
+        "Is it free?",
+        "Yes. If you’re at least 18, enter your first and last names and create a free account with email or Google where available.",
+      ],
       [
         "Does it work on my phone?",
         "Open SaveFirst in your phone’s browser and add it to your Home Screen. The installed app starts with a branded page and shows an offline screen if you have no connection.",
@@ -34,7 +37,7 @@ const GROUPS: FaqGroup[] = [
     qs: [
       [
         "What counts as safe to spend?",
-        "Safe to spend starts with confirmed income and any money carried in. It accounts for savings, bills, carried-over card debt, trips and logged spending. The Dashboard shows the amount left for the cycle and divides it by the days remaining to show a daily allowance.",
+        "Safe to spend starts with recorded income and money carried in. It accounts for savings, bills, carried-over card debt and logged spending, including trip purchases. The Dashboard divides what’s left by the days remaining. Planned savings show only as income funds them.",
       ],
       [
         "What does the Safe to spend example show?",
@@ -46,7 +49,15 @@ const GROUPS: FaqGroup[] = [
       ],
       [
         "How are bonuses and incentives handled?",
-        "Record them as other income once they reach your bank. They count toward this cycle straight away, and whatever is left at payday is split by your leftover rule.",
+        "Record them as other income once they reach your bank. You can assign early income to the next cycle. Choose where any leftover goes when you review the cycle.",
+      ],
+      [
+        "What happens to money left at payday?",
+        "On the last day of your cycle, open Review cycle in Dashboard Notices. Choose how much to carry forward, move to savings or put toward goals. If money is still waiting for a decision in the new cycle, the notice stays visible and the review opens the first time you return each day until you move it.",
+      ],
+      [
+        "Why did I get a Record salary reminder?",
+        "It’s the first day of a new cycle and SaveFirst expects salary from your plan or recurring income. If you already recorded this cycle’s pay, including an early salary for that cycle, the reminder stays hidden.",
       ],
       [
         "Can rent and subscriptions repeat every month?",
@@ -71,6 +82,10 @@ const GROUPS: FaqGroup[] = [
       [
         "What if the cash in my wallet is different from Cash in hand?",
         "Open Count my cash on the Dashboard. Choose Fix old entries to correct a recorded amount, Log new expense for missing cash or Record income for extra cash. A missing entry can be dated in this cycle or the previous one, and deleting it from Ledger reverses its effect on Cash in hand.",
+      ],
+      [
+        "Can I get reminders to check my balances?",
+        "Dashboard Notices can remind you when it has been at least seven days since your last bank check or cash count. Choose Check now, Count now or Remind me tomorrow.",
       ],
       [
         "Where do reimbursements show up?",
@@ -122,7 +137,11 @@ const GROUPS: FaqGroup[] = [
       ],
       [
         "What counts toward Savings in Month over month?",
-        "The chart includes the savings set aside under your plan when income arrived or money carried in. It also includes any leftover you sent to savings at rollover. Amounts moved into investments appear under Invested. With no income or carryover, there’s no automatic savings set-aside for that cycle.",
+        "The chart includes income-funded set-asides from completed cycles, savings you recorded and leftover money you moved to savings. Amounts moved into investments appear under Invested.",
+      ],
+      [
+        "Does Reports include trips?",
+        "Include trips is on when you open Reports. Turn it off to leave trip spending out of everyday comparisons. The trip budget is for planning, and logged purchases count in the cycle in which you spent the money.",
       ],
       [
         "What’s the difference between Debt and the orange part of Spent?",
@@ -147,6 +166,10 @@ const GROUPS: FaqGroup[] = [
         "In Dashboard › Bank messages, choose Record income for income or Link reimbursement to settle the outstanding share of an eligible expense. Only income affects Safe to Spend.",
       ],
       ["Will it log anything without asking me?", "No. A draft doesn’t count towards your budget until you log it."],
+      [
+        "Can I get an alert when a bank draft is ready?",
+        "Allow push notifications on your device. Tap New bank message to open the draft in SaveFirst. The notification leaves the amount and payee inside the app.",
+      ],
       [
         "What are recaps?",
         "A short story at the end of each pay cycle and each year: what you saved, where the money went and your no-spend streaks. You can turn recap notifications off in Settings › Notifications.",

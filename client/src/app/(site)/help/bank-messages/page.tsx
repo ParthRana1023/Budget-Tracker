@@ -108,6 +108,10 @@ export default function BankMessagesGuide() {
 
       <DocSection {...SECTIONS[4]} n={5}>
         <p>
+          If you’ve allowed push notifications on your device, tap <strong>New bank message</strong> to go straight to
+          your drafts. The notification leaves the amount and payee inside SaveFirst.
+        </p>
+        <p>
           After your next matching bank text, open the Dashboard and tap <strong>Review</strong> in Bank messages. Check
           the amount, date and payee, and add a note if you want one. For credits, choose
           <strong> Record income</strong> or <strong>Link reimbursement</strong> to settle an outstanding share on an

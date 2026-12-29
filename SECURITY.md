@@ -36,8 +36,9 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 
 - The token is `sf_` plus 64 hex characters from two random UUIDs (244 random bits). Settings shows it once, and the server stores only its SHA-256 hash. Add it to the Shortcut after using the optional iOS 27 prompt, which contains a placeholder.
 - The token allows `POST /api/ingest/sms` to add drafts. Confirming a credit as income or as repayment of a shared expense requires a signed-in session. Credit confirmation records the entry and marks its draft logged in the same transaction.
-- Requests are rate-limited, and each account takes at most 200 drafts a day. Each draft keeps at most 500 characters of the text.
-- Saving a draft clears its message text. Finished drafts are removed during a later ingest once they are older than 30 days. Logged credits retain a deduplication key on the transaction after the draft is removed.
+- Requests are rate-limited, and each account takes at most 200 drafts a day. The server processes the incoming text and stores the parsed fields and deduplication key.
+- A new draft can send a generic push to a registered device. Reviewing the amount and payee requires opening the signed-in app.
+- Finished drafts are removed during a later ingest once they are older than 30 days. Logged credits retain a deduplication key on the transaction after the draft is removed.
 - Making a new token revokes the old one at once, and turning the feature off deletes it. If a token leaks, make a new one.
 
 ## Sign-in Protection
@@ -59,6 +60,7 @@ Bank message drafts (Settings › Notifications › Bank messages) use a separat
 - `forecast_dismissals` and `category_cycle_limits` have owner-only row level policies. A one-cycle limit references its category and owner together, and deleting that category deletes its overrides. Both sets of rows are included in the account's JSON export.
 - Shared expense details and reimbursement group IDs are stored on the account’s transaction rows. They follow the same owner-only access rules and are included in the transaction records in the account’s JSON export.
 - A push subscription moves to another account only when the request carries the same keys, which only the browser that made it holds.
+- The notification delivery queue is writable by the service role. A signed-in client can request only predefined session notices for its own account. Push deliveries target devices registered to the same account.
 - `/api/log` takes browser error reports without signing in. It keeps a short event name and allow-listed, scrubbed fields only.
 - The service worker caches the public Home Screen launch and offline pages alongside static assets. Dashboard and API responses stay outside that cache.
 

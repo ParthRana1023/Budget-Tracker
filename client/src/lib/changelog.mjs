@@ -11,6 +11,55 @@
 /** @type {Release[]} */
 export const RELEASES = [
   {
+    id: "r-2026-12-29",
+    date: "2026-12-29",
+    label: "29 Dec 2026",
+    headline: "Review leftovers on payday and see more in Reports",
+    highlights: [
+      "Choose where your leftover goes",
+      "Get Dashboard notices on your phone",
+      "See income, spending, savings and debt together",
+    ],
+    items: [
+      [
+        "New",
+        "Review your cycle on its last day. If there’s still money to allocate after payday, the notice stays on the Dashboard and the review opens once a day when you return. Carry it forward, save it or put it toward goals.",
+      ],
+      [
+        "New",
+        "If you expect a salary, Record salary appears on the first day of the cycle unless you’ve already logged this cycle’s pay. Bank checks and cash counts have weekly reminders with a Remind me tomorrow option.",
+      ],
+      [
+        "New",
+        "Allow phone notifications to get Dashboard notices and alerts for new bank drafts. Tap a draft alert to review it in SaveFirst.",
+      ],
+      [
+        "Improved",
+        "Reports Overview breaks down salary and other income, bills and spending, savings and the savings rate, investments, card payments, and outstanding debt. Savings includes income-funded set-asides from completed cycles and rollover assigned to savings.",
+      ],
+      [
+        "Improved",
+        "Include trips starts on in Reports. Spending habits compares current-month top payees with the average through the same day in the selected history. Credit card bills are labeled by statement month.",
+      ],
+      [
+        "Improved",
+        "Trip budgets are for planning. Logged trip purchases count in their own cycle. The Safe to spend card shows income-funded planned savings and shades unpaid card purchases inside Spent.",
+      ],
+      [
+        "Improved",
+        "Figures count up more gradually, and changing report filters replays the charts. Category average markers move before their spending bars fill, savings dots appear as the line reaches them, and Plan ahead draws the pay bar before the rows beneath it.",
+      ],
+      [
+        "Improved",
+        "Adults enter their first and last names when signing up with email or Google. Family invitations can be handled from Dashboard Notices or email. If Google provides a photo, you can choose to save a private copy as your avatar.",
+      ],
+      [
+        "Fixed",
+        "The payday job catches up after missed runs, and a failed notification can retry for its own email or device. Budget calculations wait for required exchange rates.",
+      ],
+    ],
+  },
+  {
     id: "r-2026-12-24",
     date: "2026-12-24",
     label: "24 Dec 2026",

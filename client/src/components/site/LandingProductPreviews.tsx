@@ -57,7 +57,7 @@ export default function LandingProductPreviews({ signedIn }: { signedIn: boolean
         id="trips"
         label="Trips"
         title={trip.name}
-        description="Plan a trip budget, record bookings and expenses, and follow the running total while you’re away."
+        description="Set a trip budget as a guide. Record bookings and expenses as they happen, and see how much of the budget you’ve used."
         appHref={signedIn ? "/trips" : undefined}
       >
         <SpendingOverTime st={spending} today={today} budgetLabel="Trip budget" />

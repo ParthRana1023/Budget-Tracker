@@ -91,7 +91,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Notifications, if you allow them.</strong> A push address for each browser or device you turn them
-            on for.
+            on for, along with delivery records for queued notifications and retries.
           </li>
           <li>
             <strong>Technical details.</strong> Error reports when something breaks (the page, browser and error
@@ -118,8 +118,9 @@ export default function PrivacyPage() {
           </li>
           <li>To sign you in and keep your account secure.</li>
           <li>
-            To send the notifications you chose, including optional monthly credit card reminders while a bill is
-            unpaid.
+            To send notifications to devices where you allowed them, including Dashboard notices, credit card reminders
+            and alerts for new bank drafts. Bank draft alerts use a generic message. Transaction details are available
+            in the signed-in app.
           </li>
           <li>
             To prepare bank message drafts for your review. The optional iOS 27 prompt contains setup instructions and a

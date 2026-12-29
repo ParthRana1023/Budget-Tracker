@@ -19,7 +19,8 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 - **Safe to spend** gives you a daily allowance for the rest of your pay cycle. It shows how much credit card debt carried over and breaks out total debt separately from bills. The weekly bars compare each day with your usual spending for that day. **Log again** prefills the original payee, note, amount and category.
 - **Pay cycles**: any payday (1st–28th or month end). Salary, payday and savings changes apply this cycle or next, with history and a 15-minute undo.
 - **Income**: counted once it reaches your bank. Income arriving up to 5 days early can count toward the next cycle.
-- **Cycle review**: near payday, place the leftover in the next cycle, savings or goals. A payday job applies it.
+- **Cycle review**: on the last day of the cycle, choose how to split any leftover between the next cycle, savings and goals. The payday job applies your choice. If you skipped the review and money remains, a notice stays on the Dashboard and the review opens once a day when you return until you allocate it.
+- **Salary reminder**: if you expect a salary, the first day of the cycle shows **Record salary** unless you already recorded that pay, including an early salary for the new cycle.
 - **Money Split** lets you divide money equally, enter custom amounts or use a ratio. Expense category splits use the same controls.
 - **What if**: try a raise, saving more, a category cut, a big purchase or extra loan payments, and see safe to spend, goal dates, the debt-free date and net worth in 12 months move before applying anything.
 
@@ -27,7 +28,8 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 
 - **Account balance**: worked out from your entries, to the paisa. Enter the amount your bank shows and use **Fix old entries** to correct a difference.
 - **Cash in hand** (optional): track withdrawals, cash income and spending separately from the bank balance. In **Count my cash**, correct old entries, log a new cash expense for a shortfall or record extra cash as income. You can date a missing entry in the current or previous pay cycle. Deleting the resulting Ledger entry reverses its effect on cash.
-- **Credit cards** track statement and due dates and the unpaid balance. Card purchases count against safe to spend when logged, and paying the bill reduces bank balance and card debt. Unpaid card debt still outstanding at payday carries into the next cycle. Push reminders can arrive three days before and on the due date, with an optional extra monthly reminder while the statement is unpaid.
+- **Bank and cash reminders** appear in Dashboard Notices when your last check or count was at least seven days ago. Choose **Check now**, **Count now** or **Remind me tomorrow**.
+- **Credit cards** track statement and due dates and the unpaid balance. Card purchases count against safe to spend when logged. The unpaid portion is shaded inside **Spent**, and older debt still outstanding at payday carries into the next cycle. Paying a bill reduces the bank balance and card debt. The Reports bill history uses the statement month with the due date shown separately.
 - **Payment methods**: tag how you paid, with defaults per bill, a Ledger filter and a Reports breakdown.
 - **Multiple currencies**: 30 base currencies (ECB rates). Entries keep the rate from the day the cycle started; a new base starts next cycle.
 - **Investments**: FDs, RDs, PPF, SIPs, stocks and 12 more types, kept apart from safe to spend. Interest and maturity reminders, value charts with projections, and close with a gain or loss.
@@ -37,10 +39,11 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 
 ### Sharing
 
-- **Trips**: plan ahead, pay from a goal or a limit, and compare trips. Trip spending always counts in cycle totals. Turn on **Include trips** in Reports to include it in everyday averages, categories and limits too.
+- **Trips**: use a budget to plan costs and compare trips. A trip budget is an estimate. Logged trip spending affects Safe to spend in the cycle it belongs to, and trips can also be paid from goal money. **Include trips** starts on in Reports. Turn it off to exclude trips from everyday comparisons.
 - **Shared expenses**: choose **I paid** or **Someone else paid** for an everyday or trip expense. Split equally, enter custom amounts, or use a ratio. Only your share counts toward spending.
 - **Reimbursements**: record money paid or received. Each payment appears separately in Ledger, with a breakdown when it covers multiple shares. The original expense keeps its repayment summary.
 - **People**: one balance per person across trips, splits and shared bills. Settle up, merge names and keep notes.
+- **Family**: invite other adults from your account menu or Dashboard. Invitations can be accepted from Notices or the email link. Each member keeps a separate private ledger.
 - **Recurring splits**: share a monthly bill. Others' shares land on People, and late ones get reminders.
 
 ### Tracking and insights
@@ -49,19 +52,22 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
 - **Bank message drafts** turn incoming and outgoing bank SMS alerts into items to review on the Dashboard. The parser handles formats such as HSBC’s Paid and HDFC’s Sent and skips unsupported alerts and duplicates. Payee is filled when available and Note starts blank. For a credit, choose **Record income** or **Link reimbursement**.
 - **Until payday**: see what you might have left after upcoming bills. After three finished cycles with enough spending history, the chart shows a likely range based on your own history.
 - **Reports** keeps Overview, Spending habits, Categories and Plan ahead below the navbar as you scroll, along with Include trips and the range selector. Compare the current cycle with **1M**, **3M**, **6M**, **12M** or **All time**. Longer fixed ranges appear when every month in the range has entries. The selected history drives comparisons where they’re available.
-- **Month over month** stacks Savings, Invested, Bills and Spent on a shared scale with an income reference line. Orange marks the unpaid card portion of Spent. The Debt row shows total outstanding debt at the period cutoff, including balances carried forward. Savings includes the amount set aside under your plan for a funded cycle and any leftover money you send to savings at rollover. Money transferred into investments is shown under Invested.
-- **Spending habits** includes spending pace, a calendar that fills each tile in proportion to the highest-spend day shown, a weekday breakdown with its own color scale, and top payee comparisons. Charts replay when Include trips changes.
+- **Income, spending and savings** summarizes salary and other income, fixed bills and flexible spending, trip spending when included, savings and the savings rate, net invested, card payments, and debt outstanding today. The totals use the selected range plus the current period, with debt shown as a current balance.
+- **Month over month** stacks Savings, Invested, Bills and Spent on a shared scale with an income reference line. Orange marks the unpaid card portion of Spent. The Debt row shows outstanding debt at each period’s cutoff. Savings reports include income-funded set-asides from completed pay cycles and leftover money moved to savings. Money transferred into investments appears under Invested in the chart.
+- **Spending habits** includes spending pace, a calendar that fills each tile in proportion to the highest-spend day shown, a weekday breakdown with its own color scale, and current-month top payees. The payee bars compare spending so far with the average through the same day in the selected history.
 - **Plan ahead** shows planned bills and debt separately. It and cycle review use completed cycles with regular entries to suggest limits, adjust for cycle length and separate one-off purchases from regular spending. Apply a suggestion for the next pay cycle only or change the regular limit.
 - **Forecasts**: Until Payday and Reports use recorded spending and show when history is too sparse for an estimate. Goal completion dates need a repeat saving pattern. Trip forecasts separate booked costs from daily spending, and investment projections follow the entered terms and payout dates.
 - **Dashboard insights**: turn a detected monthly payment into a recurring bill, or use a seasonal spending heads-up to start a savings goal.
 - **No-spend streaks**, **category alerts** when a category runs above your usual, and **recaps** for each cycle and year, shareable as an image with amounts hidden by default.
 - **Nudges** (push): spending ahead of pace, a bill that went up, loan milestones, monthly net worth and a possible shortfall before payday. You can also opt in to monthly payment detection alerts.
+- **Phone notifications**: allow push on your device to receive Dashboard notices and new bank draft alerts. Tapping a push opens SaveFirst to review it. Quiet hours still apply.
+- **Card bill reminders** can arrive three days before and on the due date, with an optional extra monthly reminder while the statement is unpaid.
 
 ### App
 
-- **One app shell**: Dashboard, Reports, Trips, Investments, Debts and People switch in place, with Back and Forward working.
+- **One app shell**: Dashboard, Reports, Trips, Investments and Debts switch in place, with Back and Forward working. People and Family are available from the account menu.
 - **Phone-first PWA** opens from your Home Screen with a lightweight branded launch page, followed by the Dashboard. The app caches the launch and offline pages and public assets. Budget entries require a connection.
-- **Motion**: pages, figures and charts animate in. Reduce motion keeps fades only.
+- **Motion**: charts replay on report filter changes. Savings dots appear as the line reaches each month, and Plan ahead fills the pay bar before drawing the rows below it. The app respects reduced-motion preferences.
 - **Preferences**: Indian, international or European number formats, week start, and dark, light or system theme with a smooth fade between them. **Settings › Colors & palettes** has presets and account-synced light and dark overrides for chart colors, categories, payment methods and credit cards. Category tiles use their assigned color when selected, and selected payment methods get a subtle tint in the expense form.
 - **Accessibility**: reduce motion, larger text, higher contrast, underlined links and a stronger focus ring.
 - **Emails**: welcome, new sign-in, sign-in paused and policy updates. Reminders, weekly summary and recaps are optional, with one-click unsubscribe.
@@ -113,7 +119,7 @@ The landing page and the wide-screen signup and sign-in pages show the same Safe
                     ┌──────────────────────────────────────────────┐
                     │  Supabase Edge Functions · Resend · Web Push │
                     │   Hourly notification job (quiet hours aware)│
-                    │   Hourly payday job (cycle rollover)         │
+                    │   Hourly payday job + notice push queue     │
                     └──────────────────────────────────────────────┘
 ```
 
@@ -257,7 +263,10 @@ To update a project that already has data, run only the migrations it doesn't ha
 1. Apply the [`privacy baseline migration`](server/supabase/migrations/20270121000000_privacy_baseline.sql) to a local or staging database first. Back up the database and confirm retention and legal holds before applying it to a live database. It makes the avatar bucket private, backfills owner-scoped photo paths, and clears legacy raw bank-message text. Coordinate the migration and client release so old clients can reload before uploading a new photo or issuing a token. Keep the avatar bucket private on rollback.
 2. Configure Supabase Auth’s Before User Created hook as `pg-functions://postgres/public/require_adult_signup` before opening signup. New adults declare they are 18 or older and accept the terms before using email or Google signup. Exercise all login methods locally, including passwordless login for existing users.
 
-Apply the [signup display names migration](server/supabase/migrations/20270131000000_signup_display_names.sql) before deploying the registration form with first and last name fields. The entered names become the account’s display name. 3. Verify that previous public avatar URLs stop serving images, including cached copies. Invalidate cached public responses with the storage provider where needed. Test that signed-in users see their own photos and cannot read another account’s files. Deploy the updated client and `send-notifications` from the same revision to keep the privacy notice and email in sync. 4. Review retention obligations and legal holds before installing the optional [bank draft cleanup schedule](server/supabase/cron/privacy-retention.sql). The schedule purges untouched drafts older than 30 days. Logged transactions and their duplicate detection keys remain in Ledger. 5. Complete the operator contact, vendor inventory, rights request procedures, incident-response setup and readiness checks before publication or enrolment changes. Keep operational details in the operator’s private runbook.
+3. Apply the [signup display names migration](server/supabase/migrations/20270131000000_signup_display_names.sql) before deploying the registration form. The first and last names entered on signup become the account’s display name.
+4. Verify that previous public avatar URLs stop serving images, including cached copies. Invalidate cached public responses with the storage provider where needed. Test that Google sign-in offers the photo when available, that saving it requires a choice, and that only its owner can read the saved avatar.
+5. Review retention obligations and legal holds before installing the optional [bank draft cleanup schedule](server/supabase/cron/privacy-retention.sql). The schedule purges untouched drafts older than 30 days. Logged transactions and their duplicate detection keys remain in Ledger.
+6. Complete the operator contact, vendor inventory, rights request procedures, incident-response setup and readiness checks before publication or enrolment changes. Keep operational details in the operator’s private runbook. Deploy the client and `send-notifications` from the same revision to keep the privacy notice and email in sync.
 
 ### Family rollout
 
@@ -272,6 +281,12 @@ Apply [`20270126000000_google_signup.sql`](server/supabase/migrations/2027012600
 ### Vercel BotID
 
 Basic BotID checks are enabled on Vercel production builds via `NEXT_PUBLIC_VERCEL_ENV`. Keep Vercel’s automatic system environment variables enabled. Verify email signup, Google signup initiation, password and email-code sign-in, and feedback from a real browser after deployment. Local and preview builds skip the checks. Google redirects, bank SMS shortcuts, and direct Supabase endpoints have their own safeguards. BotID does not require a database migration.
+
+### Cycle reviews and phone notifications
+
+1. Apply pending migrations through [phone notice push](server/supabase/migrations/20270206000000_phone_notice_push.sql). This includes pending leftovers, daily review claims, planning-only trip budgets, reminder snoozes, and delivery tracking.
+2. Deploy the client, `cycle-rollover`, and `send-notifications` from the same revision. The hourly payday job works through unprocessed cycles after the most recent recorded rollover. For an account with no rollover history, it starts with the most recent closed cycle since onboarding. Both jobs resolve exchange rates before calculating budget totals and retry when required rates are unavailable.
+3. Run the hourly [notification schedule](server/supabase/cron/send-notifications.sql), then the hourly [payday schedule](server/supabase/cron/cycle-rollover.sql) and the [notice push schedule](server/supabase/cron/notice-push.sql). The hourly notification run finds due reminders. The one-minute run only delivers queued notice pushes, including new bank drafts. A failed delivery can retry independently for each email or device.
 
 ### Setup Checklist
 
@@ -290,6 +305,7 @@ Basic BotID checks are enabled on Vercel production builds via `NEXT_PUBLIC_VERC
 | **Schedule Notifications Cron**            | Supabase SQL editor                 | Run [server/supabase/cron/send-notifications.sql](server/supabase/cron/send-notifications.sql) with your project URL and keys.                                                                                |
 | **Deploy `cycle-rollover`**                | Supabase Edge Functions             | `pnpm exec supabase functions deploy --workdir server` deploys both jobs; `config.toml` turns off the JWT check for them (each checks `CRON_SECRET` itself).                                                  |
 | **Schedule Payday Cron**                   | Supabase SQL editor                 | Run [server/supabase/cron/cycle-rollover.sql](server/supabase/cron/cycle-rollover.sql) after the notifications cron (it reuses that secret).                                                                  |
+| **Schedule Notice Push Cron**              | Supabase SQL editor                 | Run [server/supabase/cron/notice-push.sql](server/supabase/cron/notice-push.sql) after the notifications cron to drain queued notice pushes every minute.                                                     |
 | **`NEXT_PUBLIC_EMAIL_NOTIFICATIONS=1`**    | Vercel / Client env                 | Reveals email notification toggles in Settings once the worker is active.                                                                                                                                     |
 | **Email from the app**                     | Vercel (Server-only env)            | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TOKEN_SECRET` (the same value as the job's) and `APP_URL`, for the welcome, new sign-in, sign-in paused and email settings pages.                                      |
 | **Resend domain**                          | Resend › Domains                    | Verify the sender's domain (SPF and DKIM records) so emails aren't marked as spam.                                                                                                                            |

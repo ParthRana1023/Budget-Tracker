@@ -12,7 +12,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Set up your first cycle",
         [
-          "Create an adult account with your email or with Google where it’s available.",
+          "Confirm you’re 18 or older, enter your first and last names, and sign up with email or Google where it’s available.",
           "Enter your regular take-home pay. Bonuses are added later, when they arrive.",
           "Set how much to save first, as a share of pay or a fixed amount.",
           "Pick a goal and add fixed bills such as rent, EMIs and insurance.",
@@ -24,8 +24,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "Open the Dashboard and look for Safe to spend this cycle. The large amount is what’s left for the whole cycle. The line below shows how much that gives you per day and how much is set aside for savings and bills still due.",
           "Compare this week’s flexible spending with your usual spending for each weekday. The bar legend marks days below, near or above usual.",
-          "Look below the chart for the cycle breakdown and Income this cycle. Any card debt carried into the cycle appears beneath the main amount.",
+          "Look below the chart for the cycle breakdown and Income this cycle. Orange inside Spent shows purchases still unpaid on cards. Earlier card debt carried over is shown separately.",
+          "Planned savings appear as recorded income funds them. Trip budgets are for planning and logged trip purchases count on their expense dates.",
           "Try the example on the home page or on wide-screen signup and sign-in pages. All three use the same fictional cycle.",
+        ],
+      ],
+      [
+        "Review your cycle and move leftover money",
+        [
+          "On the last day of your cycle, open Dashboard › Notices › Payday tomorrow and choose Review cycle.",
+          "Choose how much to carry forward, move to savings or put toward goals. The payday job applies your saved choice when the new cycle starts.",
+          "If money is still waiting to be moved after payday, choose Review cycle from Notices. The review opens on your first visit each day until the money is allocated. Choose Review later to close it for now.",
+          "If you expect salary and haven’t recorded it for the new cycle, choose Record salary from the first-day notice. Early pay recorded for the new cycle satisfies the reminder.",
         ],
       ],
       [
@@ -80,7 +90,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "When it reaches your bank, tap Record income.",
           "Record it as other income. It counts toward this cycle straight away.",
-          "Whatever is left at payday is split by your leftover rule.",
+          "In your cycle review, choose what to do with any money left at payday.",
         ],
       ],
     ],
@@ -94,6 +104,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "On the Dashboard, choose Check against my bank and enter the amount and date shown by your bank.",
           "If the figures differ, choose Fix old entries. Select the entries with incorrect amounts and enter the correct figures.",
+        ],
+      ],
+      [
+        "Check your balances from Notices",
+        [
+          "After at least seven days since your last check or count, Dashboard Notices can show Bank check or Cash count.",
+          "Choose Check now or Count now, or Remind me tomorrow if you want to do it later.",
         ],
       ],
       [
@@ -161,7 +178,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Review a draft",
         [
-          "New drafts show as a notice on the dashboard.",
+          "New drafts show in Dashboard Notices. If you’ve allowed phone notifications, tap New bank message to open the drafts.",
           "Log opens Log expense with the amount and payee filled in when available. Add an optional note.",
           "For money received, choose Record income or Link reimbursement. A linked reimbursement settles an outstanding share without adding income to Safe to Spend.",
           "Already logged and Dismiss take the draft off the list, with an Undo.",
@@ -183,7 +200,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     guides: [
       [
         "Start a trip",
-        ["Open Trips.", "Tap New trip and give it a name and dates.", "Add the trip’s expenses to it as you go."],
+        [
+          "Open Trips, then choose New trip and give it a name and dates.",
+          "Enter a trip budget to plan your costs. Log bookings and expenses as you spend, or use goal money where applicable.",
+        ],
       ],
       [
         "Split a cost you paid",
@@ -267,8 +287,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         [
           "Open Reports. Overview, Spending habits, Categories and Plan ahead stay below the navbar with the filters as you scroll.",
           "Choose 1M to compare with the previous cycle, or All time to use all available history. 3M, 6M and 12M appear when each month in that range has entries.",
-          "If you’ve logged trip expenses, turn on Include trips to add them to everyday averages, categories and limits. Trip spending always counts in cycle totals.",
+          "Include trips starts on. Turn it off to leave trip spending out of the everyday comparisons. Trip expenses stay in the cycle totals.",
           "In Spending habits, the calendar and By weekday use separate scales for low, moderate and high spending. The calendar fill shows each day relative to the highest-spend day shown.",
+          "Top payees lists payees you spent with this month. The bar and average marker compare this month so far with the same days in the selected history.",
+          "Credit cards labels each bill by its statement month. Check the statement and due dates separately.",
+        ],
+      ],
+      [
+        "Read the income, spending and savings summary",
+        [
+          "Open Reports › Overview and find Income, spending and savings. The summary includes the selected months and the current month so far.",
+          "Income shows salary and other income. Spent breaks out fixed bills, flexible spending and trips when included. Saved separates completed-cycle set-asides, rollover moved to savings and other additions.",
+          "Net invested shows contributions less returned principal. Card payments are listed separately from spending. Debt outstanding today shows the current balance.",
         ],
       ],
       [
@@ -306,9 +336,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       [
         "Read your savings rate",
         [
-          "Open Reports.",
-          "Savings rate shows the share of your pay you saved each cycle.",
-          "Extra saved from bonuses, leftovers and interest is counted separately.",
+          "In Reports › Overview, the trend shows how much of your recorded income went to savings. Its headline averages completed periods that had income.",
+          "Savings includes funded set-asides from completed cycles and savings you recorded, including rollover you chose to save.",
+          "The rate in Income, spending and savings divides total savings by total income across the selected range and current month so far.",
         ],
       ],
       [
@@ -330,6 +360,21 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "h-account",
     title: "Account and data",
     guides: [
+      [
+        "Accept a Family invitation",
+        [
+          "Sign in with the confirmed email address that received the invitation.",
+          "Open Dashboard Notices or the invitation email and accept to open Family. You can also find Family in the account menu.",
+          "Family members must be adults. Each member uses their own account and keeps a private ledger.",
+        ],
+      ],
+      [
+        "Use your Google profile photo",
+        [
+          "If SaveFirst offers your Google photo on the Dashboard, choose Use Google photo to save a private copy as your avatar.",
+          "You can also choose Use Google photo in Settings › Profile when a photo is available.",
+        ],
+      ],
       [
         "Customize chart and expense colors",
         [

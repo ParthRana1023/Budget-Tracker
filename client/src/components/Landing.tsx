@@ -55,7 +55,7 @@ const FAQ: Array<[string, string]> = [
   ],
   [
     "How are bonuses and incentives handled?",
-    "Choose Other income when you record a bonus. If it arrives just before payday, you can assign it to the next cycle. At payday, your leftover rule decides how much to carry forward, save or put toward goals.",
+    "Choose Other income when you record a bonus. If it arrives just before payday, you can assign it to the next cycle. On the last day of the cycle, choose how much to carry forward, save or put toward goals.",
   ],
   [
     // Handoff README: recurring items never record themselves; they show as due until you tap Record.
@@ -109,7 +109,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
             </h1>
             <p className="m-0 max-w-[500px] text-lg text-pretty text-ink-2">
               Record what comes in and what you spend. Your Dashboard shows what’s left for this pay cycle after your
-              savings, bills, debt and trip plans, plus how much that gives you per day.
+              savings, bills, debt and recorded spending, plus how much that gives you per day.
             </p>
             <div className="flex flex-wrap gap-2.5">
               <Link href={account ? "/dashboard" : "/signup"} className={PRIMARY}>
@@ -185,8 +185,8 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
                 </h2>
               </div>
               <p className="m-0 max-w-[360px] text-pretty text-ink-2">
-                See where your money went across pay cycles, then use Plan ahead to see what your next cycle could look
-                like.
+                Reports breaks down income, spending, savings, and investments across pay cycles. See how this month’s
+                top payees compare with your past spending, then use Plan ahead to estimate what’s left next cycle.
               </p>
             </div>
             <ReportExample />
