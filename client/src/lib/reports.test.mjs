@@ -6,6 +6,7 @@ import {
   flexByDay,
   forecastNext,
   monthOverMonth,
+  overviewTotals,
   planAheadHistory,
   recentSalary,
   reportSchedule,
@@ -18,6 +19,59 @@ import {
 import { demoAccount, R } from "./demoAccount.fixture.mjs";
 
 const DEMO = demoAccount();
+
+test("overview totals reconcile trip splits, cycle set-asides and card payments", () => {
+  const input = {
+    transactions: [
+      { type: "income", amount: 1000, income_type: "salary", date: "2026-11-01" },
+      { type: "income", amount: 200, date: "2026-12-01" },
+      { type: "expense", amount: 100, category_id: "bills", date: "2026-11-12" },
+      { type: "expense", amount: 150, category_id: "food", date: "2026-11-12" },
+      {
+        type: "expense",
+        amount: 120,
+        trip_id: "trip",
+        split: [
+          { category_id: "bills", amount: 50 },
+          { category_id: "food", amount: 70 },
+        ],
+        date: "2026-11-20",
+      },
+      { type: "expense", amount: 90, from_reserve: true, date: "2026-11-21" },
+      { type: "card_payment", amount: 40, date: "2026-12-03" },
+      { type: "savings_transfer", amount: 100, date: "2026-11-18" },
+      { type: "savings_transfer", amount: 60, source: "rollover", date: "2026-11-30" },
+      { type: "savings_transfer", amount: 80, source: "held_savings", date: "2026-12-02" },
+    ],
+    categories: [
+      { id: "bills", type: "fixed" },
+      { id: "food", type: "flexible" },
+    ],
+    schedule: [{ payDay: 1 }],
+    today: "2026-12-09",
+    settings: { savings_amount: 300 },
+  };
+  const withoutTrips = overviewTotals(cycleHistory(input));
+  assert.deepEqual(withoutTrips, {
+    income: 1200,
+    salary: 1000,
+    otherIncome: 200,
+    spent: 250,
+    fixed: 100,
+    flexible: 150,
+    tripSpending: 0,
+    saved: 360,
+    setAside: 200,
+    savedRollover: 60,
+    otherSaved: 100,
+    cardPayments: 40,
+  });
+  assert.deepEqual(overviewTotals(cycleHistory({ ...input, includeTrips: true }), true), {
+    ...withoutTrips,
+    spent: 370,
+    tripSpending: 120,
+  });
+});
 
 test("completed cycles count funded set-aside and saved rollover once", () => {
   const transactions = [

@@ -5,12 +5,20 @@ const ROW =
 
 type Row = { label: string; sub: string; amount: number; color: string; part?: boolean; go?: () => void };
 
-export default function PlanBreakdown({ rows, income }: { rows: Row[]; income: number }) {
+export default function PlanBreakdown({
+  rows,
+  income,
+  animateWaterfall = false,
+}: {
+  rows: Row[];
+  income: number;
+  animateWaterfall?: boolean;
+}) {
   const { inr } = useExampleMoney();
   let cursor = income;
   const base = Math.max(1, income);
   return (
-    <div className="flex flex-col">
+    <div data-grow-group={animateWaterfall ? "sequential" : undefined} className="flex flex-col">
       {rows.map((r, k) => {
         let left = 0;
         // A part of savings (investments) sits inside the savings bar instead of taking its own share.
@@ -32,8 +40,8 @@ export default function PlanBreakdown({ rows, income }: { rows: Row[]; income: n
             </span>
             <span className="relative col-span-2 col-start-1 row-start-2 h-3 rounded-md bg-track min-[720px]:col-span-1 min-[720px]:col-start-2 min-[720px]:row-start-1">
               <span
-                data-grow
-                className="absolute inset-y-0 rounded-md"
+                data-grow={animateWaterfall && k > 0 ? "reverse" : ""}
+                className="absolute inset-y-0 origin-right rounded-md"
                 style={{
                   left: `${Math.max(0, left)}%`,
                   width: `${Math.max(0, Math.min(100, (Math.abs(r.amount) / base) * 100))}%`,

@@ -231,6 +231,40 @@ test("older card debt is set aside before payment, and paying it only moves the 
   await expect(page.getByRole("dialog", { name: /^Debt ·/ })).toContainText("Carry-over Visa");
 });
 
+test("Reports labels card history by statement month when payment is due the next month", async ({ page }) => {
+  const email = await setUpAccount(page);
+  const { admin, userId } = await asAdmin(email);
+  const now = new Date();
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 10);
+  const month = new Intl.DateTimeFormat("en-US", { month: "short" });
+  const { data: card, error: cardError } = await admin
+    .from("credit_cards")
+    .insert({
+      user_id: userId,
+      name: "Statement month Visa",
+      statement_day: 20,
+      due_day: 1,
+    })
+    .select("id")
+    .single();
+  expect(cardError).toBeNull();
+  const { error } = await admin.from("transactions").insert({
+    user_id: userId,
+    type: "expense",
+    payment_method: "credit_card",
+    card_id: card!.id,
+    amount: 50000,
+    date: `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}-10`,
+  });
+  expect(error).toBeNull();
+  await page.goto("/reports");
+  await page.getByRole("tab", { name: /Spending habits/ }).click();
+  const history = page.getByRole("list", { name: "Last 6 bills for Statement month Visa" });
+  const bill = history.getByRole("listitem");
+  await expect(bill).toHaveText(month.format(lastMonth));
+  await expect(bill).toHaveAttribute("title", `Statement 20 ${month.format(lastMonth)} · due 1 ${month.format(now)}`);
+});
+
 test("credit cards: with no card, Log expense adds one on top and keeps what was typed", async ({ page }) => {
   await setUpAccount(page);
   await openLogExpense(page);

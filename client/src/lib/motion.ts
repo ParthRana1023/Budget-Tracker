@@ -214,14 +214,37 @@ const wipe = (el: Element, box: DOMRect, opts: KeyframeAnimationOptions = {}) =>
 
 /**
  * Chart draw-in (v9 §2). Lines and areas grow left to right in one sweep across the chart, points pop
- * as the sweep reaches them, and bars grow up from the baseline. Returns paused animations.
+ * as the sweep reaches them, including chart buttons overlaid next to the SVG, and bars grow up
+ * from the baseline. Returns the animations for the viewport observer to pause.
  */
 function drawIn(svg: SVGSVGElement): Animation[] {
   const box = svg.getBoundingClientRect();
   // Icons are small; charts are at least 80px wide (most are aria-hidden inside a role="img").
   if (box.width < 80) return [];
   const back = { fill: "backwards" as const };
-  const out = traces(svg).map((el) => wipe(el, box, back));
+  const overlayPoints = svg.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-chart-point]");
+  const out = overlayPoints?.length
+    ? [
+        svg.animate(
+          { clipPath: [HIDDEN, "inset(-20px 0% -20px -20px)"] },
+          { ...back, duration: SWEEP, easing: "linear" },
+        ),
+      ]
+    : traces(svg).map((el) => wipe(el, box, back));
+  overlayPoints?.forEach((point) => {
+    const bounds = point.getBoundingClientRect();
+    const position = (bounds.left + bounds.width / 2 - box.left) / box.width;
+    const delay = Math.min(1, Math.max(0, position)) * SWEEP;
+    out.push(
+      point.animate(
+        [
+          { visibility: "hidden", transform: "scale(.65)", opacity: 0 },
+          { visibility: "visible", transform: "none", opacity: 1 },
+        ],
+        { ...back, duration: 300, easing: spring, delay },
+      ),
+    );
+  });
   svg.querySelectorAll<SVGCircleElement>("circle").forEach((el) => {
     const [from, to] = span(el, box);
     Object.assign(el.style, { transformBox: "fill-box", transformOrigin: "center" });
@@ -255,18 +278,19 @@ export function installCharts(): () => void {
   const known = new WeakSet<SVGSVGElement>();
   const played = new WeakSet<Element>();
   const grown = new WeakSet<Element>();
-  const pending = new WeakMap<Element, Animation[]>();
-  // Start frames still waiting to play. Uninstalling cancels them, or one would hold its bar or line
-  // hidden for good (React Strict Mode installs twice in development).
-  const held = new Set<Animation>();
+  // Track charts waiting to play so changing the filters can release detached charts immediately.
+  const pending = new Map<Element, Animation[]>();
+  const waitingForSize = new Set<SVGSVGElement>();
   const changedAt = new WeakMap<Element, number>();
   const resizing = new Map<Element, Animation>();
   const view = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        pending.get(e.target)?.forEach((a) => {
-          held.delete(a);
+        if (!e.isIntersecting || !e.target.isConnected) continue;
+        const animations = pending.get(e.target);
+        if (!animations) continue;
+        pending.delete(e.target);
+        animations.forEach((a) => {
           if (reducedMotion()) a.cancel();
           else a.play();
         });
@@ -278,23 +302,26 @@ export function installCharts(): () => void {
   );
   // A chart often mounts before its box has a size: wait for one, then set it up.
   const sized = new ResizeObserver((entries) => {
-    for (const e of entries)
-      if (e.contentRect.width > 0) {
-        sized.unobserve(e.target);
-        setUp(e.target as SVGSVGElement);
+    for (const entry of entries) {
+      const svg = entry.target as SVGSVGElement;
+      if (entry.contentRect.width > 0 && waitingForSize.delete(svg)) {
+        sized.unobserve(svg);
+        setUp(svg);
       }
+    }
   });
   const setUp = (svg: SVGSVGElement) => {
     if (known.has(svg) || svg.closest("header, nav, [inert]")) return;
-    if (svg.getBoundingClientRect().width === 0) return sized.observe(svg);
+    if (svg.getBoundingClientRect().width === 0) {
+      waitingForSize.add(svg);
+      sized.observe(svg);
+      return;
+    }
     known.add(svg);
     if (reducedMotion()) return played.add(svg);
     const anims = drawIn(svg);
     if (!anims.length) return played.add(svg);
-    anims.forEach((a) => {
-      a.pause();
-      held.add(a);
-    });
+    anims.forEach((a) => a.pause());
     pending.set(svg, anims);
     view.observe(svg);
   };
@@ -313,8 +340,9 @@ export function installCharts(): () => void {
     if (grown.has(bar) || !bar.style[size(bar)] || reducedMotion()) return;
     const group = bar.closest("[data-grow-group], section") ?? bar.parentElement!;
     if (played.has(group)) return grown.add(bar);
+    const sequential = group.getAttribute("data-grow-group") === "sequential";
     const bars = [...group.querySelectorAll<HTMLElement>("[data-grow]")].filter(
-      (b) => !grown.has(b) && b.style[size(b)] && (!stacked(b) || parseFloat(b.style.height) > 0),
+      (b) => !grown.has(b) && b.style[size(b)] && (!(sequential || stacked(b)) || parseFloat(b.style[size(b)]) > 0),
     );
     if (!bars.length) return;
     const stackedBars = new Map<HTMLElement, number>();
@@ -326,25 +354,31 @@ export function installCharts(): () => void {
       segmentsPerColumn.set(b.parentElement, index + 1);
     }
     const cols = new Map<Element | null, number>();
+    let nextStart = 160;
     const anims = bars.flatMap((b, i) => {
       grown.add(b);
       const prop = size(b);
       if (!cols.has(b.parentElement)) cols.set(b.parentElement, cols.size);
       const liquid = b.dataset.grow === "liquid";
       const drop = b.dataset.grow === "drop";
+      const reverse = b.dataset.grow === "reverse";
       const at = prop === "width" ? i : cols.get(b.parentElement)!;
-      const duration = stacked(b) ? 230 : liquid ? 1450 : drop ? 900 : 760;
-      const delay = (liquid ? 70 : 160) + Math.min(at, 8) * (liquid ? 22 : 40) + (stackedBars.get(b) ?? 0) * duration;
+      const duration = stacked(b) ? 230 : liquid ? 1450 : drop ? 900 : reverse ? 380 : 760;
+      const delay = sequential
+        ? nextStart
+        : (liquid ? 70 : 160) + Math.min(at, 8) * (liquid ? 22 : 40) + (stackedBars.get(b) ?? 0) * duration;
+      nextStart += duration;
       const animations: Animation[] = [];
       const add = (
         element: Element | null | undefined,
         frames: Keyframe[] | PropertyIndexedKeyframes,
         easing = "linear",
+        start = delay,
+        length = duration,
       ) => {
         if (!element) return;
-        const animation = element.animate(frames, { duration, easing, delay, fill: "backwards" });
+        const animation = element.animate(frames, { duration: length, easing, delay: start, fill: "backwards" });
         animation.pause();
-        held.add(animation);
         animations.push(animation);
       };
       if (drop) {
@@ -396,13 +430,28 @@ export function installCharts(): () => void {
           { transform: "translateY(-16px) scale(.5)", opacity: 0 },
         ]);
         add(b.querySelector("[data-water-surface] > span"), { transform: ["translateX(-24px)", "translateX(0)"] });
-      } else add(b, { [prop]: ["0px", b.style[prop]] }, easeOut);
+      } else if (reverse) {
+        add(b, { transform: ["scaleX(0)", "none"] }, easeOut);
+      } else {
+        const marker = b.parentElement?.querySelector<HTMLElement>("[data-grow-marker]");
+        let markerDuration = 0;
+        if (prop === "width" && marker?.style.left) {
+          const start = marker.dataset.growMarkerStart ?? "0%";
+          const end = marker.style.left;
+          if (Math.abs(parseFloat(start) - parseFloat(end)) > 0.1) {
+            markerDuration = 340;
+            add(marker, { left: [start, end] }, easeOut, delay, markerDuration);
+          }
+        }
+        add(b, { [prop]: ["0px", b.style[prop]] }, easeOut, delay + markerDuration);
+      }
       return animations;
     });
     pending.set(group, [...(pending.get(group) ?? []), ...anims]);
     view.observe(group);
   };
   const scan = (n: Node) => {
+    if (!n.isConnected) return;
     if (n instanceof SVGSVGElement) setUp(n);
     else if (n instanceof Element) {
       n.querySelectorAll("svg").forEach(setUp);
@@ -451,7 +500,21 @@ export function installCharts(): () => void {
   let redraw = new Map<SVGSVGElement, Array<[Element, boolean]>>();
   const watch = new MutationObserver((changes) => {
     redraw = new Map();
+    if (changes.some((change) => change.removedNodes.length)) {
+      for (const [el, animations] of pending) {
+        if (el.isConnected) continue;
+        view.unobserve(el);
+        animations.forEach((a) => a.cancel());
+        pending.delete(el);
+      }
+      for (const svg of waitingForSize) {
+        if (svg.isConnected) continue;
+        sized.unobserve(svg);
+        waitingForSize.delete(svg);
+      }
+    }
     for (const c of changes) {
+      if (!c.target.isConnected) continue;
       if (c.type === "attributes") morph(c.target as Element, c.attributeName!, c.oldValue);
       else c.addedNodes.forEach(scan);
     }
@@ -481,7 +544,7 @@ export function installCharts(): () => void {
     watch.disconnect();
     view.disconnect();
     sized.disconnect();
-    held.forEach((a) => a.cancel());
+    pending.forEach((animations) => animations.forEach((a) => a.cancel()));
     resizing.forEach((a) => a.cancel());
   };
 }

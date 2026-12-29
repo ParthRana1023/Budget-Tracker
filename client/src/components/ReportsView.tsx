@@ -12,7 +12,7 @@ import { addDaysStr, dayLabel, effectiveDate, shortDate } from "@/lib/cycle.mjs"
 import { cycleFor, paySchedule } from "@/lib/periods.mjs";
 import { planFor, saveFirstAmount } from "@/lib/plan.mjs";
 import { whatIf } from "@/lib/whatIf.mjs";
-import { dueBetween, kindOf } from "@/lib/investments.mjs";
+import { bankMoves, dueBetween, kindOf } from "@/lib/investments.mjs";
 import {
   cycleHistory,
   comparisonPeriods,
@@ -20,6 +20,7 @@ import {
   forecastNext,
   isNewSavings,
   monthOverMonth,
+  overviewTotals,
   planAheadHistory,
   recentSalary,
   reportSchedule,
@@ -86,7 +87,7 @@ const TABS: Array<[Tab, string]> = [
 ];
 const EMPTY: Record<Tab, [string, string]> = {
   overview: [
-    "Your first report arrives after a few entries.",
+    "Comparisons need more history.",
     "Log what you spend for a week or two. Month-over-month charts and your savings rate need one full cycle.",
   ],
   habits: [
@@ -173,6 +174,7 @@ export default function ReportsView({
 }) {
   const toast = useToast();
   const controlsRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const controls = controlsRef.current;
     const root = controls?.parentElement;
@@ -188,11 +190,30 @@ export default function ReportsView({
     resize.observe(controls);
     return () => resize.disconnect();
   }, []);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setActiveTab] = useState<Tab>("overview");
   const [preferredRange, setRange] = useState<number | "all">(6);
   const allTime = preferredRange === "all";
   // Decision B: averages, per day, categories and limits leave trips out unless this is on.
-  const [includeTrips, setIncludeTrips] = useState(false);
+  const [includeTrips, setIncludeTrips] = useState(true);
+  const [markerStarts, setMarkerStarts] = useState<Map<string, string>>(() => new Map());
+  const rememberCategoryMarkers = () => {
+    if (tab !== "categories" || !panelRef.current) return;
+    const positions = new Map<string, string>();
+    for (const marker of panelRef.current.querySelectorAll<HTMLElement>("[data-grow-marker][data-category-id]")) {
+      const trackWidth = marker.parentElement?.clientWidth ?? 0;
+      const categoryId = marker.dataset.categoryId;
+      if (!categoryId || !trackWidth) continue;
+      const left = getComputedStyle(marker).left;
+      const amount = parseFloat(left);
+      if (Number.isFinite(amount))
+        positions.set(categoryId, `${left.endsWith("%") ? amount : (amount / trackWidth) * 100}%`);
+    }
+    if (positions.size) setMarkerStarts((previous) => new Map([...previous, ...positions]));
+  };
+  const setTab = (next: Tab) => {
+    if (next !== tab) rememberCategoryMarkers();
+    setActiveTab(next);
+  };
   const hasTrips = transactions.some((t) => t.trip_id);
   const [calendarCycle, setCalendarCycle] = useState("");
   const [drill, setDrill] = useState<{ title: string; sub: string; rows: DrillRow[] } | null>(null);
@@ -343,6 +364,95 @@ export default function ReportsView({
   const invSection = onInvestments && (investments.length > 0 || interest.length > 0) && (
     <InvestmentsReport investments={investments} interest={interest} today={today} onOpen={onInvestments} />
   );
+  const periodLabel = hasComparison
+    ? `Last ${monthCount(comparison.length)} and ${cur.labelLong} so far`
+    : `${cur.labelLong} so far`;
+  const monthRowsFor = (cycles: Cycle[]) =>
+    monthOverMonth(cycles, { transactions, categories, investments, cards, debts, payments: debtPayments, today });
+  const financialSummary = (outstandingDebt: number) => {
+    const totals = overviewTotals(shown, includeTrips);
+    const savedRate = totals.income > 0 ? (totals.saved / totals.income) * 100 : null;
+    const asShareOfIncome = (amount: number) =>
+      totals.income > 0 ? `${Math.round((amount / totals.income) * 100)}%` : "—";
+    const netInvested = 0 - bankMoves(investments, shown[0].period.startStr, today);
+    const sections = [
+      {
+        label: "Income",
+        value: inr(totals.income),
+        color: "var(--income)",
+        details: [
+          ["Salary", inr(totals.salary)],
+          ["Other income", inr(totals.otherIncome)],
+          ...(hasComparison
+            ? [["Average per completed month", inr(average(comparison, (cycle) => cycle.income))]]
+            : []),
+        ],
+      },
+      {
+        label: "Spent",
+        value: inr(totals.spent),
+        color: "var(--spent)",
+        details: [
+          ["Fixed bills", inr(totals.fixed)],
+          ["Flexible spending", inr(totals.flexible)],
+          ...(includeTrips ? [["Trip spending", inr(totals.tripSpending)]] : []),
+          ["Spending as a share of income", asShareOfIncome(totals.spent)],
+          ["Fixed bills as a share of income", asShareOfIncome(totals.fixed)],
+        ],
+      },
+      {
+        label: "Saved",
+        value: inr(totals.saved),
+        color: "var(--lime-text)",
+        details: [
+          ["Set aside in completed cycles", inr(totals.setAside)],
+          ["Rollover moved to savings", inr(totals.savedRollover)],
+          ["Other additions to savings", inr(totals.otherSaved)],
+          [`Savings rate · ${target}% target`, savedRate === null ? "—" : `${Math.round(savedRate)}%`],
+        ],
+      },
+      {
+        label: "Net invested",
+        value: inr(netInvested),
+        color: "var(--investment-chart)",
+        note: "Contributions less principal returned",
+        details: [
+          ["Card payments", inr(totals.cardPayments)],
+          ["Debt outstanding today", inr(outstandingDebt)],
+        ],
+      },
+    ];
+
+    return (
+      <section className={`${CARD} @container flex-[3_1_480px]`}>
+        <Head title="Income, spending and savings" sub={periodLabel} />
+        <div className="grid flex-1 gap-3 @min-[470px]:grid-cols-2">
+          {sections.map(({ label, value, color, note, details }) => (
+            <div key={label} className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-tile-2 p-3.5">
+              <div className="flex flex-col gap-1">
+                <h3 className="eyebrow m-0">{label}</h3>
+                <span
+                  className="tabular font-serif text-[clamp(24px,8cqw,34px)] leading-none wrap-anywhere"
+                  style={{ color }}
+                >
+                  <CountUp text={value} />
+                </span>
+                {note && <span className="text-xs text-muted">{note}</span>}
+              </div>
+              <dl className="m-0 mt-auto grid gap-2.5 border-t border-line-2 pt-3 text-sm">
+                {details.map(([name, amount]) => (
+                  <div key={name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <dt className="text-ink-2">{name}</dt>
+                    <dd className="tabular m-0 font-semibold">{amount}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  };
   const overview = () => {
     const soFar = flexByDay(cur, DAY);
     const delta = (v: number) =>
@@ -412,26 +522,7 @@ export default function ReportsView({
             }
         : null,
     ].filter((x): x is { text: string; color: string; go: () => void } => !!x);
-    const monthRows = monthOverMonth(shown, {
-      transactions,
-      categories,
-      investments,
-      cards,
-      debts,
-      payments: debtPayments,
-      today,
-    });
-    const year = shown;
-    const sum = (f: (c: Cycle) => number) => year.reduce((s, c) => s + f(c), 0);
-    const yIncome = sum((c) => c.income),
-      ySaved = sum((c) => c.totalSaved),
-      yFixed = sum((c) => c.fixed),
-      yFlex = sum((c) => c.flex);
-    const fixShare = curPlan.take_home_pay
-      ? (fixedTotal / Number(curPlan.take_home_pay)) * 100
-      : yIncome
-        ? (yFixed / yIncome) * 100
-        : 0;
+    const monthRows = monthRowsFor(shown);
     const dist = flex
       .map((c) => ({ c, v: shown.reduce((s, cy) => s + (cy.byCat.get(c.id) ?? 0), 0) }))
       .filter((d) => d.v > 0)
@@ -573,6 +664,7 @@ export default function ReportsView({
                   )
                 }
                 aria-label={`${c.labelLong}: ${c.rate === null ? "no income" : `${Math.round(c.rate)}% saved`}`}
+                data-chart-point
                 className="absolute -mt-1.5 -ml-1.5 h-3 w-3 cursor-pointer rounded-full border-2 border-tile bg-ink p-0"
                 style={{ left: `${(pts[i][0] / 600) * 100}%`, top: `${(pts[i][1] / 200) * 100}%` }}
               />
@@ -583,46 +675,7 @@ export default function ReportsView({
         {invSection}
 
         <div className="flex flex-wrap gap-3.5">
-          <section className={`${CARD} flex-[3_1_480px]`}>
-            <Head title="Income, spending and savings" sub={`Last ${months} and ${cur.labelLong} so far`} />
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-4">
-              {[
-                { label: "Income", value: inr(yIncome), note: "what reached your bank", c: "var(--ink)" },
-                {
-                  label: "Spent",
-                  value: inr(yFixed + yFlex),
-                  note: `${inr(yFixed)} fixed · ${inr(yFlex)} flexible`,
-                  c: "var(--ink)",
-                },
-                {
-                  label: "Saved",
-                  value: inr(ySaved),
-                  note: `${inr(ySaved / Math.max(1, year.length))} a month on average`,
-                  c: "var(--lime-text)",
-                },
-                {
-                  label: "Savings rate",
-                  value: `${yIncome ? Math.round((ySaved / yIncome) * 100) : 0}%`,
-                  note: `target ${target}%`,
-                  c: yIncome && (ySaved / yIncome) * 100 >= target ? "var(--lime-text)" : "var(--warn)",
-                },
-                {
-                  label: "Fixed bills",
-                  value: `${Math.round(fixShare)}%`,
-                  note: `of salary · ${fixShare <= 40 ? "healthy" : fixShare <= 50 ? "high" : "very high"}`,
-                  c: fixShare <= 40 ? "var(--ink)" : "var(--warn)",
-                },
-              ].map((y) => (
-                <div key={y.label} className="flex flex-col gap-0.5">
-                  <span className="eyebrow">{y.label}</span>
-                  <span className="tabular font-serif text-[32px] leading-none" style={{ color: y.c }}>
-                    <CountUp text={y.value} />
-                  </span>
-                  <span className="text-xs text-muted">{y.note}</span>
-                </div>
-              ))}
-            </div>
-          </section>
+          {financialSummary(monthRows.at(-1)?.debt ?? 0)}
           <section className={`${CARD} flex-[2_1_320px]`}>
             <Head
               title="Where flexible money went"
@@ -999,37 +1052,52 @@ export default function ReportsView({
                   open(p.name, `${p.count} ${p.count === 1 ? "entry" : "entries"} this month`, rowsOf(p.entries))
                 }
                 aria-label={`${p.name}: ${inr(p.amount)}`}
-                className={ROW_BTN}
+                aria-description={
+                  p.previous === null ? "No comparison yet" : `Average through day ${DAY}: ${inr(p.previous)}`
+                }
+                className={`grid grid-cols-[minmax(0,1fr)_auto] min-[640px]:grid-cols-[minmax(120px,0.8fr)_minmax(100px,2fr)_minmax(9rem,auto)] ${ROW_BUTTON_STYLE}`}
               >
-                <span className="flex min-w-[140px] flex-col">
-                  <span className="font-semibold">{p.name}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-semibold wrap-anywhere">{p.name}</span>
                   <span className="text-xs text-muted">
                     {p.count} {p.count === 1 ? "entry" : "entries"}
                   </span>
                 </span>
-                <span className="relative h-2.5 min-w-[120px] flex-1 rounded-full bg-track">
-                  <span
-                    data-grow
-                    className="absolute inset-y-0 left-0 rounded-full"
-                    style={{
-                      width: `${(p.amount / payMax) * 100}%`,
-                      background: change ? CHANGE_COLOR[change] : "var(--report-spending)",
-                    }}
-                  />
-                  {p.previous !== null && (
+                <span
+                  aria-hidden
+                  className="col-span-2 row-start-2 flex flex-col gap-1.5 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:row-start-1"
+                >
+                  <span className="relative h-2.5 rounded-full bg-track">
                     <span
-                      className="absolute -top-1 -bottom-1 w-0.5 rounded-sm bg-ink-2"
-                      style={{ left: `${(p.previous / payMax) * 100}%` }}
+                      data-grow
+                      className="absolute inset-y-0 left-0 rounded-full"
+                      style={{
+                        width: `${(p.amount / payMax) * 100}%`,
+                        background: change ? CHANGE_COLOR[change] : "var(--report-spending)",
+                      }}
                     />
+                  </span>
+                  {p.previous !== null && (
+                    <span className="relative h-2.5 rounded-full bg-track">
+                      <span
+                        data-grow
+                        data-payee-average
+                        className="absolute inset-y-0 left-0 rounded-full bg-ink-2"
+                        style={{ width: `${((p.previous / payMax) * 100).toFixed(2)}%` }}
+                      />
+                    </span>
                   )}
                 </span>
-                <span className="tabular w-20 text-right font-semibold">{inr(p.amount)}</span>
-                <span className="w-[150px] text-right text-xs text-muted">
-                  {diff === null
-                    ? "No comparison yet"
-                    : change === "near"
-                      ? "About the same"
-                      : `${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"}`}
+                <span className="tabular col-start-2 row-start-1 flex flex-col items-end gap-0.5 text-right min-[640px]:col-start-3">
+                  <strong className="font-semibold">{inr(p.amount)}</strong>
+                  <span className="text-xs text-muted">
+                    {p.previous === null ? "No comparison yet" : `Average ${inr(p.previous)}`}
+                  </span>
+                  {diff !== null && (
+                    <span className="text-xs text-muted">
+                      {change === "near" ? "About the same" : `${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"}`}
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -1209,7 +1277,7 @@ export default function ReportsView({
                       />
                     </svg>
                   </span>
-                  <span className="relative h-2.5 min-w-[100px] flex-1 rounded-full bg-track">
+                  <span data-grow-group className="relative h-2.5 min-w-[100px] flex-1 rounded-full bg-track">
                     <span
                       data-grow
                       className="absolute inset-y-0 left-0 rounded-full"
@@ -1219,6 +1287,9 @@ export default function ReportsView({
                       }}
                     />
                     <span
+                      data-grow-marker
+                      data-category-id={c.id}
+                      data-grow-marker-start={markerStarts.get(c.id)}
                       title={`${comparisonName} by day ${DAY}`}
                       className="absolute -top-1 -bottom-1 w-0.5 bg-ink"
                       style={{ left: `${Math.min(100, (avg / top) * 100)}%` }}
@@ -1290,7 +1361,7 @@ export default function ReportsView({
                       boxShadow: r > 1 ? "inset 0 0 0 1px var(--danger)" : undefined,
                     }}
                   >
-                    {v ? (lim ? `${Math.round(r * 100)}%` : inr(v)) : ""}
+                    {v ? <CountUp text={lim ? `${Math.round(r * 100)}%` : inr(v)} /> : null}
                   </button>
                 );
               }),
@@ -1637,7 +1708,7 @@ export default function ReportsView({
                     ? `Your usual spending fits with ${inr(f.gap)} to spare.`
                     : `Everyday spending would need to come down by ${inr(-f.gap)} to fit ${nextName}’s forecast.`}
           </span>
-          <PlanBreakdown rows={rows} income={f.income} />
+          <PlanBreakdown rows={rows} income={f.income} animateWaterfall />
         </section>
 
         <section
@@ -1905,7 +1976,10 @@ export default function ReportsView({
               type="button"
               role="switch"
               aria-checked={includeTrips}
-              onClick={() => setIncludeTrips(!includeTrips)}
+              onClick={() => {
+                rememberCategoryMarkers();
+                setIncludeTrips(!includeTrips);
+              }}
               title="Trips always count in each cycle’s totals. This adds them to averages, categories and limits too."
               className="flex h-[38px] cursor-pointer items-center gap-2 rounded-full border border-line bg-transparent pr-3.5 pl-[5px] text-[13px] font-semibold text-ink-2 hover:text-ink"
             >
@@ -1928,8 +2002,11 @@ export default function ReportsView({
                 key={r}
                 type="button"
                 aria-pressed={selected === r}
-                onClick={() => setRange(r)}
-                className="h-[30px] cursor-pointer rounded-full border-0 px-2.5 text-[13px] font-semibold whitespace-nowrap sm:px-3.5"
+                onClick={() => {
+                  if (selected !== r) rememberCategoryMarkers();
+                  setRange(r);
+                }}
+                className="h-[30px] cursor-pointer rounded-full border-0 px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ease-soft sm:px-3.5"
                 style={{
                   background: selected === r ? "var(--tile-2)" : "transparent",
                   color: selected === r ? "var(--ink)" : "var(--muted)",
@@ -1947,9 +2024,10 @@ export default function ReportsView({
         {!hasComparison && <span> · No history in this range yet</span>}
       </p>
 
-      {/* Remount the charts so their viewport-triggered animations replay after filtering trips. */}
+      {/* Replay chart entrances when the active report or its filters change. */}
       <div
-        key={includeTrips ? "with-trips" : "without-trips"}
+        key={`${tab}:${selected}:${grouping}:${includeTrips}`}
+        ref={panelRef}
         id="rp-panel"
         role="tabpanel"
         aria-labelledby={`rtab-${tab}`}
@@ -1971,6 +2049,10 @@ export default function ReportsView({
               </a>
             </section>
             {tab === "overview" && invSection}
+            {tab === "overview" &&
+              (cur.entries.length > 0 || investments.length > 0 || debts.length > 0 || cards.length > 0) && (
+                <div className="flex flex-wrap gap-3.5">{financialSummary(monthRowsFor([cur])[0].debt)}</div>
+              )}
           </>
         ) : tab === "overview" ? (
           overview()

@@ -158,12 +158,14 @@ export default function CardsReport({ cards, entries, today }: { cards: CreditCa
           >
             {r.bills.map((b) => {
               const st = STATE[b.state],
-                m = MON[Number(b.dueDate.slice(5, 7)) - 1];
+                m = MON[Number(b.statementDate.slice(5, 7)) - 1];
+              const dates = `Statement ${shortDate(b.statementDate)} · due ${shortDate(b.dueDate)}`;
               return (
                 <div
-                  key={b.dueDate}
+                  key={b.statementDate}
                   role="listitem"
-                  aria-label={`${m}: ${st.say}`}
+                  aria-label={`${dates} · ${st.say}`}
+                  title={dates}
                   className="flex flex-col items-center gap-1.5"
                 >
                   <span className="h-2 w-full rounded-full" style={{ background: st.c }} />

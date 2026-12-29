@@ -103,7 +103,7 @@ test("Reports range updates payee comparisons and category history", async ({ pa
   const amounts = page.locator('dl[aria-label$=" amounts"]').last();
   await expect(amounts.locator("dt")).toHaveText(["Savings", "Invested", "Bills", "Debt", "Spent", "Income"]);
   await expect(amounts.getByText("₹302", { exact: true })).toBeVisible();
-  await expect(amounts.getByText("₹200", { exact: true })).toBeVisible();
+  await expect(amounts.locator(":scope > div").filter({ hasText: "Savings" }).locator("dd")).toHaveText("₹0");
   await expect(page.locator('dl[aria-label$=" amounts"]').nth(-2).getByText("₹50", { exact: true })).toBeVisible();
   const labels = page.locator("[data-month-row-labels] > div");
   await expect(labels).toHaveText(["Savings", "Invested", "Bills", "Debt", "Spent", "Income"]);
@@ -137,9 +137,14 @@ test("Reports range updates payee comparisons and category history", async ({ pa
   await page.getByRole("tab", { name: /Spending habits/ }).click();
   await page.getByRole("button", { name: "1M", exact: true }).click();
   const row = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}:`) });
-  await expect(row("Market").locator("[data-grow]")).toHaveAttribute("style", /var\(--spent\)/);
-  await expect(row("Bakery").locator("[data-grow]")).toHaveAttribute("style", /var\(--warn\)/);
-  await expect(row("Cafe").locator("[data-grow]")).toHaveAttribute("style", /var\(--savings\)/);
+  const spendBar = (name: string) => row(name).locator("[data-grow]:not([data-payee-average])");
+  const averageBar = row("Market").locator("[data-payee-average]");
+  await expect(spendBar("Market")).toHaveAttribute("style", /var\(--spent\)/);
+  await expect(row("Market")).toContainText("Average ₹100");
+  await expect(averageBar).toHaveAttribute("style", /width:\s*66\.67%/);
+  await expect(row("Monthly entry")).toHaveCount(0);
+  await expect(spendBar("Bakery")).toHaveAttribute("style", /var\(--warn\)/);
+  await expect(spendBar("Cafe")).toHaveAttribute("style", /var\(--savings\)/);
   const calendar = page.getByRole("combobox", { name: "Spending calendar month" });
   await expect(calendar.getByRole("option")).toHaveCount(2);
   await calendar.selectOption(date(-1));
@@ -147,18 +152,23 @@ test("Reports range updates payee comparisons and category history", async ({ pa
   await expect(fills).toHaveCount(2);
   await expect(fills.nth(0)).toHaveAttribute("style", /height:\s*100%/);
   await expect(fills.nth(1)).toHaveAttribute("style", /height:\s*50%/);
-  for (const [months, color] of [
-    [3, "savings"],
-    [6, "warn"],
-    [12, "spent"],
+  for (const [months, color, average] of [
+    [3, "savings", "₹167"],
+    [6, "warn", "₹150"],
+    [12, "spent", "₹88"],
   ] as const) {
+    const previousPanel = await page.locator("#rp-panel").elementHandle();
     await page.getByRole("button", { name: `${months}M`, exact: true }).click();
     await expect(page.getByText(`Previous ${months} months`, { exact: false })).toBeVisible();
-    await expect(row("Market").locator("[data-grow]")).toHaveAttribute("style", new RegExp(`var\\(--${color}\\)`));
+    expect(await previousPanel?.evaluate((panel) => panel.isConnected)).toBe(false);
+    await expect(spendBar("Market")).toHaveAttribute("style", new RegExp(`var\\(--${color}\\)`));
+    await expect(row("Market")).toContainText(`Average ${average}`);
     await expect(calendar.getByRole("option")).toHaveCount(months + 1);
   }
   await page.getByRole("button", { name: "All time", exact: true }).click();
-  await expect(row("Market").locator("[data-grow]")).toHaveAttribute("style", /var\(--savings\)/);
+  await expect(spendBar("Market")).toHaveAttribute("style", /var\(--savings\)/);
+  await expect(row("Market")).toContainText("Average ₹203");
+  await expect(averageBar).toHaveAttribute("style", /width:\s*100%/);
   await expect(calendar.getByRole("option")).toHaveCount(16);
   await calendar.selectOption(date(-15));
   await calendar.selectOption(date(-12));

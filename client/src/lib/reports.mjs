@@ -125,6 +125,7 @@ export function cycleHistory({
       flex: 0,
       /** Trip expenses (your share); in flex, fixed, daily and byCat too only with includeTrips. */
       trip: 0,
+      tripFixed: 0,
       /** Everything spent in the period: fixed + flex + trips. */
       spent: 0,
       saved: 0,
@@ -145,9 +146,12 @@ export function cycleHistory({
         else cy.saved += amt(t);
       } else if (t.type === "expense" && !t.from_reserve) {
         for (const p of categoryParts(t)) {
-          if (t.trip_id) cy.trip += p.amount;
-          if (t.trip_id && !includeTrips) continue;
           const c = byId.get(p.category_id);
+          if (t.trip_id) {
+            cy.trip += p.amount;
+            if (c?.type === "fixed") cy.tripFixed += p.amount;
+          }
+          if (t.trip_id && !includeTrips) continue;
           if (c?.type === "fixed") cy.fixed += p.amount;
           else {
             cy.flex += p.amount;
@@ -169,6 +173,38 @@ export function cycleHistory({
     out.push(cy);
   }
   return out;
+}
+
+/** Reconciled subtotals for the selected Reports range, with trips in their own spending line. */
+export function overviewTotals(/** @type {ReturnType<typeof cycleHistory>} */ cycles, includeTrips = false) {
+  const sum = (/** @type {(cycle: ReturnType<typeof cycleHistory>[number]) => number} */ value) =>
+    cycles.reduce((total, cycle) => total + value(cycle), 0);
+  const entries = cycles.flatMap((cycle) => cycle.entries);
+  const entryTotal = (/** @type {(entry: any) => boolean} */ matches) =>
+    entries.reduce((total, entry) => total + (matches(entry) ? amt(entry) : 0), 0);
+  const income = sum((cycle) => cycle.income);
+  const salary = entryTotal((entry) => entry.type === "income" && entry.income_type === "salary");
+  const tripSpending = includeTrips ? sum((cycle) => cycle.trip) : 0;
+  const fixedTripSpending = includeTrips ? sum((cycle) => cycle.tripFixed) : 0;
+  const fixed = sum((cycle) => cycle.fixed) - fixedTripSpending;
+  const flexible = sum((cycle) => cycle.flex) - (tripSpending - fixedTripSpending);
+  const saved = sum((cycle) => cycle.totalSaved);
+  const setAside = sum((cycle) => cycle.setAside);
+  const savedRollover = entryTotal((entry) => isNewSavings(entry) && entry.source === "rollover");
+  return {
+    income,
+    salary,
+    otherIncome: income - salary,
+    spent: fixed + flexible + tripSpending,
+    fixed,
+    flexible,
+    tripSpending,
+    saved,
+    setAside,
+    savedRollover,
+    otherSaved: saved - setAside - savedRollover,
+    cardPayments: entryTotal((entry) => entry.type === "card_payment"),
+  };
 }
 
 /** Flexible spend up to and including cycle day `day`. */

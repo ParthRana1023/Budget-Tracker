@@ -164,6 +164,66 @@ test("line charts sweep left to right: the actual line to today, then the projec
   ).toBeLessThan(30);
 });
 
+test("chart point buttons appear at their position along the line sweep", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="point-probe" style="position:relative;margin-top:300vh;width:300px;height:100px">
+        <svg viewBox="0 0 300 100" style="width:100%;height:100%">
+          <polyline points="0,90 150,20 300,90" fill="none" stroke="black" />
+        </svg>
+        <button data-chart-point style="position:absolute;left:0%;margin-left:-6px;width:12px"></button>
+        <button data-chart-point style="position:absolute;left:50%;margin-left:-6px;width:12px"></button>
+        <button data-chart-point style="position:absolute;left:100%;margin-left:-6px;width:12px"></button>
+      </div>`,
+    );
+  });
+  const svg = page.locator("#point-probe svg");
+  await expect.poll(() => svg.evaluate((el) => el.getAnimations().length)).toBe(1);
+  const duration = Number(await svg.evaluate((el) => el.getAnimations()[0].effect!.getTiming().duration));
+  const points = page.locator("#point-probe [data-chart-point]");
+  const timing = await points.evaluateAll((els) =>
+    els.map((el) => ({
+      delay: el.getAnimations()[0].effect!.getTiming().delay,
+      visibility: getComputedStyle(el).visibility,
+    })),
+  );
+  expect(timing.map((point) => point.delay)).toEqual([0, duration / 2, duration]);
+  expect(timing.map((point) => point.visibility)).toEqual(["hidden", "hidden", "hidden"]);
+});
+
+test("sequential forecast bars fill left to right first and then right to left", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="forecast-probe" data-grow-group="sequential" style="margin-top:300vh;width:300px">
+        <div data-grow style="width:100%;height:12px"></div>
+        <div data-grow="reverse" style="width:40%;height:12px"></div>
+        <div data-grow="reverse" style="width:0%;height:12px"></div>
+        <div data-grow="reverse" style="width:60%;height:12px"></div>
+      </div>`,
+    );
+  });
+  const bars = page.locator("#forecast-probe [data-grow]");
+  await expect.poll(() => bars.evaluateAll((els) => els.map((el) => el.getAnimations().length))).toEqual([1, 1, 0, 1]);
+  const effects = await bars.evaluateAll((els) =>
+    els
+      .flatMap((el) => el.getAnimations().map((a) => a.effect as KeyframeEffect))
+      .map((effect) => ({
+        timing: effect.getTiming(),
+        frames: effect.getKeyframes(),
+      })),
+  );
+  expect(effects[0].frames.map((frame) => frame.width)).toEqual(["0px", "100%"]);
+  for (let i = 1; i < effects.length; i++) {
+    expect(effects[i].frames.map((frame) => frame.transform)).toEqual(["scaleX(0)", "none"]);
+    const previous = effects[i - 1].timing;
+    expect(effects[i].timing.delay).toBe(Number(previous.delay) + Number(previous.duration));
+  }
+});
+
 test("a projection that runs short regrows from today; the actual line only rescales", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   const email = await setUpAccount(page);
@@ -230,7 +290,7 @@ test("line bars wait for their card, then fill from empty one after another", as
   await page.evaluate(() => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<section id="probe" style="margin-top:300vh;display:flex;height:12px;width:300px">
+      `<section id="probe" style="margin-top:300vh;display:flex;height:12px;width:300px;position:relative">
         <span data-grow style="width:40%;background:red"></span>
         <span data-grow style="width:60%;background:blue"></span>
       </section>`,
@@ -246,6 +306,50 @@ test("line bars wait for their card, then fill from empty one after another", as
   expect(delays).toEqual([160, 200]); // the second segment follows the first
   await page.locator("#probe").scrollIntoViewIfNeeded();
   await expect.poll(widths, { timeout: 3000 }).toEqual([120, 180]);
+});
+
+test("average markers slide from the left or a saved position before their spending bars grow", async ({ page }) => {
+  await setUpAccount(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<section id="average-probe" style="margin-top:300vh">
+        <div data-grow-group style="position:relative;width:300px;height:12px">
+          <span data-grow style="position:absolute;width:40%;height:12px"></span>
+          <span data-grow-marker style="position:absolute;left:70%;height:12px;width:2px"></span>
+        </div>
+        <div data-grow-group style="position:relative;width:300px;height:12px">
+          <span data-grow style="position:absolute;width:40%;height:12px"></span>
+          <span data-grow-marker data-grow-marker-start="25%" style="position:absolute;left:70%;height:12px;width:2px"></span>
+        </div>
+      </section>`,
+    );
+  });
+  const markers = page.locator("#average-probe [data-grow-marker]");
+  await expect.poll(() => markers.evaluateAll((items) => items.map((el) => el.getAnimations().length))).toEqual([1, 1]);
+  const timings = await markers.evaluateAll((items) =>
+    items.map((el) => {
+      const bar = el.parentElement!.querySelector("[data-grow]")!;
+      const effect = el.getAnimations()[0].effect as KeyframeEffect;
+      const barEffect = bar.getAnimations()[0].effect as KeyframeEffect;
+      return {
+        marker: effect.getTiming(),
+        bar: barEffect.getTiming(),
+        positions: effect.getKeyframes().map((frame) => frame.left),
+        widths: barEffect.getKeyframes().map((frame) => frame.width),
+      };
+    }),
+  );
+  expect(timings.map((timing) => timing.positions)).toEqual([
+    ["0%", "70%"],
+    ["25%", "70%"],
+  ]);
+  for (const timing of timings) {
+    expect(timing.bar.delay).toBe(Number(timing.marker.delay) + Number(timing.marker.duration));
+    expect(timing.widths).toEqual(["0px", "40%"]);
+  }
+  await markers.first().scrollIntoViewIfNeeded();
+  await expect(markers.first()).toHaveCSS("left", "210px");
 });
 
 test("column bars grow up from empty: a stacked column rises as one, the next column follows", async ({ page }) => {
