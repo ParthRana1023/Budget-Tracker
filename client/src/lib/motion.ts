@@ -77,10 +77,9 @@ const onScreen = (el: Element) => {
 };
 const outermost = (els: Element[]) => els.filter((e) => !els.some((o) => o !== e && o.contains(e)));
 /** The blocks a page animates: the outermost <section> and .bg-tile elements, outside the header and dialogs. */
-const blocksOn = (root: ParentNode) =>
-  outermost([...root.querySelectorAll("section, .bg-tile")].filter((e) => !e.closest('header, [role="dialog"]')))
-    .filter(onScreen)
-    .slice(0, 16);
+const pageBlocks = (root: ParentNode) =>
+  outermost([...root.querySelectorAll("section, .bg-tile")].filter((e) => !e.closest('header, [role="dialog"]')));
+const blocksOn = (root: ParentNode) => pageBlocks(root).filter(onScreen).slice(0, 16);
 
 /**
  * How deep a page sits, for the cross-page slide (v9 §2): Landing and Onboarding 0, Log in and
@@ -95,14 +94,11 @@ export function depthOf(path: string): number {
 }
 type Slide = "forward" | "back";
 let lastPath: string | null = null;
-let leaving: Animation[] = [];
 
 /** Which way the page moved since the last call (deeper is forward), and remember where it is now. */
 export function takeSlide(): Slide | null {
   const from = lastPath;
   lastPath = location.pathname;
-  leaving.forEach((a) => a.cancel());
-  leaving = [];
   if (from === null) return null;
   const a = depthOf(from);
   const b = depthOf(lastPath);
@@ -121,24 +117,6 @@ export function slideIn(root: ParentNode, dir: Slide) {
       fill: "backwards",
     }),
   );
-}
-
-/** The current page's sections slide out to the left going deeper (to the right going back). */
-export function slideOut(root: ParentNode, dir: Slide): Promise<void> {
-  if (reducedMotion()) return Promise.resolve();
-  const x = dir === "forward" ? "-14px" : "14px";
-  const duration = 140;
-  leaving = blocksOn(root).map((el) =>
-    el.animate(
-      { opacity: [1, 0], transform: ["none", `translateX(${x})`] },
-      {
-        duration,
-        easing: easeIn,
-        fill: "forwards",
-      },
-    ),
-  );
-  return leaving.length ? new Promise((done) => setTimeout(done, duration)) : Promise.resolve();
 }
 
 /**

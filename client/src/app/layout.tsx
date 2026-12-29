@@ -19,7 +19,7 @@ import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import MotionProvider from "@/components/ui/MotionProvider";
-import Logo from "@/components/Logo";
+import BudgetLoading from "@/components/BudgetLoading";
 import "./globals.css";
 
 // Fonts ship with the app (./fonts, SIL OFL), so no request goes to Google at build or run time.
@@ -99,16 +99,7 @@ export default function RootLayout({
           aria-hidden="true"
           className="sf-dashboard-launch pointer-events-none fixed inset-0 z-80 grid place-items-center bg-bg"
         >
-          <div className="grid size-28 place-items-center rounded-[25px] border border-line bg-bg">
-            <div className="flex flex-col items-center gap-[5px]">
-              <span className="h-[11px] w-10 rounded-full bg-lime" />
-              <span className="h-[17px] w-[58px] rounded-full bg-ink" />
-              <span className="h-[17px] w-[58px] rounded-full bg-ink/45" />
-            </div>
-          </div>
-          <div className="absolute bottom-[max(8%,env(safe-area-inset-bottom))] [&_svg]:hidden">
-            <Logo />
-          </div>
+          <BudgetLoading />
         </div>
         <ErrorReporter />
         <MotionProvider>

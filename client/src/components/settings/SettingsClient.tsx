@@ -4,7 +4,6 @@
 // the left, one section at a time on the right. /settings and /settings/account share it.
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleFor, paySchedule, toLocalDateString } from "@/lib/periods.mjs";
@@ -34,7 +33,7 @@ import SecuritySection from "./SecuritySection";
 import { GOOGLE_ON, GoogleSection, PasswordSection, VerifyBanner } from "./AccountSections";
 import { BTN_LINE, Card, INPUT, Row, SectionHead } from "./parts";
 import CookieBanner from "../CookieBanner";
-import { slideOut } from "@/lib/motion";
+import { usePageNavigation } from "../ui/MotionProvider";
 
 export type SettingsPageData = {
   user: AccountUser;
@@ -157,7 +156,7 @@ export default function SettingsClient({
   /** ?wi=1: open What if in Budget plan. */
   whatIf?: boolean;
 }) {
-  const router = useRouter();
+  const navigate = usePageNavigation();
   const toast = useToast();
   const userId = data.user.id;
   // Linked accounts only when Google sign-in is switched on (NEXT_PUBLIC_GOOGLE_AUTH).
@@ -217,9 +216,8 @@ export default function SettingsClient({
   const goTo = (s: Section, field: string | null = null) => {
     setQ("");
     if (viewOf(s) !== view) {
-      // Settings ↔ Account slide like a page change (v9 §2): into Account is forward.
       const to = `${viewOf(s) === "account" ? "/settings/account" : "/settings"}?s=${s}${field ? `&f=${field}` : ""}`;
-      void slideOut(document.body, viewOf(s) === "account" ? "forward" : "back").then(() => router.push(to));
+      navigate(to);
       return;
     }
     setSection(s);

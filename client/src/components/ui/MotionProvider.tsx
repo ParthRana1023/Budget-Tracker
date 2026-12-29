@@ -1,9 +1,20 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { reducedMotion } from "@/lib/a11y";
+import BudgetLoading from "../BudgetLoading";
 import {
   BASE,
   EASE_OUT,
@@ -11,10 +22,16 @@ import {
   installCharts,
   installGestures,
   slideIn,
-  slideOut,
   takeSlide,
   useReducedMotion,
 } from "@/lib/motion";
+
+const PageNavigation = createContext<(destination: string | (() => void)) => void>(() => {});
+const LOADER_DELAY_MS = 250;
+
+export function usePageNavigation() {
+  return useContext(PageNavigation);
+}
 
 /**
  * With reduced motion on, `motion` drops transform and layout animations and keeps fades (v9 §2).
@@ -24,27 +41,77 @@ import {
 export default function MotionProvider({ children }: { children: ReactNode }) {
   useEffect(installGestures, []);
   useEffect(installCharts, []);
-  usePageSlide();
+  const { navigate, fading, pending } = usePageSlide();
+  const [loaderReady, setLoaderReady] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setLoaderReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoaderReady(true), LOADER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
   return (
     <MotionConfig
       reducedMotion={useReducedMotion() ? "always" : "never"}
       transition={{ duration: BASE, ease: EASE_OUT }}
     >
-      {children}
+      <PageNavigation.Provider value={navigate}>
+        <div
+          data-route-content
+          inert={fading || pending}
+          className={`flex min-w-0 flex-1 flex-col ${pending ? "invisible" : ""} ${fading ? "opacity-0 transition-opacity duration-[140ms]" : ""}`}
+        >
+          {children}
+        </div>
+        {pending && loaderReady && (
+          <div data-route-pending role="status" className="fixed inset-0 z-[100] grid place-items-center bg-bg">
+            <BudgetLoading />
+          </div>
+        )}
+      </PageNavigation.Provider>
     </MotionConfig>
   );
 }
 
 /**
- * Cross-page slide (v9 §2). A link to a deeper or shallower page first slides the current sections
- * out, then navigates; the new page's sections slide in. Back/Forward can't wait for an exit, so they
- * only get the entrance. The shell (DashboardClient) takes its own slide in its page entry.
+ * Fade the outgoing page before a route or main tab changes and keep it hidden until the update commits.
+ * Back/Forward and the Dashboard shell still manage their entrance animations.
  */
 function usePageSlide() {
   const path = usePathname();
   const router = useRouter();
+  const [fading, setFading] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const timer = useRef<number | null>(null);
+
+  const navigate = useCallback(
+    (destination: string | (() => void)) => {
+      if (timer.current !== null) return;
+      const push = () => {
+        timer.current = null;
+        setFading(false);
+        startTransition(() => {
+          if (typeof destination === "string") router.push(destination);
+          else destination();
+        });
+      };
+      if (reducedMotion()) {
+        push();
+      } else {
+        setFading(true);
+        timer.current = window.setTimeout(push, 140);
+      }
+    },
+    [router],
+  );
 
   useLayoutEffect(() => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      setFading(false);
+    }
     const dir = takeSlide();
     if (dir) slideIn(document.body, dir);
   }, [path]);
@@ -58,13 +125,12 @@ function usePageSlide() {
       if (to.origin !== location.origin || to.pathname === location.pathname) return;
       const from = depthOf(location.pathname);
       const next = depthOf(to.pathname);
-      if (from === next || reducedMotion()) return;
+      if (from === next && !a.closest('nav[aria-label="Main"]')) return;
       e.preventDefault();
-      void slideOut(document.body, next > from ? "forward" : "back").then(() =>
-        router.push(to.pathname + to.search + to.hash),
-      );
+      navigate(to.pathname + to.search + to.hash);
     };
     document.addEventListener("click", click, true);
     return () => document.removeEventListener("click", click, true);
-  }, [router]);
+  }, [navigate]);
+  return { navigate, fading, pending };
 }

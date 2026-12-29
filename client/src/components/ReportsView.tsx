@@ -20,7 +20,6 @@ import {
   forecastNext,
   isNewSavings,
   monthOverMonth,
-  overviewTotals,
   planAheadHistory,
   recentSalary,
   reportSchedule,
@@ -55,6 +54,7 @@ import CountUp from "@/components/ui/CountUp";
 import { REPORT_CARD as CARD, ReportHead as Head, ReportKey as Key } from "./ReportCard";
 import MonthOverMonth from "./MonthOverMonth";
 import PlanBreakdown from "./PlanBreakdown";
+import FinancialSummary from "./FinancialSummary";
 
 const SPENDING_PACE = "var(--spending-pace)";
 const CHANGE_COLOR = { below: "var(--savings)", near: "var(--warn)", above: "var(--spent)" };
@@ -369,90 +369,16 @@ export default function ReportsView({
     : `${cur.labelLong} so far`;
   const monthRowsFor = (cycles: Cycle[]) =>
     monthOverMonth(cycles, { transactions, categories, investments, cards, debts, payments: debtPayments, today });
-  const financialSummary = (outstandingDebt: number) => {
-    const totals = overviewTotals(shown, includeTrips);
-    const savedRate = totals.income > 0 ? (totals.saved / totals.income) * 100 : null;
-    const asShareOfIncome = (amount: number) =>
-      totals.income > 0 ? `${Math.round((amount / totals.income) * 100)}%` : "—";
-    const netInvested = 0 - bankMoves(investments, shown[0].period.startStr, today);
-    const sections = [
-      {
-        label: "Income",
-        value: inr(totals.income),
-        color: "var(--income)",
-        details: [
-          ["Salary", inr(totals.salary)],
-          ["Other income", inr(totals.otherIncome)],
-          ...(hasComparison
-            ? [["Average per completed month", inr(average(comparison, (cycle) => cycle.income))]]
-            : []),
-        ],
-      },
-      {
-        label: "Spent",
-        value: inr(totals.spent),
-        color: "var(--spent)",
-        details: [
-          ["Fixed bills", inr(totals.fixed)],
-          ["Flexible spending", inr(totals.flexible)],
-          ...(includeTrips ? [["Trip spending", inr(totals.tripSpending)]] : []),
-          ["Spending as a share of income", asShareOfIncome(totals.spent)],
-          ["Fixed bills as a share of income", asShareOfIncome(totals.fixed)],
-        ],
-      },
-      {
-        label: "Saved",
-        value: inr(totals.saved),
-        color: "var(--lime-text)",
-        details: [
-          ["Set aside in completed cycles", inr(totals.setAside)],
-          ["Rollover moved to savings", inr(totals.savedRollover)],
-          ["Other additions to savings", inr(totals.otherSaved)],
-          [`Savings rate · ${target}% target`, savedRate === null ? "—" : `${Math.round(savedRate)}%`],
-        ],
-      },
-      {
-        label: "Net invested",
-        value: inr(netInvested),
-        color: "var(--investment-chart)",
-        note: "Contributions less principal returned",
-        details: [
-          ["Card payments", inr(totals.cardPayments)],
-          ["Debt outstanding today", inr(outstandingDebt)],
-        ],
-      },
-    ];
-
-    return (
-      <section className={`${CARD} @container flex-[3_1_480px]`}>
-        <Head title="Income, spending and savings" sub={periodLabel} />
-        <div className="grid flex-1 gap-3 @min-[470px]:grid-cols-2">
-          {sections.map(({ label, value, color, note, details }) => (
-            <div key={label} className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-tile-2 p-3.5">
-              <div className="flex flex-col gap-1">
-                <h3 className="eyebrow m-0">{label}</h3>
-                <span
-                  className="tabular font-serif text-[clamp(24px,8cqw,34px)] leading-none wrap-anywhere"
-                  style={{ color }}
-                >
-                  <CountUp text={value} />
-                </span>
-                {note && <span className="text-xs text-muted">{note}</span>}
-              </div>
-              <dl className="m-0 mt-auto grid gap-2.5 border-t border-line-2 pt-3 text-sm">
-                {details.map(([name, amount]) => (
-                  <div key={name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-2">{name}</dt>
-                    <dd className="tabular m-0 font-semibold">{amount}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  };
+  const financialSummary = (outstandingDebt: number) => (
+    <FinancialSummary
+      cycles={shown}
+      includeTrips={includeTrips}
+      periodLabel={periodLabel}
+      target={target}
+      netInvested={0 - bankMoves(investments, shown[0].period.startStr, today)}
+      outstandingDebt={outstandingDebt}
+    />
+  );
   const overview = () => {
     const soFar = flexByDay(cur, DAY);
     const delta = (v: number) =>

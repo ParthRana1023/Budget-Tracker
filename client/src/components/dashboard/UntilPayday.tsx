@@ -78,6 +78,7 @@ export default function UntilPayday({
     futurePath = monotonePath(toChart(p.futurePoints));
   const base = Y(lo).toFixed(2),
     todayX = X(DAY).toFixed(2);
+  const todayLabelProgress = ((DAY - 1) / Math.max(1, N - 1)) * 100;
   const hasForecast = p.hasEstimate || dailySpend !== null;
   const short = hasForecast && p.shortDay !== null;
   const tight = p.state === "tight";
@@ -175,12 +176,6 @@ export default function UntilPayday({
       : p.bigBuysPerCycle > 0 && big
         ? `About ${inr(p.bigBuysPerCycle)} a cycle usually; the biggest was ${inr(big.amount)} on ${big.name} in ${new Date(`${big.date}T00:00`).toLocaleDateString("en-GB", { month: "long" })}. They aren’t in the line or the range.`
         : "No big one-off buys in your recent cycles. If one comes, it isn’t in the line or the range.";
-
-  const label = (text: string, v: string, extra = "") => (
-    <>
-      <span className="text-muted">{text}</span> <strong className={`tabular ${extra}`}>{v}</strong>
-    </>
-  );
 
   return (
     <Reveal
@@ -323,6 +318,16 @@ export default function UntilPayday({
         )}
       </div>
 
+      {markDay !== null && (
+        <span
+          data-testid="run-mark"
+          className="ml-2 inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs font-semibold"
+          style={{ background: short ? "var(--danger-soft, var(--tile-2))" : "var(--warn-soft)", color: tone }}
+        >
+          {short ? <TriangleAlert size={12} aria-hidden /> : <Hourglass size={12} aria-hidden />}
+          {short ? `Likely short from ${dateOf(markDay)}` : `Could get tight from ${dateOf(markDay)}`}
+        </span>
+      )}
       <div
         ref={plotRef}
         tabIndex={0}
@@ -334,7 +339,7 @@ export default function UntilPayday({
         onFocus={() => setHover(DAY)}
         onBlur={() => setHover(null)}
         onKeyDown={onKey}
-        className="relative mx-2 mt-7 h-[210px] cursor-crosshair touch-pan-y rounded-lg outline-none focus-visible:shadow-[0_0_0_2px_var(--lime)] focus-visible:outline-none"
+        className="relative mx-2 h-[210px] cursor-crosshair touch-pan-y rounded-lg outline-none focus-visible:shadow-[0_0_0_2px_var(--lime)] focus-visible:outline-none"
       >
         {lo < 0 && (
           <>
@@ -383,91 +388,35 @@ export default function UntilPayday({
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        {p.dots.map((d, i) => {
-          const x = X(d.day);
-          // A label that would sit on the Payday label is dropped; the dot and the tooltip keep it.
-          const clash = x > 75 && Math.abs(Y(d.value) - Y(p.finalValue)) < 14;
-          return (
-            <span key={`${d.day}-${d.bill.name}`}>
-              <span
-                className="absolute -mt-[5.5px] -ml-[5.5px] h-[11px] w-[11px] rounded-full border-2 bg-tile"
-                style={{
-                  left: `${x}%`,
-                  top: `${Y(d.value)}%`,
-                  borderColor: d.bill.overdue ? "var(--warn)" : "var(--ink-2)",
-                }}
-              />
-              <span
-                hidden={clash}
-                className="pointer-events-none absolute rounded-md bg-tile px-[7px] py-0.5 text-[11px] leading-[1.3] whitespace-nowrap text-ink-2"
-                style={{
-                  left: `${x}%`,
-                  top: `${Y(d.value)}%`,
-                  transform: `translate(${x > 80 ? "calc(-100% - 6px)" : "-50%"}, ${i % 2 ? "10px" : "calc(-100% - 10px)"})`,
-                }}
-              >
-                <strong className="text-ink">{d.bill.name}</strong> −{inr(d.bill.amount)}
-              </span>
-            </span>
-          );
-        })}
+        {p.dots.map((d) => (
+          <span
+            key={`${d.day}-${d.bill.name}`}
+            className="pointer-events-none absolute -mt-[5.5px] -ml-[5.5px] h-[11px] w-[11px] rounded-full border-2 bg-tile"
+            style={{
+              left: `${X(d.day)}%`,
+              top: `${Y(d.value)}%`,
+              borderColor: d.bill.overdue ? "var(--warn)" : "var(--ink-2)",
+            }}
+          />
+        ))}
         <span
           className="absolute left-0 -mt-1 -ml-1 h-2 w-2 rounded-full bg-ink-2"
           style={{ top: `${Y(p.openValue)}%` }}
         />
         <span
-          className="pointer-events-none absolute left-0 translate-x-1.5 -translate-y-[150%] text-xs whitespace-nowrap"
-          style={{ top: `${Y(p.openValue)}%` }}
-        >
-          {label(dateOf(1), inr(p.openValue))}
-        </span>
-        <span
           className="absolute -mt-[5.5px] -ml-[5.5px] h-[11px] w-[11px] rounded-full border-2 border-tile bg-ink"
           style={{ left: `${todayX}%`, top: `${Y(p.todayValue)}%` }}
         />
-        {/* Past the middle the label sits left of the dot, so it never runs off the card. */}
-        <span
-          className="pointer-events-none absolute text-xs whitespace-nowrap"
-          style={{
-            left: `${todayX}%`,
-            top: `${Y(p.todayValue)}%`,
-            transform: `translate(${+todayX > 60 ? "calc(-100% - 8px)" : "8px"}, -150%)`,
-          }}
-        >
-          {label("Today", inr(p.todayValue))}
-        </span>
         <span
           className="absolute left-full -mt-[5px] -ml-[5px] h-2.5 w-2.5 rounded-full"
           style={{ top: `${Y(p.finalValue)}%`, background: stroke }}
         />
-        <span
-          className="pointer-events-none absolute right-0 text-xs whitespace-nowrap"
-          style={{ top: `${Y(p.finalValue)}%`, transform: `translate(0, ${Y(p.finalValue) > 80 ? "-160%" : "60%"})` }}
-        >
-          <span className="text-muted">Payday</span>{" "}
-          <strong className="tabular" style={{ color: short ? "var(--danger)" : "var(--ink)" }}>
-            {inr(p.finalValue)}
-          </strong>
-        </span>
         {markDay !== null && (
-          <span aria-hidden data-testid="run-mark">
-            <span
-              className="pointer-events-none absolute inset-y-0 border-l-2 border-dotted"
-              style={{ left: `${X(markDay)}%`, borderColor: tone }}
-            />
-            <span
-              className="pointer-events-none absolute bottom-[calc(100%+4px)] inline-flex items-center gap-[5px] rounded-full px-[9px] py-[3px] text-[11px] font-bold whitespace-nowrap"
-              style={{
-                left: `${X(markDay)}%`,
-                transform: `translateX(${X(markDay) > 80 ? "-100%" : X(markDay) < 20 ? "0" : "-50%"})`,
-                background: short ? "var(--danger-soft, var(--tile-2))" : "var(--warn-soft)",
-                color: tone,
-              }}
-            >
-              {short ? <TriangleAlert size={11} /> : <Hourglass size={11} />}
-              {short ? `Likely short from ${dateOf(markDay)}` : `Could get tight from ${dateOf(markDay)}`}
-            </span>
-          </span>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 border-l-2 border-dotted"
+            style={{ left: `${X(markDay)}%`, borderColor: tone }}
+          />
         )}
         {hover !== null && (
           <>
@@ -482,8 +431,8 @@ export default function UntilPayday({
             <div
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute -top-[22px] z-[2] flex min-w-[170px] flex-col gap-1 rounded-xl border border-line-2 bg-bg px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.25)]"
-              style={{ left: `${hx}%`, transform: `translateX(${hx < 18 ? "0%" : hx > 82 ? "-100%" : "-50%"})` }}
+              className="pointer-events-none absolute top-2 z-[2] flex w-[min(100%,240px)] flex-col gap-1 rounded-xl border border-line-2 bg-bg px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.25)]"
+              style={{ left: `clamp(0px, calc(${hx}% - 120px), max(0px, calc(100% - 240px)))` }}
             >
               <span className="text-xs font-semibold text-muted">{hDate}</span>
               <span
@@ -494,7 +443,7 @@ export default function UntilPayday({
               </span>
               {lines.map(([a, b], i) => (
                 <span key={i} className="flex justify-between gap-3 text-xs text-ink-2">
-                  <span>{a}</span>
+                  <span className="min-w-0 wrap-anywhere">{a}</span>
                   <span className="tabular shrink-0 whitespace-nowrap">{b}</span>
                 </span>
               ))}
@@ -502,20 +451,47 @@ export default function UntilPayday({
           </>
         )}
       </div>
-      <div className="relative mx-2 h-[18px] text-xs text-muted">
-        {/* Near either end, Today takes that end's place instead of overlapping its date. */}
-        {+todayX > 22 && <span className="absolute left-0">{dateOf(1)}</span>}
-        <span
-          className="absolute font-semibold whitespace-nowrap text-ink-2"
-          style={{
-            left: `${todayX}%`,
-            transform: `translateX(${+todayX <= 22 ? "0%" : +todayX > 85 ? "-100%" : "-50%"})`,
-          }}
+      <dl className="mx-2 my-0 grid grid-cols-[fit-content(30%)_minmax(0,1fr)_fit-content(30%)] gap-x-2 text-xs text-muted">
+        <div className="min-w-0">
+          <dt>Start · {dateOf(1)}</dt>
+          <dd className="tabular m-0 font-semibold wrap-anywhere text-ink">{inr(p.openValue)}</dd>
+        </div>
+        <div
+          className="relative w-max max-w-full min-w-0 justify-self-start text-center"
+          style={{ left: `${todayLabelProgress}%`, transform: `translateX(-${todayLabelProgress}%)` }}
         >
-          Today · {dateOf(DAY)}
-        </span>
-        {+todayX <= 72 && <span className="absolute right-0">Payday · {dateOf(N + 1)}</span>}
-      </div>
+          <dt className="font-semibold text-ink-2">Today · {dateOf(DAY)}</dt>
+          <dd className="tabular m-0 font-semibold wrap-anywhere text-ink">{inr(p.todayValue)}</dd>
+        </div>
+        <div className="min-w-0 text-right">
+          <dt>Payday · {dateOf(N + 1)}</dt>
+          <dd
+            className="tabular m-0 font-semibold wrap-anywhere"
+            style={{ color: short ? "var(--danger)" : "var(--ink)" }}
+          >
+            {inr(p.finalValue)}
+          </dd>
+        </div>
+      </dl>
+      {p.dots.length > 0 && (
+        <ul aria-label="Scheduled payments on the chart" className="mx-2 my-0 flex list-none flex-wrap gap-1.5 p-0">
+          {p.dots.map(({ day, bill }, index) => (
+            <li
+              key={`${day}-${bill.name}-${index}`}
+              className="flex max-w-full items-baseline gap-1.5 rounded-md border border-line px-2 py-1 text-xs"
+            >
+              <span
+                aria-hidden
+                className="size-2 shrink-0 rounded-full border"
+                style={{ borderColor: bill.overdue ? "var(--warn)" : "var(--ink-2)" }}
+              />
+              <span className="shrink-0 text-muted">{dateOf(day)}</span>
+              <span className="min-w-0 font-medium wrap-anywhere text-ink">{bill.name}</span>
+              <span className="tabular shrink-0 text-ink-2">−{inr(bill.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span className="w-[18px] border-t-2 border-ink-2" />

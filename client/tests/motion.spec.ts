@@ -35,14 +35,28 @@ test("page entry: a first visit rises in, a later visit rises softly", async ({ 
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
   const pills = page.getByRole("navigation", { name: "Main" });
+  await page.evaluate(() => {
+    const observer = new MutationObserver((records) => {
+      if (
+        records.some((record) =>
+          [...record.addedNodes].some((node) => node instanceof Element && node.matches("[data-route-pending]")),
+        )
+      ) {
+        sessionStorage.setItem("fast-tab-showed-loader", "yes");
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
 
   await pills.getByRole("button", { name: "Reports" }).click();
-  expect(await transforms(page)).toContain("translateY(14px)");
+  await expect.poll(() => transforms(page)).toContain("translateY(14px)");
 
   await pills.getByRole("button", { name: "Dashboard" }).click();
+  await expect.poll(() => transforms(page)).toContain("translateY(8px)");
   const later = await transforms(page);
   expect(later).toContain("translateY(8px)");
   expect(later).not.toContain("translateY(14px)");
+  expect(await page.evaluate(() => sessionStorage.getItem("fast-tab-showed-loader"))).toBeNull();
 });
 
 test("reduced motion keeps fades only", async ({ page }) => {
@@ -87,14 +101,35 @@ test("anything clickable lifts on hover by its size and settles back on leave", 
   await expect.poll(() => lift("Reports")).toEqual([]);
 });
 
-test("Settings → Account slides forward", async ({ page }) => {
+test("Settings fades out completely while Account is loading", async ({ page }) => {
   test.skip(isPhone(page), "Wide screens only");
   await setUpAccount(page);
   await page.goto("/settings");
+
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/settings/account?**motion-test**", async (route) => {
+    await hold;
+    await route.continue();
+  });
   await page.getByRole("button", { name: /^Account menu/ }).click();
-  await page.getByRole("menuitem", { name: /Account profile/ }).click();
-  await page.waitForURL("**/settings/account**");
-  await expect.poll(() => transforms(page)).toContain("translateX(20px)");
+  const profile = page.getByRole("menuitem", { name: /Account profile/ });
+  // Give the target a fresh URL so the router cannot reuse a prefetched page.
+  await profile.evaluate((el) => el.setAttribute("href", "/settings/account?motion-test=1"));
+  try {
+    await profile.click();
+    await expect(page.locator("[data-route-pending]")).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.locator("[data-route-content]")).toHaveCSS("visibility", "hidden");
+    await expect(page.locator("[data-route-content]")).toHaveAttribute("inert", "");
+  } finally {
+    release();
+  }
+  await page.waitForURL("**/settings/account?**");
+  await expect(page.locator("[data-route-pending]")).toHaveCount(0);
+  await expect(page.locator("[data-route-content]")).toHaveCSS("visibility", "visible");
 });
 
 test("the account menu animates out", async ({ page }) => {

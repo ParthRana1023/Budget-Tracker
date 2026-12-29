@@ -17,6 +17,7 @@ import {
   ExpenseExample,
   PlanExample,
   ReportExample,
+  FinancialSummaryExample,
   UntilPaydayExample,
 } from "./site/LandingExamples";
 import SafeToSpendExample from "./SafeToSpendExample";
@@ -190,6 +191,7 @@ export default function Landing({ account = null }: { account?: HeaderAccount | 
               </p>
             </div>
             <ReportExample />
+            <FinancialSummaryExample />
             <PlanExample />
           </div>
         </section>

@@ -37,6 +37,7 @@ import { syncSavedTheme } from "@/lib/theme";
 import { errorFields, reportClientError } from "@/lib/log.mjs";
 import { bounce, enterPage, firstVisit, useFromServer } from "@/lib/motion";
 import AppHeader, { TABS, type Tab } from "./AppHeader";
+import { usePageNavigation } from "./ui/MotionProvider";
 import BottomNav, { type NavTab } from "./BottomNav";
 import More, { type MoreView } from "./dashboard/More";
 import InstallCard from "./dashboard/InstallCard";
@@ -220,6 +221,7 @@ interface DashboardClientProps {
 export default function DashboardClient(props: DashboardClientProps) {
   const userId = props.initialUser.id;
   const toast = useToast();
+  const navigate = usePageNavigation();
   const [view, setView] = useState<View>(props.initialView ?? "dashboard");
   const [familyRevision, setFamilyRevision] = useState(0);
   // Page entry (v9 §2): the first visit to a view this session gets the full entrance and
@@ -244,6 +246,10 @@ export default function DashboardClient(props: DashboardClientProps) {
     setView(v);
     if (window.location.pathname + window.location.search !== urlFor(v)) window.history.pushState(null, "", urlFor(v));
     window.scrollTo(0, 0);
+  };
+  const goToTab = (v: View) => {
+    if (v === view) go(v);
+    else navigate(() => go(v));
   };
   const familyInvitations = useFamilyInvitations(props.initialUser.verified, () => go("family"));
   const [settings, setSettings] = useState<Settings | null>(props.initialSettings);
@@ -1480,7 +1486,7 @@ export default function DashboardClient(props: DashboardClientProps) {
             palette: settings?.color_palette,
           }}
           current={SHELL_VIEWS.find((tab) => tab === view) ?? (view === "networth" ? null : "dashboard")}
-          onTab={go}
+          onTab={goToTab}
           familyInviteCount={familyInvitations.invitations.length}
         >
           {view === "dashboard" && (
@@ -1957,7 +1963,7 @@ export default function DashboardClient(props: DashboardClientProps) {
         )}
         <BottomNav
           current={NAV_TAB[view]}
-          onGo={(t) => go(t === "home" ? "dashboard" : t)}
+          onGo={(t) => goToTab(t === "home" ? "dashboard" : t)}
           onAdd={needsNet(() => openExpense())}
           addDisabled={offline}
         />

@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { buildCycleModel } from "@/lib/cycleModel.mjs";
-import { dueBetween, KEEP } from "@/lib/investments.mjs";
+import { bankMoves, dueBetween, KEEP } from "@/lib/investments.mjs";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
 import { methodLabel } from "@/lib/paymentMethods.mjs";
 import { useExampleMoney } from "./ExampleMoney";
 import { init } from "@/lib/moneySplit.mjs";
 import { cycleFor, parseLocalDate } from "@/lib/periods.mjs";
+import { planFor } from "@/lib/plan.mjs";
 import { cycleHistory, forecastNext, monthOverMonth } from "@/lib/reports.mjs";
 import { siteExampleBudget } from "@/lib/siteExampleBudget";
 import { InterestAllocation } from "../dashboard/Investments";
@@ -16,6 +17,7 @@ import type { PopupContext } from "../dashboard/popups/context";
 import { PILL_LIME, type Tx } from "../dashboard/types";
 import UntilPayday from "../dashboard/UntilPayday";
 import MonthOverMonth from "../MonthOverMonth";
+import FinancialSummary from "../FinancialSummary";
 import PlanBreakdown from "../PlanBreakdown";
 import { REPORT_CARD, ReportHead } from "../ReportCard";
 import Reveal from "../ui/Reveal";
@@ -41,7 +43,7 @@ const {
   goals,
   drafts,
 } = siteExampleBudget;
-const cycles = cycleHistory({ transactions, categories, schedule, settings, today });
+const cycles = cycleHistory({ transactions, categories, schedule, settings, today, includeTrips: true });
 const months = monthOverMonth(cycles, {
   transactions,
   categories,
@@ -321,6 +323,30 @@ export function ReportExample() {
         currentDay={period.daysElapsed}
         currentSafeToSpend={model.safe}
         labelZero={false}
+      />
+    </Reveal>
+  );
+}
+
+export function FinancialSummaryExample() {
+  const { inr } = useExampleMoney();
+  const plan = planFor(settings, period.startStr);
+  const target =
+    plan.savings_amount != null
+      ? plan.take_home_pay
+        ? Math.round((plan.savings_amount / plan.take_home_pay) * 100)
+        : 0
+      : Number(plan.savings_pct ?? 0);
+  return (
+    <Reveal landing>
+      <FinancialSummary
+        cycles={cycles}
+        includeTrips
+        periodLabel={`Example · ${cycles.length - 1} completed cycles and ${cycles.at(-1)!.labelLong} so far`}
+        target={target}
+        netInvested={0 - bankMoves(investments, cycles[0].period.startStr, today)}
+        outstandingDebt={outstandingDebt}
+        inr={inr}
       />
     </Reveal>
   );
