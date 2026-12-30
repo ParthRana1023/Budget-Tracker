@@ -174,6 +174,7 @@ export function PaidBySplit({
   people,
   value,
   onChange,
+  selectAll,
 }: {
   id: string;
   amount: number;
@@ -181,6 +182,7 @@ export function PaidBySplit({
   people: string[];
   value: SplitValue;
   onChange: (patch: { payer?: string; people?: string[]; value?: SplitValue }) => void;
+  selectAll?: boolean;
 }) {
   const choose = (input: string) => {
     const name = people.find((p) => p.toLowerCase() === input.toLowerCase()) ?? input;
@@ -214,7 +216,15 @@ export function PaidBySplit({
       </div>
       {payer && (
         <>
-          <PeopleSplit id={id} amount={amount} people={people} value={value} onChange={onChange} payer={payer} />
+          <PeopleSplit
+            id={id}
+            amount={amount}
+            people={people}
+            value={value}
+            onChange={onChange}
+            payer={payer}
+            selectAll={selectAll}
+          />
           <p className="m-0 text-sm text-ink-2">
             You owe {payer} {inr(mine)}. Only your share counts as spending.
           </p>
@@ -281,6 +291,7 @@ export default function PeopleSplit({
   sub,
   self = "You’re already included. Your share is the You row.",
   payer,
+  selectAll = false,
 }: {
   id: string;
   /** Why yourself can't be added (you're the You row). */
@@ -295,9 +306,11 @@ export default function PeopleSplit({
   onChange: (next: { people?: string[]; value?: SplitValue }) => void;
   backOf?: (p: string) => number;
   payer?: string;
+  selectAll?: boolean;
 }) {
   const { picked, sp, status, bad } = splitState(v, amount, backOf);
   const custom = v.smode === "custom";
+  const allSelected = people.every((person) => picked.includes(person));
   const put = (nv: SplitValue) => onChange({ value: custom ? rebalance(nv, amount) : nv });
   // A new total re-spreads the custom rows that weren't set by hand.
   const prev = useRef(amount);
@@ -317,6 +330,20 @@ export default function PeopleSplit({
         aria-labelledby={payer ? `${id}-participants` : undefined}
         className="flex flex-wrap gap-1.5"
       >
+        {selectAll && people.length > 0 && (
+          <button
+            type="button"
+            aria-label="Select all participants"
+            aria-disabled={allSelected}
+            onClick={() => {
+              if (!allSelected) put({ ...v, dests: withYou(people) });
+            }}
+            className={CHIP}
+            style={pill(allSelected)}
+          >
+            All
+          </button>
+        )}
         {people.map((p) => {
           const on = picked.includes(p);
           return (

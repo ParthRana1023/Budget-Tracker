@@ -108,7 +108,7 @@ export function peopleItems(entries) {
     /** @type {Item[]} */
     const here = [];
     for (const t of entries) {
-      if ((t.trip_id ?? null) !== trip.id) continue;
+      if ((t.trip_id ?? null) !== trip.id || t.group_entry_id) continue;
       const r = recOf(t);
       const base = {
         tx: t,

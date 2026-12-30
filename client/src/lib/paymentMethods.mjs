@@ -32,6 +32,10 @@ export const INCOME_FILTERS = /** @type {const} */ ([
   ["in:other", "Other income"],
 ]);
 export const REIMBURSEMENT_FILTER = /** @type {const} */ (["reimbursement", "Reimbursement"]);
+export const TRIP_FILTERS = /** @type {const} */ ([
+  ["trip", "Trip expenses"],
+  ["hide_trip", "Hide trip expenses"],
+]);
 
 /**
  * A ledger filter from the URL (?method=cash,in:salary): known keys in chip order. Old keys
@@ -41,10 +45,14 @@ export const REIMBURSEMENT_FILTER = /** @type {const} */ (["reimbursement", "Rei
 export const parseMethodFilter = (param) => {
   const want = new Set((param ?? "").split(",").map((s) => s.trim()));
   if (want.has("none")) want.add(DEFAULT_PAYMENT_METHOD);
-  return [...PAYMENT_METHODS.map(([k]) => k), ...INCOME_FILTERS.map(([k]) => k), REIMBURSEMENT_FILTER[0]].filter((k) =>
-    want.has(k),
-  );
+  if (want.has("trip")) want.delete("hide_trip");
+  return [...TRIP_FILTERS, ...PAYMENT_METHODS, ...INCOME_FILTERS, REIMBURSEMENT_FILTER]
+    .map(([key]) => key)
+    .filter((key) => want.has(key));
 };
+
+/** @param {{ type: string, trip_id?: string | null }} entry */
+export const isTripExpense = (entry) => entry.type === "expense" && Boolean(entry.trip_id);
 
 /**
  * The ledger filter key an entry matches: its payment method (Other when unset) for an expense,

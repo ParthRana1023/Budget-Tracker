@@ -3,12 +3,13 @@
 // New / Edit trip (handoff v6 §7, screenshot 08) and Add / Edit trip expense with "I paid for others
 // too" (screenshot 09). Saved with save_trip and save_trip_expense; only your share counts (D7).
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronRight, Trash2, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, monthLabel, shortDate } from "@/lib/cycle.mjs";
 import { baseCurrency, currencySymbol, inr, showTyped, toMinor } from "@/lib/money.mjs";
 import { backByTx, deleteArgs, goalHeld, overlapOf, tiedExtras } from "@/lib/trips.mjs";
+import { categoryChartColors } from "@/lib/chartColors.mjs";
 import { useExtraChoice } from "./ExtraChoice";
 import { DEFAULT_PAYMENT_METHOD, type PaymentMethod } from "@/lib/paymentMethods.mjs";
 import Dialog from "../ui/Dialog";
@@ -30,6 +31,7 @@ import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
 import {
   AmountField,
   cleanAmount,
+  categoryButtonStyle,
   FIELD,
   Labeled,
   MethodPicker,
@@ -171,23 +173,23 @@ export function TripDialog({
           if (g.error) return g;
           goal_id = made = g.data.id;
         }
-        const r = await db.rpc("save_trip", {
-          p_id: edit?.id ?? null,
-          p: {
-            name,
-            start_date: form.start,
-            end_date: form.end,
-            pre_from: form.preFrom,
-            fund: form.fund,
-            goal_id,
-            trip_limit: form.fund === "safe" ? limit : null,
-            people: form.people,
-            destination: form.destination,
-            currency: form.currency === baseCurrency() ? null : form.currency,
-            kind: form.kind,
-            notes: form.notes,
-          },
-        });
+        const payload = {
+          name,
+          start_date: form.start,
+          end_date: form.end,
+          pre_from: form.preFrom,
+          fund: form.fund,
+          goal_id,
+          trip_limit: form.fund === "safe" ? limit : null,
+          people: form.people,
+          destination: form.destination,
+          currency: form.currency === baseCurrency() ? null : form.currency,
+          kind: form.kind,
+          notes: form.notes,
+        };
+        const r = edit
+          ? await db.rpc("save_trip", { p_id: edit.id, p: payload })
+          : await db.rpc("save_group_trip", { p: payload });
         // A goal made for a trip that didn't save goes again.
         if (r.error && made) await db.from("savings_goals").delete().eq("id", made);
         return r;
@@ -261,9 +263,14 @@ export function TripDialog({
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor="tr-ppl" className="eyebrow">
-          Who’s going <span className="font-normal tracking-normal normal-case"> · besides you</span>
-        </label>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <label htmlFor="tr-ppl" className="eyebrow">
+            Who’s going <span className="font-normal tracking-normal normal-case"> · besides you</span>
+          </label>
+          <span role="status" className="tabular text-[13px] text-muted">
+            {form.people.length ? `${form.people.length + 1} people including you` : "1 person (you)"}
+          </span>
+        </div>
         <div className="flex flex-wrap gap-1.5">
           {/* You're always on the trip (v8 §5): a fixed chip, never a name. */}
           <span className={CHIP} style={pill(true)} title="You’re on every trip">
@@ -557,6 +564,7 @@ export function TripExpenseDialog({
   onClose: () => void;
 }) {
   const { today, period, model } = ctx;
+  const categoryColor = useMemo(() => categoryChartColors(ctx.categories), [ctx.categories]);
   const foreignRow =
     tx?.original_currency && tx.fx_rate
       ? { currency: tx.original_currency, rate: Number(tx.fx_rate), date: tx.fx_date }
@@ -756,19 +764,23 @@ export function TripExpenseDialog({
             Category
           </span>
           <div role="radiogroup" aria-labelledby="tx-cat-l" className="flex flex-wrap gap-1.5">
-            {chips.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                role="radio"
-                aria-checked={form.cat === c.key}
-                onClick={() => set({ cat: c.key })}
-                className={CHIP}
-                style={pill(form.cat === c.key)}
-              >
-                {c.name}
-              </button>
-            ))}
+            {chips.map((c) => {
+              const color = categoryColor(c.key);
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.cat === c.key}
+                  onClick={() => set({ cat: c.key })}
+                  className={CHIP}
+                  style={categoryButtonStyle(color, form.cat === c.key)}
+                >
+                  <span aria-hidden className="size-[7px] shrink-0 rounded-full" style={{ background: color }} />
+                  {c.name}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -820,6 +832,7 @@ export function TripExpenseDialog({
             payer={form.paidBy}
             people={form.people}
             value={form.payerSplit}
+            selectAll
             onChange={(p) =>
               set({
                 ...(p.payer && { paidBy: p.payer }),
@@ -855,6 +868,7 @@ export function TripExpenseDialog({
                 amount={amount}
                 people={form.people}
                 value={v}
+                selectAll
                 self="You’re already on this trip. Your share is the You row."
                 onChange={(c) => set({ ...(c.people && { people: c.people }), ...(c.value && { split: c.value }) })}
                 backOf={(p) => back[p] ?? 0}

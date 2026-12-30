@@ -52,12 +52,14 @@ import type { PayDayEntry } from "@/lib/periods.mjs";
 import {
   DEFAULT_PAYMENT_METHOD,
   INCOME_FILTERS,
+  isTripExpense,
   matchesLedgerFilter,
   methodLabel,
   methodShort,
   parseMethodFilter,
   PAYMENT_METHODS,
   REIMBURSEMENT_FILTER,
+  TRIP_FILTERS,
 } from "@/lib/paymentMethods.mjs";
 import Reveal from "../ui/Reveal";
 import { useNewRows } from "@/lib/motion";
@@ -109,11 +111,14 @@ const METHOD_ICON = {
 /** Bulk toolbar selects, on the --ink bar. */
 const TOOL_SELECT =
   "h-10 min-w-0 flex-[1_1_140px] cursor-pointer rounded-full border border-line-2 bg-tile px-3.5 text-[13px] font-semibold text-ink outline-none disabled:cursor-default disabled:opacity-50";
-const FILTER_NAMES = new Map<string, string>([...INCOME_FILTERS, REIMBURSEMENT_FILTER]);
+const FILTER_NAMES = new Map<string, string>([...INCOME_FILTERS, REIMBURSEMENT_FILTER, ...TRIP_FILTERS]);
+const [showTrips, hideTrips] = TRIP_FILTERS.map(([key]) => key);
+const isTripFilter = (key: string) => key === showTrips || key === hideTrips;
 const nameOf = (k: string) => FILTER_NAMES.get(k) ?? methodLabel(k);
 /** The empty filter's line (handoff v6 §3): methods only, one income kind, or a mix. */
 const emptyText = (f: string[]) => {
   const names = f.map(nameOf).join(" or ");
+  if (f.some(isTripFilter)) return "No entries match these filters.";
   if (f.includes(REIMBURSEMENT_FILTER[0]))
     return f.length === 1 ? "No reimbursements yet." : `No entries match ${names}.`;
   if (f.every((k) => !k.startsWith("in:"))) return `Nothing paid with ${names} yet.`;
@@ -123,6 +128,7 @@ const emptyText = (f: string[]) => {
 
 export default function Ledger({
   entries: all,
+  trips,
   byId,
   cards = [],
   today,
@@ -154,6 +160,7 @@ export default function Ledger({
   ) => Promise<unknown>;
   /** Every entry ever logged (in today's base). */
   entries: Tx[];
+  trips: { id: string; name: string }[];
   byId: Map<string, Category>;
   /** Credit cards (archived too): names on card payments and, with two or more, on card spend. */
   cards?: Card[];
@@ -185,8 +192,7 @@ export default function Ledger({
     } catch {}
   };
 
-  // [] = everything; otherwise expenses paid any of these ways or income of
-  // these kinds (in:salary, in:other). Keys combine with OR.
+  // Payment and income filters combine with OR, then the trip filter narrows that result.
   const [filter, setFilter] = useState<string[]>([]);
   useEffect(() => setFilter(parseMethodFilter(new URLSearchParams(window.location.search).get("method"))), []);
   const pick = (next: string[]) => {
@@ -198,17 +204,22 @@ export default function Ledger({
   };
   const dragScroll = useDragScroll<HTMLDivElement>();
   const expenses = entries.filter((t) => t.type === "expense");
+  const tripExpenseCount = expenses.filter(isTripExpense).length;
+  const tripNames = new Map(trips.map((trip) => [trip.id, trip.name]));
   const incomes = entries.filter((t) => t.type === "income");
   const cardName = new Map(cards.map((c) => [c.id, c.name]));
   const namedCards = cards.filter((c) => !c.archived_at).length > 1;
   const filtering = filter.length > 0;
+  const tripFilter = filter.find(isTripFilter);
+  const entryFilters = filter.filter((key) => !isTripFilter(key));
   // Search (handoff v4 §5) combines with the method filter.
   const [q, setQ] = useState("");
   const query = q.trim();
   const catName = (id: string | null | undefined) => (id ? byId.get(id)?.name : undefined);
   const shown = entries.filter(
     (t) =>
-      (!filtering || filter.some((key) => matchesLedgerFilter(t, key))) &&
+      (!tripFilter || isTripExpense(t) === (tripFilter === showTrips)) &&
+      (!entryFilters.length || entryFilters.some((key) => matchesLedgerFilter(t, key))) &&
       (ledgerMatch(t, query, (id) => catName(id) ?? (id === t.category_id ? t.category?.name : undefined)) ||
         t.paymentRows?.some((part) => ledgerMatch(part, query, catName))),
   );
@@ -288,7 +299,7 @@ export default function Ledger({
   const { choose, prompt } = useExtraChoice();
   const sel = picked.filter((id) => entries.some((t) => t.id === id));
   const selExpenses = entries.filter((t) => sel.includes(t.id) && t.type === "expense");
-  const selectable = shown.filter((t) => !locked(t) && !t.paymentRows);
+  const selectable = shown.filter((t) => !locked(t) && !t.paymentRows && !t.group_entry_id);
   const allOn = selectable.length > 0 && selectable.every((t) => sel.includes(t.id));
   const entriesWord = (k: number) => `${k} ${k === 1 ? "entry" : "entries"}`;
   const stopSelecting = () => {
@@ -870,17 +881,27 @@ export default function Ledger({
               className="-mx-0.5 flex items-center gap-1.5 overflow-x-auto px-0.5 pt-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <ListFilter size={16} aria-hidden className="flex-none text-muted" />
-              {[["", "All"] as const, ...PAYMENT_METHODS, ...INCOME_FILTERS, REIMBURSEMENT_FILTER].map(([k, label]) => {
+              {[
+                ["", "All"] as const,
+                ...(tripExpenseCount || tripFilter ? TRIP_FILTERS : []),
+                ...PAYMENT_METHODS,
+                ...INCOME_FILTERS,
+                REIMBURSEMENT_FILTER,
+              ].map(([k, label]) => {
                 const on = k ? filter.includes(k) : !filtering;
-                const count = k ? entries.filter((t) => matchesLedgerFilter(t, k)).length : 0;
+                const count =
+                  k === showTrips ? tripExpenseCount : k && entries.filter((t) => matchesLedgerFilter(t, k)).length;
                 return (
                   <button
                     key={k || "all"}
                     type="button"
                     aria-pressed={on}
-                    onClick={() =>
-                      pick(!k ? [] : on ? filter.filter((x) => x !== k) : parseMethodFilter([...filter, k].join(",")))
-                    }
+                    onClick={() => {
+                      if (!k) return pick([]);
+                      if (on) return pick(filter.filter((key) => key !== k));
+                      const current = isTripFilter(k) ? entryFilters : filter;
+                      pick(parseMethodFilter([...current, k].join(",")));
+                    }}
                     className="flex h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[250ms] active:scale-95 max-[720px]:h-10"
                     style={{
                       borderColor: on ? "var(--lime)" : "var(--line)",
@@ -897,7 +918,7 @@ export default function Ledger({
                       <Check size={12} className="flex-none" />
                     </span>
                     {label}
-                    {k && (
+                    {k && k !== hideTrips && (
                       <span className="tabular font-medium" style={{ color: on ? "var(--ink-2)" : "var(--muted)" }}>
                         {count}
                       </span>
@@ -1012,6 +1033,8 @@ export default function Ledger({
                           <div data-day className="flex min-w-0 flex-[1_1_260px] flex-col">
                             {[...fixed, ...moving].map((t) => {
                               const r = row(t);
+                              const tripName = t.trip_id ? tripNames.get(t.trip_id) : undefined;
+                              const tripTag = isTripExpense(t) ? (tripName ? `Trip · ${tripName}` : "Trip") : null;
                               const method =
                                 t.payment_method ??
                                 (t.type === "expense" && !t.paid_by ? DEFAULT_PAYMENT_METHOD : null);
@@ -1055,7 +1078,7 @@ export default function Ledger({
                                               "aria-expanded": roOpen === t.id,
                                               onClick: () => setRoOpen(roOpen === t.id ? null : t.id),
                                             }
-                                          : selecting
+                                          : selecting && !t.group_entry_id
                                             ? {
                                                 role: "checkbox",
                                                 "aria-checked": on,
@@ -1068,8 +1091,9 @@ export default function Ledger({
                                               : { "aria-label": `Edit ${note}, ${r.amt}`, onClick: () => onEdit(t) })}
                                       className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border-0 bg-transparent p-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-tile-2"
                                       style={on ? { background: "var(--lime-soft)" } : undefined}
+                                      aria-description={tripTag ?? undefined}
                                     >
-                                      {selecting && !locked(t) && !t.paymentRows && (
+                                      {selecting && !locked(t) && !t.paymentRows && !t.group_entry_id && (
                                         <span
                                           aria-hidden
                                           className="flex h-5 w-5 flex-none items-center justify-center rounded-md border-[1.5px]"
@@ -1091,6 +1115,11 @@ export default function Ledger({
                                       <span className="rounded-full bg-tile-2 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2">
                                         {r.cat}
                                       </span>
+                                      {tripTag && (
+                                        <span className="rounded-full border border-line-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+                                          {tripTag}
+                                        </span>
+                                      )}
                                       {!!t.split?.length && (
                                         <span
                                           title={t.split

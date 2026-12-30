@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   filterKeyOf,
+  isTripExpense,
   matchesLedgerFilter,
   methodLabel,
   methodShort,
@@ -50,6 +51,14 @@ test("short names and the ledger filter in the URL", () => {
   assert.deepEqual(parseMethodFilter("card_payment,credit_card"), ["credit_card"], "old card payments key dropped");
   assert.deepEqual(parseMethodFilter("in:other,upi,in:salary"), ["upi", "in:salary", "in:other"], "income last");
   assert.deepEqual(parseMethodFilter("reimbursement,upi"), ["upi", "reimbursement"]);
+  assert.deepEqual(parseMethodFilter("cash,trip"), ["trip", "cash"]);
+  assert.deepEqual(parseMethodFilter("hide_trip,trip"), ["trip"]);
+});
+
+test("trip expense tags apply to linked expenses", () => {
+  assert.equal(isTripExpense({ type: "expense", trip_id: "pune" }), true);
+  assert.equal(isTripExpense({ type: "expense", trip_id: null }), false);
+  assert.equal(isTripExpense({ type: "repayment", trip_id: "pune" }), false);
 });
 
 test("the reimbursement filter includes both directions and keeps cash repayments searchable by Cash", () => {

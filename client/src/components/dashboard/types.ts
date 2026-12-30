@@ -53,6 +53,7 @@ export interface Tx {
   goal_cover?: number | null;
   /** The trip it belongs to (trips.id). */
   trip_id?: string | null;
+  group_entry_id?: string | null;
   /** What others owe you for it, { name: amount } (v6 D7); only your share counts. */
   shares?: Record<string, number> | null;
   split_mode?: "equal" | "custom" | "ratio" | null;
@@ -313,6 +314,8 @@ export type Trip = {
   goal_id: string | null;
   trip_limit: number | null;
   legacy_trip_limit?: number | null;
+  group_currency?: string | null;
+  group_revision?: number;
   people: string[];
   destination: string | null;
   currency: string | null;

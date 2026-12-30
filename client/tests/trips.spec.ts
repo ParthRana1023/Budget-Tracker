@@ -1,5 +1,16 @@
-import { test, expect } from "@playwright/test";
-import { asAdmin, setUpAccount } from "./helpers";
+import { test, expect, type Page } from "@playwright/test";
+import { asAdmin, setUpAccount, show } from "./helpers";
+
+// Create fixtures through the pre-group writer so these journeys still exercise saved legacy trips.
+async function createLegacyTrip(page: Page) {
+  await page.route("**/rest/v1/rpc/save_group_trip", async (route) => {
+    const request = route.request();
+    await route.continue({
+      url: request.url().replace(/save_group_trip$/, "save_trip"),
+      postData: JSON.stringify({ ...request.postDataJSON(), p_id: null }),
+    });
+  });
+}
 
 // v6 Phase 7 (handoff §7): a trip paid from a new goal. A split expense counts only your share
 // (D7) and draws the goal (D8); a friend pays back; End trip sends the goal's leftover to savings
@@ -8,6 +19,7 @@ import { asAdmin, setUpAccount } from "./helpers";
 test("trips: new goal trip, split expense, record payment, end trip with the leftover", async ({ page }) => {
   test.setTimeout(60_000); // a long flow; the settle-up toast covers End trip for its 6s
   await setUpAccount(page);
+  await createLegacyTrip(page);
   // No trip open: the Dashboard has no Trip tile (v8 §1.1); Trips is in the account menu.
   await expect(page.locator("#trip-h")).toHaveCount(0);
   await page.goto("/trips");
@@ -113,6 +125,7 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
 
 test("trips: a safe-to-spend trip needs a limit; entries leave it and join again", async ({ page }) => {
   await setUpAccount(page);
+  await createLegacyTrip(page);
   await page.goto("/trips");
   await page.getByRole("button", { name: "New trip" }).click();
   const form = page.getByRole("dialog", { name: "Where are you going?" });
@@ -172,9 +185,26 @@ test("trips: a safe-to-spend trip needs a limit; entries leave it and join again
   await page.keyboard.press("Escape");
 
   await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/trips$/);
+  await expect(page.getByTestId("trip-hero")).toContainText("Pune");
+  await show(page, "Home");
   const tile = page.getByRole("region", { name: /^Trip · Pune/ });
   await expect(tile).toContainText("₹6,000");
   await expect(tile).toContainText("₹1,000 over the trip limit");
+
+  const hotel = page.locator("#ledger-body").getByRole("button", { name: /^Edit Hotel/ });
+  const chips = page.getByRole("group", { name: "Filter Ledger entries" });
+  await expect(hotel).toContainText("Trip · Pune");
+  await chips.getByRole("button", { name: /^Trip expenses/ }).click();
+  await expect(page).toHaveURL(/method=trip/);
+  await expect(hotel).toBeVisible();
+  await chips.getByRole("button", { name: "Hide trip expenses" }).click();
+  await expect(hotel).toHaveCount(0);
+  await page.reload();
+  await expect(chips.getByRole("button", { name: "Hide trip expenses" })).toHaveAttribute("aria-pressed", "true");
+  await expect(hotel).toHaveCount(0);
+  await chips.getByRole("button", { name: "All" }).click();
+  await expect(hotel).toBeVisible();
 });
 
 // Handoff §7 "Multiple trips and auto-activation": trips planned ahead stay upcoming until their
@@ -263,7 +293,9 @@ test("trips: plan trips ahead, switch between them, cancel one and undo", async 
   await expect(form.getByRole("alert")).toContainText("These dates overlap with Pune (");
 
   // The Dashboard tile shows the active one and counts the planned one.
-  await page.goto("/dashboard");
+  await page.keyboard.press("Escape");
+  await form.getByRole("button", { name: "Discard", exact: true }).click();
+  await show(page, "Home");
   await expect(page.getByRole("region", { name: /^Trip · Pune · day 1 of 3 · \+1 planned/ })).toBeVisible();
 });
 
@@ -274,6 +306,7 @@ test("trips: someone else paid, then pay them back (rounded, then past it); Repo
 }) => {
   test.setTimeout(60_000);
   await setUpAccount(page);
+  await createLegacyTrip(page);
   await page.goto("/trips");
   await page.getByRole("button", { name: "New trip" }).click();
   const form = page.getByRole("dialog", { name: "Where are you going?" });

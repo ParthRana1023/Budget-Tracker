@@ -200,7 +200,9 @@ export function SplitAllocation({
   invalid: bad,
   heading = "Pick where it goes",
   showChoices = true,
+  selectAll = false,
   formatAmount: formatOverride,
+  allocation,
 }: {
   total: number;
   options: { key: string; label: string }[];
@@ -210,14 +212,17 @@ export function SplitAllocation({
   invalid?: boolean;
   heading?: string;
   showChoices?: boolean;
+  selectAll?: boolean;
   formatAmount?: (amount: number) => string;
+  allocation?: Record<string, number>;
 }) {
   const { currencySymbol, showTyped, inr } = useExampleMoney();
   const formatAmount = formatOverride ?? inr;
   const id = useId();
   const ds = v.dests;
+  const allSelected = options.every(({ key }) => ds.includes(key));
   const custom = v.smode === "custom";
-  const P = plan(v, L);
+  const P = allocation ?? plan(v, L);
   const label = (key: string) => options.find((option) => option.key === key)?.label ?? key;
   // A new total re-spreads the custom rows that weren't set by hand.
   const prevTotal = useRef(L);
@@ -232,6 +237,22 @@ export function SplitAllocation({
         <>
           <span className="text-[13px] text-ink-2">{heading}</span>
           <div className="flex flex-wrap gap-1.5">
+            {selectAll && options.length > 1 && (
+              <button
+                type="button"
+                aria-label="Select all participants"
+                aria-disabled={allSelected}
+                onClick={() => {
+                  if (allSelected) return;
+                  const next = { ...v, dests: options.map(({ key }) => key) };
+                  onChange(custom ? rebalance(next, L) : next);
+                }}
+                className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold text-ink aria-disabled:cursor-default"
+                style={pick(allSelected)}
+              >
+                All
+              </button>
+            )}
             {options.map(({ key: k }) => {
               const on = ds.includes(k);
               return (

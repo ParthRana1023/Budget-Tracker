@@ -50,7 +50,7 @@ import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
 import { bankGap, seenBy, trackedBalance, whenSaid } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import Trips, { TripsCard } from "./dashboard/Trips";
-import { goalHeld, openTrips, summarize } from "@/lib/trips.mjs";
+import { goalHeld, openTrips, statusOf, summarize } from "@/lib/trips.mjs";
 import { bankMoves, valueOf } from "@/lib/investments.mjs";
 import { savingsPool } from "@/lib/savings.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
@@ -223,6 +223,14 @@ export default function DashboardClient(props: DashboardClientProps) {
   const toast = useToast();
   const navigate = usePageNavigation();
   const [view, setView] = useState<View>(props.initialView ?? "dashboard");
+  useLayoutEffect(() => {
+    const { pathname, search, hash } = window.location;
+    if (pathname !== "/dashboard" || search || hash) return;
+    const day = toLocalDateString();
+    if (!props.initialTrips.some((trip) => statusOf(trip, day) === "active")) return;
+    window.history.replaceState(null, "", urlFor("trips"));
+    setView("trips");
+  }, []);
   const [familyRevision, setFamilyRevision] = useState(0);
   // Page entry (v9 §2): the first visit to a view this session gets the full entrance and
   // count-ups; later switches a softer rise. Runs before paint so nothing flashes in place first.
@@ -301,6 +309,7 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [income, setIncome] = useState<{ typed?: string; draft?: BankCredit } | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
+  const [groupEdit, setGroupEdit] = useState<{ tripId: string; entryId: string } | null>(null);
   // Record reimbursement for everyday expenses (Ledger).
   const [reimb, setReimb] = useState<ReimburseOpen | null>(null);
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
@@ -411,7 +420,8 @@ export default function DashboardClient(props: DashboardClientProps) {
       const v = viewAt(window.location.pathname, window.location.search);
       if (mq.matches || !PHONE_VIEWS.includes(v)) return;
       const id = SECTION[v];
-      window.history.replaceState(null, "", `/dashboard${id ? `#${id}` : ""}`);
+      const search = v === "ledger" ? window.location.search : "";
+      window.history.replaceState(null, "", `/dashboard${search}${id ? `#${id}` : ""}`);
       setView("dashboard");
       setJump(id ?? null);
     };
@@ -1364,6 +1374,10 @@ export default function DashboardClient(props: DashboardClientProps) {
     today,
     period,
     schedule,
+    ledgerCurrencyOn: (day) =>
+      settings?.currency_next && settings.currency_from && day >= settings.currency_from
+        ? settings.currency_next
+        : (settings?.currency ?? baseCurrency()),
     earliest: cycleBefore(period, settings).startStr,
     refreshCards: async () => void (await refreshData()),
     model,
@@ -1568,6 +1582,8 @@ export default function DashboardClient(props: DashboardClientProps) {
           />
         ) : view === "trips" ? (
           <Trips
+            groupEdit={groupEdit}
+            onGroupEditHandled={() => setGroupEdit(null)}
             ctx={popupCtx}
             categoryColor={categoryColor}
             trips={trips}
@@ -1940,13 +1956,19 @@ export default function DashboardClient(props: DashboardClientProps) {
               <div id="ledger" className={`scroll-mt-20 ${view === "dashboard" ? "max-[720px]:hidden" : ""}`}>
                 <Ledger
                   entries={txs}
+                  trips={trips}
                   schedule={schedule}
                   lockedThrough={lockedThrough}
                   changeTags={changeTags}
                   byId={model.byId}
                   cards={cards}
                   today={today}
-                  onEdit={(t) => setEditing(transactions.find((x) => x.id === t.id) ?? t)}
+                  onEdit={(t) => {
+                    if (t.group_entry_id && t.trip_id) {
+                      setGroupEdit({ tripId: t.trip_id, entryId: t.group_entry_id });
+                      go("trips");
+                    } else setEditing(transactions.find((x) => x.id === t.id) ?? t);
+                  }}
                   onExport={exportCsv}
                   onIncome={() => openIncome()}
                   onExpense={() => openExpense()}

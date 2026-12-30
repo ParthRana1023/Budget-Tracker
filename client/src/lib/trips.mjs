@@ -12,7 +12,7 @@ import { quantile } from "./forecast.mjs";
 /**
  * @typedef {{ id: string, name: string, start_date: string, end_date: string, pre_from: string,
  *   fund: "goal" | "safe", goal_id?: string | null, trip_limit?: number | null, people?: string[] | null,
- *   ended_at?: string | null }} Trip
+ *   ended_at?: string | null, group_currency?: string | null }} Trip
  * @typedef {{ id: string, type: string, amount: number, date: string, trip_id?: string | null,
  *   category_id?: string | null, payee?: string | null, shares?: Record<string, number> | null,
  *   goal_cover?: number | null, from_goal?: string | null, from_reserve?: boolean | null,
@@ -591,8 +591,8 @@ export function summarize(trip, entries, { today, goalHeld = 0 }) {
   // Someone else paid those: you paid nothing yet, you owe your share (iOwe).
   const paid = tx.reduce((s, t) => s + (t.paid_by ? 0 : Number(t.amount)), 0);
   const spent = pre + during;
-  const people = owedBy(trip, own);
-  const owing = iOwe(trip, own);
+  const people = trip.group_currency ? [] : owedBy(trip, own);
+  const owing = trip.group_currency ? [] : iOwe(trip, own);
   const drawn = tx.reduce((s, t) => s + (t.from_goal ? Number(t.goal_cover ?? 0) : 0), 0);
   const movedOn = own.reduce(
     (s, t) => s + (t.type === "money_move" && t.source === "trip_leftover" ? Number(t.amount) : 0),

@@ -9,6 +9,7 @@ export type PopupContext = {
   period: { startStr: string; endStr: string; daysRemaining: number; totalDays: number; daysElapsed: number };
   /** Pay-day schedule (onboarding pay day + changes), for the cycle of a back-dated entry. */
   schedule: PayDayEntry[];
+  ledgerCurrencyOn?: (date: string) => string;
   /** First day an entry may be dated: last cycle's first day (v5 Phase 0b). */
   earliest: string;
   model: ReturnType<typeof buildCycleModel>;

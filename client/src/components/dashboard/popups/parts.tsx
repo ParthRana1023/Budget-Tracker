@@ -3,7 +3,7 @@
 // Building blocks shared by the dashboard popups (design handoff, Popups).
 
 import { useExampleMoney } from "@/components/site/ExampleMoney";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Banknote,
   CircleEllipsis,
@@ -42,6 +42,15 @@ export const FIELD =
   "h-12 w-full min-w-0 rounded-xl border border-line-2 bg-tile-2 px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:border-lime focus:shadow-[0_0_0_3px_var(--lime-soft)] focus-visible:outline-none";
 export const SAVE_FAILED = "Couldn’t save. Check your connection and try again. Nothing was changed.";
 export const OFFLINE = "You’re offline, so this wasn’t saved. Reconnect and try again.";
+
+export function categoryButtonStyle(color: string, selected: boolean): CSSProperties & { "--focus-color": string } {
+  return {
+    "--focus-color": color,
+    borderColor: selected ? color : "var(--line)",
+    background: selected ? `color-mix(in srgb, ${color} 16%, var(--tile))` : "transparent",
+    boxShadow: selected ? `inset 0 0 0 1px ${color}` : "none",
+  };
+}
 
 /** An amount typed into a field -> minor units of the base currency (0 when blank or invalid). */
 export const paise = (v: string) => toMinor(parseFloat(v.replace(/[^\d.]/g, "")) || 0);

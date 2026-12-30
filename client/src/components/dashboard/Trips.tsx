@@ -37,6 +37,7 @@ import { TripDialog, TripExpenseDialog } from "./TripDialogs";
 import { AllTrips, TripAnalysis } from "./TripCharts";
 import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 import ReimburseDialog, { type ReimburseOpen } from "./TripReimburse";
+import GroupTrip from "./GroupTrip";
 import CountUp from "@/components/ui/CountUp";
 import { useNewRows } from "@/lib/motion";
 
@@ -165,6 +166,8 @@ export function TripsCard({
 
 /** The Trips page. */
 export default function Trips({
+  groupEdit,
+  onGroupEditHandled,
   ctx,
   categoryColor,
   trips,
@@ -174,6 +177,8 @@ export default function Trips({
   planGoal,
   onPlanned,
 }: {
+  groupEdit?: { tripId: string; entryId: string } | null;
+  onGroupEditHandled?: () => void;
   ctx: PopupContext;
   categoryColor: CategoryChartColor;
   trips: Trip[];
@@ -196,9 +201,11 @@ export default function Trips({
   const { today } = ctx;
   const toast = useToast();
   const entries = ctx.transactions;
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(groupEdit?.tripId ?? null);
   // "all", a past trip's id, or null (an open trip).
-  const [view, setView] = useState<string | null>(null);
+  const [view, setView] = useState<string | null>(
+    trips.some((t) => t.id === groupEdit?.tripId && t.ended_at) ? groupEdit!.tripId : null,
+  );
   const [pastOpen, setPastOpen] = useState(false);
   const { open, trip, held, sm } = useTrip(trips, picked, entries, goals, contributions, today);
   const heldOf = (t: { fund: string; ended_at?: string | null; goal_id?: string | null }) =>
@@ -241,7 +248,7 @@ export default function Trips({
     void act(
       () => db().rpc("cancel_trip", { p_trip: t.id }),
       `${t.name} cancelled${n ? ` · ${n} booking${n === 1 ? "" : "s"} moved back to regular spending` : ""}`,
-      FAIL,
+      t.group_currency ? "Couldn’t cancel this trip. Remove any group expenses and payments first." : FAIL,
       (data) => db().rpc("restore_trip", { p: data }),
     );
   };
@@ -648,8 +655,20 @@ export default function Trips({
           categoryColor={categoryColor}
           budgetLabel={budgetLabel(pastTrip, st.budget)}
         />
-        {st.outstanding > 0 && owedSection(pastTrip, st)}
-        {st.oweLeft > 0 && youOwe(pastTrip, st)}
+        {pastTrip.group_currency ? (
+          <GroupTrip
+            key={pastTrip.id}
+            trip={pastTrip}
+            ctx={ctx}
+            editId={groupEdit?.entryId}
+            onEditHandled={onGroupEditHandled}
+          />
+        ) : (
+          <>
+            {st.outstanding > 0 && owedSection(pastTrip, st)}
+            {st.oweLeft > 0 && youOwe(pastTrip, st)}
+          </>
+        )}
       </>
     );
   } else if (trip && sm) {
@@ -693,7 +712,9 @@ export default function Trips({
               : "trip limit, from safe to spend"}
           </p>
           {(sm.forOthers > 0 || sm.oweTotal > 0) && (
-            <p className="tabular m-0 text-sm text-pretty text-ink-2">{shareLine(sm)}</p>
+            <p className="tabular m-0 text-sm text-pretty text-ink-2">
+              {trip.group_currency ? `Your share. You paid ${inr(sm.paid)} in all.` : shareLine(sm)}
+            </p>
           )}
           <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
             {sm.bar.pre > 0 && <span data-grow className="rounded-full bg-ink-2" style={{ width: seg(sm.bar.pre) }} />}
@@ -770,60 +791,85 @@ export default function Trips({
           budgetLabel={budgetLabel(trip, sm.budget)}
         />
 
-        {(trip.people.length > 0 || sm.people.length > 0) && owedSection(trip, sm)}
-        {sm.owing.length > 0 && youOwe(trip, sm)}
-
-        <section aria-labelledby="pre-h" className={CARD}>
-          <span className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-            <span className="flex flex-col gap-1">
-              <h2 id="pre-h" className={H2}>
-                Booked before the trip
-              </h2>
-              <span className="text-sm text-ink-2">
-                Paid between {shortDate(trip.pre_from)} and {shortDate(addDaysStr(trip.start_date, -1))}
-              </span>
-            </span>
+        {trip.group_currency ? (
+          <>
             <button
               type="button"
               onClick={() => setPicking(true)}
-              className="flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-ink-2"
+              className="self-start rounded-full border border-line-2 px-4 py-2 text-sm font-semibold"
             >
-              <Plus size={14} aria-hidden />
               Add a booking
             </button>
-          </span>
-          {bookings.length ? (
-            bookings.map((t) => row(t, trip))
-          ) : (
-            <span className="pt-4 text-sm text-pretty text-ink-2">
-              Flights, hotels and passes you paid for before leaving. Add them so the trip total is complete.
-            </span>
-          )}
-        </section>
+            <GroupTrip
+              key={trip.id}
+              trip={trip}
+              ctx={ctx}
+              editId={groupEdit?.entryId}
+              onEditHandled={onGroupEditHandled}
+              add={!!expense}
+              closeAdd={() => setExpense(null)}
+              openBooking={picking}
+              closeBooking={() => setPicking(false)}
+            />
+          </>
+        ) : (
+          <>
+            {(trip.people.length > 0 || sm.people.length > 0) && owedSection(trip, sm)}
+            {sm.owing.length > 0 && youOwe(trip, sm)}
 
-        <section aria-labelledby="dur-h" className={CARD}>
-          <h2 id="dur-h" className={`${H2} border-b border-line pb-4`}>
-            During the trip
-          </h2>
-          {days.length ? (
-            days.map((d) => {
-              const list = during.filter((t) => t.date === d);
-              return (
-                <div key={d} className="flex flex-col pt-3">
-                  <span className="flex justify-between gap-3 pb-1">
-                    <span className="font-serif text-lg text-ink-2 italic">{weekday(d)}</span>
-                    <span className="tabular text-sm font-semibold text-ink-2">
-                      {inr(list.reduce((s, t) => s + mine(t), 0))}
-                    </span>
+            <section aria-labelledby="pre-h" className={CARD}>
+              <span className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+                <span className="flex flex-col gap-1">
+                  <h2 id="pre-h" className={H2}>
+                    Booked before the trip
+                  </h2>
+                  <span className="text-sm text-ink-2">
+                    Paid between {shortDate(trip.pre_from)} and {shortDate(addDaysStr(trip.start_date, -1))}
                   </span>
-                  {list.map((t) => row(t, trip))}
-                </div>
-              );
-            })
-          ) : (
-            <span className="pt-4 text-sm text-muted">Nothing logged during the trip yet.</span>
-          )}
-        </section>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPicking(true)}
+                  className="flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-ink-2"
+                >
+                  <Plus size={14} aria-hidden />
+                  Add a booking
+                </button>
+              </span>
+              {bookings.length ? (
+                bookings.map((t) => row(t, trip))
+              ) : (
+                <span className="pt-4 text-sm text-pretty text-ink-2">
+                  Flights, hotels and passes you paid for before leaving. Add them so the trip total is complete.
+                </span>
+              )}
+            </section>
+
+            <section aria-labelledby="dur-h" className={CARD}>
+              <h2 id="dur-h" className={`${H2} border-b border-line pb-4`}>
+                During the trip
+              </h2>
+              {days.length ? (
+                days.map((d) => {
+                  const list = during.filter((t) => t.date === d);
+                  return (
+                    <div key={d} className="flex flex-col pt-3">
+                      <span className="flex justify-between gap-3 pb-1">
+                        <span className="font-serif text-lg text-ink-2 italic">{weekday(d)}</span>
+                        <span className="tabular text-sm font-semibold text-ink-2">
+                          {inr(list.reduce((s, t) => s + mine(t), 0))}
+                        </span>
+                      </span>
+                      {list.map((t) => row(t, trip))}
+                    </div>
+                  );
+                })
+              ) : (
+                <span className="pt-4 text-sm text-muted">Nothing logged during the trip yet.</span>
+              )}
+            </section>
+          </>
+        )}
       </>
     );
   } else {
@@ -921,9 +967,11 @@ export default function Trips({
           onClose={() => setForm(null)}
         />
       )}
-      {expense && trip && <TripExpenseDialog ctx={ctx} trip={trip} tx={expense.tx} onClose={() => setExpense(null)} />}
+      {expense && trip && !trip.group_currency && (
+        <TripExpenseDialog ctx={ctx} trip={trip} tx={expense.tx} onClose={() => setExpense(null)} />
+      )}
       <ReimburseDialog state={paying} ctx={ctx} act={act} onClose={() => setPaying(null)} />
-      {trip && (
+      {trip && !trip.group_currency && (
         <BookingPicker
           open={picking}
           trip={trip}

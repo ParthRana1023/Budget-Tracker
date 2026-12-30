@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 
 // Log expense (design handoff, Popups).
 
@@ -26,6 +26,7 @@ import { useDragScroll } from "../../ui/useDragScroll";
 import {
   AddTabs,
   AmountField,
+  categoryButtonStyle,
   DateField,
   DueDayField,
   FIELD,
@@ -483,16 +484,6 @@ export default function ExpenseDialog({
     );
   };
 
-  const categoryStyle = (id: string, selected: boolean): CSSProperties & { "--focus-color": string } => {
-    const color = categoryColor(id);
-    return {
-      "--focus-color": color,
-      borderColor: selected ? color : "var(--line)",
-      background: selected ? `color-mix(in srgb, ${color} 16%, var(--tile))` : "transparent",
-      boxShadow: selected ? `inset 0 0 0 1px ${color}` : "none",
-    };
-  };
-
   const tile = (c: Category) => {
     const sel = categorySelected(c.id),
       s = spent(c),
@@ -521,7 +512,7 @@ export default function ExpenseDialog({
         disabled={splitFull && !sel}
         onClick={() => selectCategory(c.id)}
         className="flex min-h-[54px] cursor-pointer flex-col items-start justify-center gap-px rounded-xl border px-3 py-2 text-left transition-[border-color,background,transform] duration-200 active:scale-[.97] disabled:cursor-default disabled:opacity-40"
-        style={categoryStyle(c.id, sel)}
+        style={categoryButtonStyle(categoryColor(c.id), sel)}
       >
         <span className="text-sm leading-[1.25] font-semibold">{c.name}</span>
         <span className="tabular text-xs" style={{ color: subColor }}>
@@ -652,7 +643,7 @@ export default function ExpenseDialog({
                 disabled={splitFull && !sel}
                 onClick={() => selectCategory(c.id)}
                 className="flex h-11 flex-none cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-[border-color,background] duration-200 active:scale-[.96] disabled:cursor-default disabled:opacity-40"
-                style={categoryStyle(c.id, sel)}
+                style={categoryButtonStyle(categoryColor(c.id), sel)}
               >
                 <span
                   aria-hidden
