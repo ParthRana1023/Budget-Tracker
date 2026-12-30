@@ -1,6 +1,29 @@
+import { othersOwe } from "./split.mjs";
+
 /** @typedef {{ id: string, name: string }} Member */
 /** @typedef {{ id: string, kind: "expense" | "payment", from_member: string, to_member: string | null,
- *  shares: Record<string, number> | null, amount: number, date: string }} GroupEntry */
+ *  shares: Record<string, number> | null, amount: number, date: string,
+ *  details?: { refund_due?: number, refund_of?: string } }} GroupEntry */
+
+/** @typedef {{ amount: number | string, recorded_amount?: number, paid_by?: string | null,
+ *  from_goal?: string | null, shares?: Record<string, number> | null,
+ *  external_id?: string | null, group_entry_id?: string | null }} TripReceipt */
+
+/** @param {TripReceipt} entry */
+export const tripReceiptShare = (entry) =>
+  Math.max(0, Number(entry.recorded_amount ?? entry.amount) - othersOwe(entry));
+
+/** @param {TripReceipt} entry */
+export const isSharedTripReceipt = (entry) => !entry.paid_by && othersOwe(entry) > 0;
+
+/** @param {TripReceipt} entry */
+export const canLinkTripReceipt = (entry) =>
+  !entry.paid_by &&
+  !entry.from_goal &&
+  (!entry.shares || isSharedTripReceipt(entry)) &&
+  (!entry.external_id || entry.external_id.startsWith("sms:")) &&
+  !entry.group_entry_id &&
+  tripReceiptShare(entry) > 0;
 
 /**
  * @param {Member[]} members
@@ -12,12 +35,27 @@ export function groupBalances(members, entries, day) {
   /** @param {string} id @param {number} change */
   const add = (id, change) => balances.set(id, (balances.get(id) ?? 0) + change);
   for (const entry of entries) {
-    if (entry.date > day) continue;
-    add(entry.from_member, Number(entry.amount));
-    if (entry.kind === "payment" && entry.to_member) add(entry.to_member, -Number(entry.amount));
+    if (entry.date > day || (entry.kind === "payment" && entry.details?.refund_of)) continue;
+    const amount = Number(entry.amount) - (entry.kind === "payment" ? Number(entry.details?.refund_due ?? 0) : 0);
+    add(entry.from_member, amount);
+    if (entry.kind === "payment" && entry.to_member) add(entry.to_member, -amount);
     for (const [id, share] of Object.entries(entry.shares ?? {})) add(id, -Number(share));
   }
   return members.map((member) => ({ ...member, balance: balances.get(member.id) ?? 0 }));
+}
+
+/** @param {GroupEntry[]} entries @param {string} day */
+export function outstandingTripRefunds(entries, day) {
+  const payments = entries.filter((entry) => entry.kind === "payment" && entry.date <= day);
+  /** @type {Map<string, number>} */
+  const refunded = new Map();
+  for (const { details, amount } of payments) {
+    const origin = details?.refund_of;
+    if (origin) refunded.set(origin, (refunded.get(origin) ?? 0) + Number(amount));
+  }
+  return payments
+    .map((entry) => ({ entry, amount: Number(entry.details?.refund_due ?? 0) - (refunded.get(entry.id) ?? 0) }))
+    .filter(({ amount }) => amount > 0);
 }
 
 /** @param {ReturnType<typeof groupBalances>} balances */

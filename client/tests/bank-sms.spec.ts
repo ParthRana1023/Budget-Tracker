@@ -94,6 +94,70 @@ test("bank credits can become income or a linked repayment and Undo restores the
   expect(savedIncome).toEqual({ type: "income", amount: 60000, payee: "Neha", note: "Freelance work" });
 });
 
+test("bank credit can settle a group trip and record the extra as a refund", async ({ page }) => {
+  test.setTimeout(60_000);
+  const email = await setUpAccount(page);
+  await page.goto("/trips");
+  await page.getByRole("button", { name: "New trip" }).click();
+  const trip = page.getByRole("dialog", { name: "Where are you going?" });
+  await trip.getByLabel("Trip name").fill("Goa");
+  await trip.getByPlaceholder("Add a name").fill("Asha");
+  await trip.getByRole("button", { name: "Add", exact: true }).click();
+  await trip.getByLabel("Trip limit").fill("5000");
+  await trip.getByRole("button", { name: "Add trip" }).click();
+  await expect(page.getByRole("region", { name: "Settle up" })).toBeVisible();
+  await page.getByRole("button", { name: "Add expense" }).click();
+  const bill = page.getByRole("dialog", { name: "Add expense" });
+  await bill.getByLabel("Note").fill("Taxi");
+  await bill.getByLabel("Amount", { exact: true }).fill("500");
+  await bill.getByRole("button", { name: "Groceries", exact: true }).click();
+  await bill.getByRole("button", { name: "Asha", exact: true }).click();
+  await bill.getByRole("button", { name: "✓ You", exact: true }).click();
+  await bill.getByRole("button", { name: "Add expense", exact: true }).click();
+  await expect(page.getByText("Asha pays You ₹500")).toBeVisible();
+
+  const { admin, userId } = await asAdmin(email);
+  const { data: storedTrip } = await admin.from("trips").select("start_date").eq("user_id", userId).single();
+  const message = await admin.from("bank_drafts").insert({
+    user_id: userId,
+    kind: "credit",
+    currency: "INR",
+    amount: 60000,
+    payee: "Asha Singh",
+    upi_ref: "634512345673",
+    dedupe_key: "upi:634512345673",
+    sms_date: storedTrip!.start_date,
+  });
+  expect(message.error).toBeNull();
+  await show(page, "Home");
+  const review = page.getByTestId("bank-drafts").filter({ visible: true }).getByRole("button", { name: "Review" });
+  await review.click();
+  await page
+    .getByTestId("bank-draft")
+    .filter({ hasText: "Asha Singh" })
+    .getByRole("button", { name: "Link reimbursement" })
+    .click();
+  const linked = page.getByRole("dialog", { name: "Link reimbursement" });
+  const target = linked.getByLabel("Expense to reimburse");
+  await expect(target.getByRole("option", { name: "Asha · Goa · ₹500 left" })).toHaveCount(1);
+  await target.selectOption({ label: "Asha · Goa · ₹500 left" });
+  await linked.getByRole("button", { name: "Save ₹600" }).click();
+  await expect(linked).toHaveCount(0);
+
+  const saved = await admin
+    .from("transactions")
+    .select("type, amount, group_entry_id")
+    .eq("user_id", userId)
+    .eq("sms_credit_key", "upi:634512345673")
+    .single();
+  expect(saved.data).toMatchObject({ type: "repayment", amount: 60000 });
+  const group = await admin.from("trip_group_entries").select("details").eq("id", saved.data!.group_entry_id).single();
+  expect(group.data?.details).toMatchObject({ refund_due: 10000 });
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(review).toBeVisible();
+});
+
 test("bank SMS: token, ingest, duplicate and OTP, log a draft prefilled, dismiss with Undo", async ({ page }) => {
   const email = await setUpAccount(page);
   const { admin, userId } = await asAdmin(email);

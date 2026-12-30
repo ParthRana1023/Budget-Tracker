@@ -28,6 +28,7 @@ import PeopleSplit, {
 } from "./PeopleSplit";
 import { CashBox } from "./CashInHand";
 import { CurrencyChip, CurrencyList, RateLine } from "./popups/currency";
+import TripBookingPicker, { LegacyTripReceiptDialog, tripReceipts } from "./TripBookingPicker";
 import {
   AmountField,
   cleanAmount,
@@ -576,6 +577,8 @@ export function TripExpenseDialog({
   }, []);
   const min = trip.pre_from > ctx.earliest ? trip.pre_from : ctx.earliest;
   const liveCards = ctx.cards.filter((c) => !c.archived_at);
+  const [pickingLedger, setPickingLedger] = useState(false);
+  const [ledgerBooking, setLedgerBooking] = useState<Tx | null>(null);
   const picked0 = Object.keys(tx?.shares ?? {});
   const { form, set, dirty, error, setError, busy, save } = usePopupForm({
     amount: tx ? toField(Number(foreignRow ? tx.original_amount : tx.amount)) : "",
@@ -712,6 +715,31 @@ export function TripExpenseDialog({
     );
   };
 
+  if (ledgerBooking) {
+    return (
+      <LegacyTripReceiptDialog
+        trip={trip}
+        ctx={ctx}
+        booking={ledgerBooking}
+        onClose={() => setLedgerBooking(null)}
+        onSaved={onClose}
+      />
+    );
+  }
+  if (pickingLedger) {
+    return (
+      <TripBookingPicker
+        trip={trip}
+        entries={tripReceipts(trip, ctx.transactions)}
+        onClose={() => setPickingLedger(false)}
+        onPick={(booking) => {
+          setPickingLedger(false);
+          setLedgerBooking(booking);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       {prompt}
@@ -737,6 +765,15 @@ export function TripExpenseDialog({
                   : "Add expense"
         }
       >
+        {!tx && (
+          <button
+            type="button"
+            className="min-h-10 cursor-pointer self-start rounded-full border border-line-2 px-4 text-sm font-semibold"
+            onClick={() => setPickingLedger(true)}
+          >
+            Link from Ledger
+          </button>
+        )}
         <AmountField
           id="tx-amt"
           value={form.amount}

@@ -77,6 +77,12 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   // Rohan pays back his ₹1,000.
   const owed = page.getByRole("region", { name: "Owed to you" });
   await expect(owed).toContainText("₹2,000 to get back");
+  const owedSummary = owed.locator("summary");
+  await owedSummary.click();
+  await expect(owedSummary).toContainText("₹2,000 to get back");
+  await expect(owed.getByTestId("owed-row").first()).toBeHidden();
+  await owedSummary.press("Enter");
+  await expect(owed.getByTestId("owed-row").first()).toBeVisible();
   await owed
     .getByTestId("owed-row")
     .filter({ hasText: "Rohan" })

@@ -2,21 +2,29 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { bookable } from "@/lib/trips.mjs";
 import { shortDate } from "@/lib/cycle.mjs";
 import { convert, fetchRate } from "@/lib/fx.mjs";
 import { baseCurrency, CURRENCIES, formatTrimmed, minorDigits, toMajor, toMinor } from "@/lib/money.mjs";
 import { init, plan } from "@/lib/moneySplit.mjs";
 import { PAYMENT_METHODS } from "@/lib/paymentMethods.mjs";
-import { allocateTripShares, groupBalances, suggestedPayments, type GroupEntry } from "@/lib/tripSettlement.mjs";
+import {
+  allocateTripShares,
+  groupBalances,
+  outstandingTripRefunds,
+  suggestedPayments,
+  type GroupEntry,
+} from "@/lib/tripSettlement.mjs";
 import { SplitAllocation } from "../MoneySplit";
 import Dialog from "../ui/Dialog";
+import TripBookingPicker, { receiptAmounts, tripReceipts, TripReceiptPortion } from "./TripBookingPicker";
 import { categoryButtonStyle, FIELD } from "./popups/parts";
 import { categoryChartColors } from "@/lib/chartColors.mjs";
 import type { PopupContext } from "./popups/context";
 import type { Trip, Tx } from "./types";
 
 type BillDetails = {
+  refund_due?: number;
+  refund_of?: string;
   note?: string;
   category_id?: string;
   payee?: string;
@@ -33,7 +41,7 @@ type BillDetails = {
 };
 type Entry = GroupEntry & { ledger_id: string | null; linked_booking: boolean; details: BillDetails };
 type Snapshot = { members: Record<string, string>; revision: number; currency: string; entries: Entry[] };
-type Payment = { from: string; to: string; amount: number };
+type Payment = { from: string; to: string; amount: number; refundOf?: string; refundDate?: string };
 const BUTTON =
   "min-h-10 cursor-pointer rounded-full border border-line-2 px-4 py-1 text-sm font-semibold text-ink hover:bg-tile-2 disabled:opacity-50";
 const PANEL = "flex flex-col gap-4 rounded-[18px] border border-line bg-tile p-5";
@@ -76,11 +84,64 @@ function writeGroup(trip: Trip, snapshot: Snapshot, id: string, action: string, 
   });
 }
 
+/** Link a Ledger expense without mounting the Trips page. */
+export function GroupExpenseSheet({
+  trip,
+  ctx,
+  booking,
+  onClose,
+}: {
+  trip: Trip;
+  ctx: PopupContext;
+  booking: Tx;
+  onClose: () => void;
+}) {
+  const { data, error, refresh } = useGroup(trip);
+  if (!data) {
+    return (
+      <Dialog open onClose={onClose} eyebrow={trip.name} title="Link to trip">
+        {error ? (
+          <>
+            <p role="alert" className="m-0">
+              {error}
+            </p>
+            <button type="button" className={BUTTON} onClick={() => void refresh()}>
+              Retry
+            </button>
+          </>
+        ) : (
+          <p role="status" className="m-0">
+            Loading trip participants…
+          </p>
+        )}
+      </Dialog>
+    );
+  }
+  return (
+    <GroupExpenseDialog
+      trip={trip}
+      ctx={ctx}
+      data={data}
+      entry={null}
+      booking={booking}
+      directLink
+      onClose={onClose}
+      onSaved={async () => {
+        onClose();
+        await ctx.saved(`Linked expense to ${trip.name}`);
+      }}
+      onConflict={refresh}
+    />
+  );
+}
+
 export default function GroupTrip({
   trip,
   ctx,
   editId,
   onEditHandled,
+  receiptId,
+  onReceiptHandled,
   add,
   closeAdd,
   openBooking,
@@ -90,6 +151,8 @@ export default function GroupTrip({
   ctx: PopupContext;
   editId?: string | null;
   onEditHandled?: () => void;
+  receiptId?: string | null;
+  onReceiptHandled?: () => void;
   add?: boolean;
   closeAdd?: () => void;
   openBooking?: boolean;
@@ -97,7 +160,7 @@ export default function GroupTrip({
 }) {
   const { data, error, refresh } = useGroup(trip);
   const [editing, setEditing] = useState<Entry | null>(null);
-  const [booking, setBooking] = useState<Tx | null>(null);
+  const [booking, setBooking] = useState<{ entry: Tx; partial?: boolean } | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [removing, setRemoving] = useState<Entry | null>(null);
   const settle = useRef<HTMLElement>(null);
@@ -108,6 +171,12 @@ export default function GroupTrip({
     else settle.current?.scrollIntoView({ block: "start" });
     onEditHandled?.();
   }, [data, editId, trip.ended_at]);
+  useEffect(() => {
+    if (!data || !receiptId) return;
+    const receipt = tripReceipts(trip, ctx.transactions).find((entry) => entry.id === receiptId);
+    if (receipt) setBooking({ entry: receipt, partial: true });
+    onReceiptHandled?.();
+  }, [data, receiptId, trip, ctx.transactions]);
   if (!data)
     return (
       <section className={PANEL} aria-label="Settle up" aria-busy={!error}>
@@ -131,9 +200,8 @@ export default function GroupTrip({
   const suggestions = suggestedPayments(balances);
   const expenses = data.entries.filter((e) => e.kind === "expense");
   const payments = data.entries.filter((e) => e.kind === "payment");
-  const eligibleBookings = (bookable(trip, ctx.transactions) as Tx[]).filter(
-    (t) => !t.paid_by && !t.from_goal && !t.split && !t.shares && !t.external_id,
-  );
+  const refunds = outstandingTripRefunds(payments, ctx.today);
+  const eligibleBookings = tripReceipts(trip, ctx.transactions);
   const saved = async (message: string) => {
     await Promise.all([ctx.saved(message), refresh()]);
   };
@@ -235,7 +303,9 @@ export default function GroupTrip({
               ))}
             </ul>
           ) : (
-            <p className="m-0 text-sm text-muted">Everyone is settled.</p>
+            <p className="m-0 text-sm text-muted">
+              {refunds.length ? "Group expenses are settled." : "Everyone is settled."}
+            </p>
           )}
           {suggestions.length > 0 && (
             <button className={BUTTON} onClick={() => setPayment({ ...suggestions[0], amount: 0 })}>
@@ -243,6 +313,34 @@ export default function GroupTrip({
             </button>
           )}
         </div>
+        {refunds.length > 0 && (
+          <div>
+            <h3 className="m-0 text-base font-semibold">Refunds you owe</h3>
+            <ul className="m-0 list-none p-0">
+              {refunds.map(({ entry, amount }) => (
+                <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    You owe {data.members[entry.from_member]} <strong>{money(amount)}</strong>
+                  </span>
+                  <button
+                    className={BUTTON}
+                    onClick={() =>
+                      setPayment({
+                        from: "you",
+                        to: entry.from_member,
+                        amount,
+                        refundOf: entry.id,
+                        refundDate: entry.date,
+                      })
+                    }
+                  >
+                    Record refund
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {payments.length > 0 && (
           <div>
             <h3 className="m-0 text-base font-semibold">Recorded payments</h3>
@@ -250,8 +348,10 @@ export default function GroupTrip({
               {payments.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2">
                   <span>
-                    {data.members[e.from_member]} paid {data.members[e.to_member!]}{" "}
-                    <strong className="tabular">{money(e.amount)}</strong> · {shortDate(e.date)}
+                    {data.members[e.from_member]} {e.details.refund_of ? "refunded" : "paid"}{" "}
+                    {data.members[e.to_member!]} <strong className="tabular">{money(e.amount)}</strong> ·{" "}
+                    {shortDate(e.date)}
+                    {!!e.details.refund_due && ` · ${money(e.details.refund_due)} overpaid`}
                   </span>
                   <button className={BUTTON} onClick={() => setRemoving(e)}>
                     Undo payment
@@ -271,41 +371,27 @@ export default function GroupTrip({
         "During the trip",
       )}
       {openBooking && (
-        <Dialog
-          open
-          onClose={() => closeBooking?.()}
-          eyebrow={trip.name}
+        <TripBookingPicker
+          trip={trip}
+          entries={eligibleBookings}
           title="Add a booking"
-          onSubmit={() => closeBooking?.()}
-          submitLabel="Done"
-          showCancel={false}
-        >
-          {eligibleBookings.length ? (
-            eligibleBookings.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={BUTTON}
-                onClick={() => {
-                  closeBooking?.();
-                  setBooking(entry);
-                }}
-              >
-                {entry.note || entry.category?.name || "Booking"} · {shortDate(entry.date)}
-              </button>
-            ))
-          ) : (
-            <p>No eligible bookings in this trip’s date range.</p>
-          )}
-        </Dialog>
+          onClose={() => closeBooking?.()}
+          onPick={(entry) => {
+            closeBooking?.();
+            setBooking({ entry });
+          }}
+        />
       )}
       {(add || editing || booking) && (
         <GroupExpenseDialog
+          key={booking?.entry.id ?? editing?.id ?? "new"}
           trip={trip}
           ctx={ctx}
           data={data}
           entry={editing}
-          booking={booking}
+          booking={booking?.entry ?? null}
+          partOnly={booking?.partial}
+          onPickBooking={add && !editing && !booking ? (entry) => setBooking({ entry }) : undefined}
           onClose={closeExpense}
           onSaved={async () => {
             closeExpense();
@@ -324,7 +410,7 @@ export default function GroupTrip({
           onClose={() => setPayment(null)}
           onSaved={async () => {
             setPayment(null);
-            await saved("Payment recorded");
+            await saved(payment.refundOf ? "Refund recorded" : "Payment recorded");
           }}
           onConflict={refresh}
         />
@@ -379,23 +465,47 @@ function useGroupWrite(props: SaveProps) {
   return { busy, error, setError, submit };
 }
 
-function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry | null; booking: Tx | null }) {
-  const { trip, data, ctx, entry, booking } = props;
+function GroupExpenseDialog(
+  props: SaveProps & {
+    ctx: PopupContext;
+    entry: Entry | null;
+    booking: Tx | null;
+    partOnly?: boolean;
+    directLink?: boolean;
+    onPickBooking?: (entry: Tx) => void;
+  },
+) {
+  const { trip, data, ctx, entry, booking, directLink, onPickBooking } = props;
   const categoryColor = useMemo(() => categoryChartColors(ctx.categories), [ctx.categories]);
   const groupCurrency = data.currency;
   const old = entry?.details;
   const linked = !!booking || !!entry?.linked_booking;
-  const bookingCurrency = booking?.recorded_currency ?? booking?.base_currency ?? baseCurrency();
-  const initialCurrency = old?.original_currency ?? (booking ? bookingCurrency : (trip.currency ?? groupCurrency));
+  const [picking, setPicking] = useState(false);
+  const [partial, setPartial] = useState(!!props.partOnly);
+  const [sourceCategory, setSourceCategory] = useState(booking?.split?.[0]?.category_id ?? "");
+  const {
+    total: bookingTotal,
+    available,
+    currency: bookingCurrency,
+    shared: bookingShared,
+  } = booking
+    ? receiptAmounts(booking, sourceCategory)
+    : { total: 0, available: 0, currency: baseCurrency(), shared: false };
+  const initialCurrency =
+    old?.original_currency ?? (entry ? groupCurrency : booking ? bookingCurrency : (trip.currency ?? groupCurrency));
+  const initialRate = old?.fx_rate;
   const [form, setForm] = useState({
     amount: entry
       ? String(toMajor(old?.original_amount ?? entry.amount, initialCurrency))
       : booking
-        ? String(toMajor(booking.recorded_amount ?? booking.amount, initialCurrency))
+        ? partial
+          ? ""
+          : String(toMajor(bookingTotal, initialCurrency))
         : "",
     currency: initialCurrency,
-    rate: old?.fx_rate ? String(old.fx_rate) : "",
+    rate: initialRate ? String(initialRate) : "",
     note: old?.note ?? booking?.note ?? booking?.category?.name ?? "",
+    payee: old?.payee ?? booking?.payee ?? "",
     date:
       entry?.date ??
       booking?.date ??
@@ -421,8 +531,9 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
   const foreign = form.currency !== groupCurrency;
   const raw = toMinor(Number(form.amount), form.currency);
   const total = foreign ? convert(raw, form.currency, Number(form.rate), groupCurrency) : raw;
-  const shares =
-    split.smode === "custom"
+  const shares = bookingShared
+    ? { you: total }
+    : split.smode === "custom"
       ? plan(split, total)
       : allocateTripShares(
           total,
@@ -444,11 +555,18 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
     }
   };
   useEffect(() => {
-    if (foreign && !old?.fx_rate) void lookupRate();
+    if (foreign && !initialRate) void lookupRate();
   }, []);
   const save = () => {
-    if (!form.note.trim() || !Number.isSafeInteger(total) || total <= 0 || (!form.category && !booking))
+    if (!form.note.trim() || !Number.isSafeInteger(total) || total <= 0 || !form.category)
       return setError("Enter an amount, note, and category.");
+    if (booking && partial && (raw >= bookingTotal || raw > available))
+      return setError(
+        bookingShared
+          ? "Enter a trip amount below your share and within the selected category."
+          : "Enter a trip amount below the purchase total and within the selected category.",
+      );
+    if (bookingShared && raw > available) return setError("Choose a category with enough of your share.");
     if (!split.dests.length || Object.values(shares).reduce((sum, amount) => sum + amount, 0) !== total)
       return setError("Choose who shared the cost and make sure the shares add up to the bill.");
     if (form.payer === "you" && form.method === "credit_card" && !form.card) return setError("Choose a credit card.");
@@ -461,16 +579,14 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
           : undefined;
       const rate =
         affectsLedger && !linked ? (priorRate ?? (await ledgerRate(ctx, groupCurrency, form.date))) : undefined;
-      const membership = booking ? { booking_id: booking.id } : {};
-      return writeGroup(trip, data, id.current, "expense", {
-        ...membership,
+      const payload = {
         amount: total,
         date: form.date,
         note: form.note.trim(),
         from_member: form.payer,
         shares,
         category_id: form.category || null,
-        payee: old?.payee ?? booking?.payee,
+        payee: form.payee.trim() || null,
         payment_method: form.payer === "you" ? form.method || null : null,
         card_id: form.payer === "you" && form.method === "credit_card" ? form.card : null,
         ledger_rate: rate,
@@ -482,34 +598,94 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
           fx_rate: Number(form.rate),
           fx_date: form.date,
         }),
-      });
+      };
+      if (booking && (partial || bookingShared)) {
+        return createClient().rpc("split_group_trip_booking", {
+          p_trip: trip.id,
+          p_id: id.current,
+          p_revision: data.revision,
+          p_booking: booking.id,
+          p_updated_at: booking.updated_at ?? null,
+          p_amount: raw,
+          p_source_category: sourceCategory || null,
+          p: payload,
+        });
+      }
+      return writeGroup(
+        trip,
+        data,
+        id.current,
+        "expense",
+        booking ? { ...payload, booking_id: booking.id, booking_updated_at: booking.updated_at ?? null } : payload,
+      );
     });
   };
+  if (picking && onPickBooking) {
+    return (
+      <TripBookingPicker
+        trip={trip}
+        entries={tripReceipts(trip, ctx.transactions)}
+        onClose={() => setPicking(false)}
+        onPick={onPickBooking}
+      />
+    );
+  }
   return (
     <Dialog
       open
       onClose={props.onClose}
       eyebrow={trip.name}
-      title={entry ? "Edit expense" : booking ? "Link booking" : "Add expense"}
+      title={entry ? "Edit expense" : booking ? (directLink ? "Link to trip" : "Link booking") : "Add expense"}
       onSubmit={save}
-      submitLabel={entry ? "Save changes" : booking ? "Add booking" : "Add expense"}
+      submitLabel={
+        entry
+          ? "Save changes"
+          : booking
+            ? partial
+              ? "Add trip portion"
+              : bookingShared
+                ? "Link my share"
+                : directLink
+                  ? "Link expense"
+                  : "Add booking"
+            : "Add expense"
+      }
       busy={busy}
       error={error}
     >
+      {onPickBooking && (
+        <button type="button" className={[BUTTON, "self-start"].join(" ")} onClick={() => setPicking(true)}>
+          Link from Ledger
+        </button>
+      )}
       <label>
         Note
         <input className={FIELD} value={form.note} maxLength={200} onChange={(e) => update("note", e.target.value)} />
       </label>
+      {booking && (
+        <TripReceiptPortion
+          booking={booking}
+          categories={ctx.categories}
+          partial={partial}
+          sourceCategory={sourceCategory}
+          amount={raw}
+          onPartial={(next) => {
+            setPartial(next);
+            update("amount", next ? "" : String(toMajor(bookingTotal, bookingCurrency)));
+          }}
+          onSourceCategory={setSourceCategory}
+        />
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         <label>
-          Amount
+          {booking && partial ? "Trip amount" : bookingShared ? "Your share" : "Amount"}
           <input
             className={FIELD}
             type="number"
             min="0"
             step={10 ** -minorDigits(form.currency)}
             value={form.amount}
-            disabled={linked}
+            disabled={linked && !(booking && partial)}
             onChange={(e) => update("amount", e.target.value)}
           />
         </label>
@@ -583,10 +759,10 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
         </label>
       </div>
       <div className="flex flex-col gap-2">
-        <span className="eyebrow">Category</span>
-        <div role="group" aria-label="Category" className="flex flex-wrap gap-1.5">
+        <span className="eyebrow">{booking ? "Trip category" : "Category"}</span>
+        <div role="group" aria-label={booking ? "Trip category" : "Category"} className="flex flex-wrap gap-1.5">
           {ctx.categories
-            .filter((category) => category.id === form.category || (!booking && category.is_active !== false))
+            .filter((category) => category.id === form.category || category.is_active !== false)
             .map((category) => {
               const selected = form.category === category.id;
               const color = categoryColor(category.id);
@@ -595,7 +771,6 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
                   key={category.id}
                   type="button"
                   aria-pressed={selected}
-                  disabled={!!booking}
                   onClick={() => update("category", category.id)}
                   className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-left text-sm font-semibold disabled:cursor-default"
                   style={categoryButtonStyle(color, selected)}
@@ -605,7 +780,6 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
                 </button>
               );
             })}
-          {booking && !form.category && <span className="text-sm text-muted">Uncategorized</span>}
         </div>
       </div>
       {form.payer === "you" && (
@@ -648,19 +822,21 @@ function GroupExpenseDialog(props: SaveProps & { ctx: PopupContext; entry: Entry
           )}
         </div>
       )}
-      <SplitAllocation
-        total={total || 0}
-        value={split}
-        onChange={setSplit}
-        options={Object.entries(data.members).map(([key, label]) => ({ key, label }))}
-        heading="Who shared this expense?"
-        selectAll
-        status={Object.entries(shares)
-          .map(([key, share]) => `${data.members[key]} ${money(share)}`)
-          .join(" · ")}
-        formatAmount={money}
-        allocation={shares}
-      />
+      {!bookingShared && (
+        <SplitAllocation
+          total={total || 0}
+          value={split}
+          onChange={setSplit}
+          options={Object.entries(data.members).map(([key, label]) => ({ key, label }))}
+          heading="Who shared this expense?"
+          selectAll
+          status={Object.entries(shares)
+            .map(([key, share]) => `${data.members[key]} ${money(share)}`)
+            .join(" · ")}
+          formatAmount={money}
+          allocation={shares}
+        />
+      )}
     </Dialog>
   );
 }
@@ -680,13 +856,14 @@ function GroupPaymentDialog(
   const [day, setDay] = useState(ctx.today);
   const id = useRef("");
   const { busy, error, setError, submit } = useGroupWrite(props);
-  const maximum = Math.min(
-    -(balances.find((m) => m.id === from)?.balance ?? 0),
-    balances.find((m) => m.id === to)?.balance ?? 0,
-  );
+  const refund = !!payment.refundOf;
+  const maximum = refund
+    ? (outstandingTripRefunds(data.entries, ctx.today).find(({ entry }) => entry.id === payment.refundOf)?.amount ?? 0)
+    : Math.min(-(balances.find((m) => m.id === from)?.balance ?? 0), balances.find((m) => m.id === to)?.balance ?? 0);
+  const minor = toMinor(Number(amount), data.currency);
+  const overpayment = !refund && to === "you" && maximum > 0 ? Math.max(0, minor - maximum) : 0;
   const save = () => {
-    const minor = toMinor(Number(amount), data.currency);
-    if (!Number.isSafeInteger(minor) || minor <= 0 || minor > maximum)
+    if (!Number.isSafeInteger(minor) || minor <= 0 || maximum <= 0 || (minor > maximum && !overpayment))
       return setError("Enter an amount within the outstanding balance.");
     if (!id.current) id.current = crypto.randomUUID();
     void submit(async () =>
@@ -696,6 +873,7 @@ function GroupPaymentDialog(
         amount: minor,
         payment_method: method,
         date: day,
+        refund_of: payment.refundOf,
         ledger_rate: from === "you" || to === "you" ? await ledgerRate(ctx, data.currency, day) : undefined,
       }),
     );
@@ -705,36 +883,42 @@ function GroupPaymentDialog(
       open
       onClose={props.onClose}
       eyebrow={trip.name}
-      title="Record group payment"
+      title={refund ? "Record refund" : "Record group payment"}
       onSubmit={save}
-      submitLabel="Record payment"
+      submitLabel={refund ? "Record refund" : "Record payment"}
       busy={busy}
       error={error}
     >
-      <label>
-        From
-        <select className={FIELD} value={from} onChange={(e) => setFrom(e.target.value)}>
-          {balances
-            .filter((m) => m.balance < 0)
-            .map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        To
-        <select className={FIELD} value={to} onChange={(e) => setTo(e.target.value)}>
-          {balances
-            .filter((m) => m.balance > 0)
-            .map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-        </select>
-      </label>
+      {refund ? (
+        <p className="m-0">Refund to {data.members[to]}</p>
+      ) : (
+        <>
+          <label>
+            From
+            <select className={FIELD} value={from} onChange={(e) => setFrom(e.target.value)}>
+              {balances
+                .filter((m) => m.balance < 0)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            To
+            <select className={FIELD} value={to} onChange={(e) => setTo(e.target.value)}>
+              {balances
+                .filter((m) => m.balance > 0)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </>
+      )}
       <label>
         Amount ({data.currency})
         <input
@@ -747,12 +931,17 @@ function GroupPaymentDialog(
         />
       </label>
       <p className="m-0 text-sm text-muted">Outstanding {formatTrimmed(Math.max(0, maximum), data.currency)}</p>
+      {overpayment > 0 && (
+        <p role="status" className="m-0 text-sm text-ink-2">
+          You’ll owe {data.members[from]} {formatTrimmed(overpayment, data.currency)} back.
+        </p>
+      )}
       <label>
         Date
         <input
           className={FIELD}
           type="date"
-          min={trip.pre_from}
+          min={payment.refundDate ?? trip.pre_from}
           max={ctx.today}
           value={day}
           onChange={(e) => setDay(e.target.value)}

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allocateTripShares, groupBalances, suggestedPayments } from "./tripSettlement.mjs";
+import {
+  allocateTripShares,
+  canLinkTripReceipt,
+  groupBalances,
+  outstandingTripRefunds,
+  suggestedPayments,
+  tripReceiptShare,
+} from "./tripSettlement.mjs";
 
 const members = [
   { id: "you", name: "You" },
@@ -8,6 +15,14 @@ const members = [
   { id: "rohan", name: "Rohan" },
 ];
 const day = "2027-02-07";
+
+test("shared Ledger receipts offer only the owner's recorded share", () => {
+  const entry = { amount: 80000, recorded_amount: 50000, shares: { Asha: 30000, Rohan: 8000 } };
+  assert.equal(tripReceiptShare(entry), 12000);
+  assert.equal(canLinkTripReceipt(entry), true);
+  assert.equal(canLinkTripReceipt({ ...entry, shares: { Asha: 50000 } }), false);
+  assert.equal(canLinkTripReceipt({ ...entry, paid_by: "Asha" }), false);
+});
 const expense = (id, from_member, shares, date = day) => ({
   id,
   kind: "expense",
@@ -25,6 +40,17 @@ const payment = (id, from_member, to_member, amount) => ({
   amount,
   shares: null,
   date: day,
+});
+
+test("overpayments leave a personal refund without changing the group's suggested payments", () => {
+  const bills = [expense("1", "you", { asha: 500 }), expense("2", "rohan", { you: 200 })];
+  const overpaid = { ...payment("3", "asha", "you", 600), details: { refund_due: 300 } };
+  const refund = { ...payment("4", "you", "asha", 100), details: { refund_of: "3" } };
+  assert.deepEqual(suggestedPayments(groupBalances(members, [...bills, overpaid, refund], day)), [
+    { from: "asha", to: "rohan", amount: 200 },
+  ]);
+  assert.deepEqual(outstandingTripRefunds([...bills, overpaid, refund], day), [{ entry: overpaid, amount: 200 }]);
+  assert.deepEqual(outstandingTripRefunds([...bills, overpaid], day), [{ entry: overpaid, amount: 300 }]);
 });
 
 test("a third-party payment settles a chain without the owner making a transfer", () => {

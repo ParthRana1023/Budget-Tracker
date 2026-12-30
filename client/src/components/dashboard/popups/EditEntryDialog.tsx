@@ -57,10 +57,18 @@ export default function EditEntryDialog({
   ctx,
   entry,
   onClose,
+  linkTrips = [],
+  onLinkTrip,
+  receiptTrips = [],
+  onSplitReceipt,
 }: {
   ctx: PopupContext;
   entry: Tx;
   onClose: () => void;
+  linkTrips?: Trip[];
+  onLinkTrip?: (trip: Trip) => void;
+  receiptTrips?: Trip[];
+  onSplitReceipt?: (tripId: string) => void;
 }) {
   const { model, today, period } = ctx;
   const isExpense = entry.type === "expense";
@@ -456,6 +464,36 @@ export default function EditEntryDialog({
             missing={cardMissing}
             exceptId={entry.id}
           />
+        )}
+        {linkTrips.length > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Link to a trip">
+            {linkTrips.map((trip) => (
+              <button
+                key={trip.id}
+                type="button"
+                disabled={dirty || busy}
+                className="min-h-10 cursor-pointer rounded-full border border-line-2 px-3 text-sm font-semibold disabled:cursor-default disabled:opacity-50"
+                onClick={() => onLinkTrip?.(trip)}
+              >
+                Link to {trip.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {receiptTrips.length > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Split with a trip">
+            {receiptTrips.map((trip) => (
+              <button
+                key={trip.id}
+                type="button"
+                disabled={dirty || busy}
+                className="min-h-10 cursor-pointer rounded-full border border-line-2 px-3 text-sm font-semibold disabled:cursor-default disabled:opacity-50"
+                onClick={() => onSplitReceipt?.(trip.id)}
+              >
+                Split with {trip.name}
+              </button>
+            ))}
+          </div>
         )}
         <button
           type="button"

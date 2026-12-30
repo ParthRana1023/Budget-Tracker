@@ -2,10 +2,11 @@
 
 // Record income (design handoff, Popups; v5 §8): Salary or Other income, always received.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { cycleDayOf, cycleKeyFor, nextCycleOffer, shortDate } from "@/lib/cycle.mjs";
-import { inr } from "@/lib/money.mjs";
+import { baseCurrency, formatTrimmed, inr } from "@/lib/money.mjs";
+import { fetchRate } from "@/lib/fx.mjs";
 import { peopleItems } from "@/lib/people.mjs";
 import { recurringStatus } from "@/lib/recurringStatus.mjs";
 import Dialog from "../../ui/Dialog";
@@ -35,7 +36,24 @@ import {
 import { CurrencyChip, CurrencyList, RateLine } from "./currency";
 
 type IncomeType = "salary" | "other";
-export type BankCredit = { id: string; payee: string | null; date: string; currency: string; reimburse: boolean };
+export type BankCredit = {
+  id: string;
+  amount: number;
+  payee: string | null;
+  date: string;
+  currency: string;
+  reimburse: boolean;
+};
+type GroupReimbursement = {
+  trip_id: string;
+  trip_name: string;
+  currency: string;
+  revision: number;
+  member_id: string;
+  member_name: string;
+  outstanding: number;
+};
+const groupTarget = (item: GroupReimbursement) => `group:${item.trip_id}:${item.member_id}`;
 const TYPES: Array<[IncomeType, string, string]> = [
   ["salary", "Salary", "Monthly salary"],
   ["other", "Other income", "Freelance payment"],
@@ -89,6 +107,25 @@ export default function IncomeDialog({
     [reimburse, ctx.transactions, form.date],
   );
   const share = openShares.find((item) => item.id === form.reimbursement);
+  const [groups, setGroups] = useState<GroupReimbursement[]>([]);
+  const [groupError, setGroupError] = useState(false);
+  const [groupRefresh, setGroupRefresh] = useState(0);
+  useEffect(() => {
+    if (!reimburse) return;
+    let active = true;
+    const load = async () => {
+      const { data, error } = await createClient().rpc("bank_group_reimbursement_options", { p_date: form.date });
+      if (!active) return;
+      setGroups(error ? [] : (data as GroupReimbursement[]));
+      setGroupError(!!error);
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [reimburse, form.date, groupRefresh]);
+  const group = groups.find((item) => groupTarget(item) === form.reimbursement);
+  const saveAmount = group && draft ? formatTrimmed(draft.amount, draft.currency) : inr(amount);
   // Income 1-5 days before payday can count toward the next cycle (counts_from).
   const offer: string | null = nextCycleOffer(form.date, ctx.schedule);
   const early = form.early && !!offer;
@@ -154,6 +191,47 @@ export default function IncomeDialog({
   }
 
   const submit = () => {
+    if (draft && group) {
+      if (form.date < ctx.earliest || form.date > today)
+        return setError("Choose a reimbursement date from last cycle’s first day up to today.");
+      const ledgerBase = ctx.ledgerCurrencyOn?.(form.date) ?? baseCurrency();
+      const supabase = createClient();
+      return save(
+        async () => {
+          try {
+            const [ledgerRate, groupRate] = await Promise.all([
+              draft.currency === ledgerBase ? null : fetchRate(draft.currency, form.date, ledgerBase),
+              ledgerBase === group.currency ? null : fetchRate(ledgerBase, form.date, group.currency),
+            ]);
+            const result = await supabase.rpc("confirm_bank_group_credit", {
+              p_draft: draft.id,
+              p_trip: group.trip_id,
+              p_revision: group.revision,
+              p_member: group.member_id,
+              p_date: form.date,
+              p_ledger_rate: ledgerRate?.rate ?? null,
+              p_group_rate: groupRate?.rate ?? null,
+              p_note: form.note.trim() || null,
+            });
+            if (result.error) setGroupRefresh((revision) => revision + 1);
+            return result;
+          } catch (error) {
+            return { error };
+          }
+        },
+        async (txId) => {
+          onClose();
+          await ctx.saved(
+            `Recorded ${saveAmount} from ${group.member_name} for ${group.trip_name}`,
+            typeof txId === "string"
+              ? () => supabase.rpc("undo_bank_group_credit", { p_draft: draft.id, p_transaction: txId })
+              : undefined,
+          );
+        },
+      );
+    }
+    if (form.reimbursement.startsWith("group:"))
+      return setError("Choose a trip participant with an outstanding balance.");
     if (!fx.rateOk) return setError("Enter the exchange rate for this cycle.");
     if (amount <= 0) return setError(`Enter an amount above ${inr(0)}.`);
     if (ctx.cash && form.cash && notWhole(amount)) return setError(CASH_WHOLE);
@@ -263,32 +341,47 @@ export default function IncomeDialog({
       onSubmit={submit}
       busy={busy}
       submitLabel={
-        busy ? "Saving…" : error === SAVE_FAILED ? "Try again" : amount > 0 ? `Save ${inr(amount)}` : "Save income"
+        busy
+          ? "Saving…"
+          : error === SAVE_FAILED
+            ? "Try again"
+            : group || amount > 0
+              ? `Save ${saveAmount}`
+              : "Save income"
       }
       sheetHeader={onSwitch && <AddTabs current="income" onSwitch={() => onSwitch(form.amount)} />}
     >
       {!reimburse && !keyboardOpen && (
         <Suggestions items={suggestions} selected={form.itemId} onPick={pick} onStop={stop} />
       )}
-      <AmountField
-        id="in-amt"
-        value={form.amount}
-        onChange={(v) => set({ amount: v })}
-        currency={fx.currency}
-        chip={<CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />}
-      >
-        {fx.listOpen && (
-          <CurrencyList
-            value={fx.currency}
-            onPick={(c) => {
-              fx.setCurrency(c);
-              set({ amount: "" });
-            }}
-            onClose={() => fx.setListOpen(false)}
-          />
-        )}
-        <RateLine fx={fx} typed={form.amount} cycleStart={period.startStr} ownRate id="in" />
-      </AmountField>
+      {group && draft ? (
+        <div className="flex flex-col gap-1">
+          <span className="eyebrow">Amount from bank message</span>
+          <span className="tabular font-serif text-3xl">{saveAmount}</span>
+        </div>
+      ) : (
+        <AmountField
+          id="in-amt"
+          value={form.amount}
+          onChange={(v) => set({ amount: v })}
+          currency={fx.currency}
+          chip={
+            <CurrencyChip currency={fx.currency} open={fx.listOpen} onToggle={() => fx.setListOpen(!fx.listOpen)} />
+          }
+        >
+          {fx.listOpen && (
+            <CurrencyList
+              value={fx.currency}
+              onPick={(c) => {
+                fx.setCurrency(c);
+                set({ amount: "" });
+              }}
+              onClose={() => fx.setListOpen(false)}
+            />
+          )}
+          <RateLine fx={fx} typed={form.amount} cycleStart={period.startStr} ownRate id="in" />
+        </AmountField>
+      )}
       {!reimburse && (
         <div className="flex flex-col gap-2.5">
           <span className="eyebrow">Type</span>
@@ -316,16 +409,18 @@ export default function IncomeDialog({
           </div>
         </div>
       )}
-      <Labeled id="in-name" label={reimburse ? "Received from" : draft ? "Payee" : "Source"} optional>
-        <input
-          id="in-name"
-          type="text"
-          placeholder={TYPES.find(([k]) => k === form.type)![2]}
-          value={form.name}
-          onChange={(e) => set({ name: e.target.value })}
-          className={FIELD}
-        />
-      </Labeled>
+      {(!group || !draft) && (
+        <Labeled id="in-name" label={reimburse ? "Received from" : draft ? "Payee" : "Source"} optional>
+          <input
+            id="in-name"
+            type="text"
+            placeholder={TYPES.find(([k]) => k === form.type)![2]}
+            value={form.name}
+            onChange={(e) => set({ name: e.target.value })}
+            className={FIELD}
+          />
+        </Labeled>
+      )}
       {draft && (
         <Labeled id="in-note" label="Note" optional>
           <input
@@ -346,14 +441,38 @@ export default function IncomeDialog({
             className={FIELD}
           >
             <option value="">
-              {openShares.length ? "Choose an expense" : "No expenses with an outstanding share"}
+              {groups.length
+                ? "Choose an expense or group trip"
+                : openShares.length
+                  ? "Choose an expense"
+                  : "No expenses with an outstanding share"}
             </option>
             {openShares.map((item) => (
               <option value={item.id} key={item.id}>
                 {item.name} · {item.note || item.tx.payee || "Expense"} · {shortDate(item.date)} · {inr(item.left)} left
               </option>
             ))}
+            {groups.length > 0 && (
+              <optgroup label="Group trips">
+                {groups.map((item) => (
+                  <option value={groupTarget(item)} key={groupTarget(item)}>
+                    {item.member_name} · {item.trip_name} · {formatTrimmed(item.outstanding, item.currency)} left
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
+          {groupError && (
+            <p role="status" className="m-0 text-sm text-muted">
+              Group trip balances are unavailable.
+            </p>
+          )}
+          {group && (
+            <p className="m-0 text-sm text-muted">
+              Any amount above {formatTrimmed(group.outstanding, group.currency)} becomes a refund you owe{" "}
+              {group.member_name}.
+            </p>
+          )}
         </Labeled>
       )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3.5">

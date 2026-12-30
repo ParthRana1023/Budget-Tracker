@@ -8,7 +8,7 @@ import { useEffect, useState, useMemo } from "react";
 import { ArrowRight, Check, ChevronDown, Copy, HandCoins, Plus, TriangleAlert, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { addDaysStr, shortDate } from "@/lib/cycle.mjs";
-import { inr } from "@/lib/money.mjs";
+import { formatTrimmed, inr } from "@/lib/money.mjs";
 import { methodLabel } from "@/lib/paymentMethods.mjs";
 import { liveGoals } from "@/lib/rollover.mjs";
 import {
@@ -38,6 +38,8 @@ import { AllTrips, TripAnalysis } from "./TripCharts";
 import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 import ReimburseDialog, { type ReimburseOpen } from "./TripReimburse";
 import GroupTrip from "./GroupTrip";
+import { LegacyTripReceiptDialog, receiptAmounts } from "./TripBookingPicker";
+import { canLinkTripReceipt, isSharedTripReceipt } from "@/lib/tripSettlement.mjs";
 import CountUp from "@/components/ui/CountUp";
 import { useNewRows } from "@/lib/motion";
 
@@ -168,6 +170,8 @@ export function TripsCard({
 export default function Trips({
   groupEdit,
   onGroupEditHandled,
+  groupReceipt,
+  onGroupReceiptHandled,
   ctx,
   categoryColor,
   trips,
@@ -179,6 +183,8 @@ export default function Trips({
 }: {
   groupEdit?: { tripId: string; entryId: string } | null;
   onGroupEditHandled?: () => void;
+  groupReceipt?: { tripId: string; entryId: string } | null;
+  onGroupReceiptHandled?: () => void;
   ctx: PopupContext;
   categoryColor: CategoryChartColor;
   trips: Trip[];
@@ -201,7 +207,7 @@ export default function Trips({
   const { today } = ctx;
   const toast = useToast();
   const entries = ctx.transactions;
-  const [picked, setPicked] = useState<string | null>(groupEdit?.tripId ?? null);
+  const [picked, setPicked] = useState<string | null>(groupEdit?.tripId ?? groupReceipt?.tripId ?? null);
   // "all", a past trip's id, or null (an open trip).
   const [view, setView] = useState<string | null>(
     trips.some((t) => t.id === groupEdit?.tripId && t.ended_at) ? groupEdit!.tripId : null,
@@ -226,6 +232,7 @@ export default function Trips({
   const [expense, setExpense] = useState<{ tx: Tx | null } | null>(null);
   const [paying, setPaying] = useState<ReimburseOpen | null>(null);
   const [picking, setPicking] = useState(false);
+  const [legacyReceipt, setLegacyReceipt] = useState<Tx | null>(null);
   const [ending, setEnding] = useState(false);
 
   useEffect(() => {
@@ -520,23 +527,34 @@ export default function Trips({
   // Owed to you (§8, v6), past trips too while anything is outstanding (decision F).
   const owedSection = (t: Trip, sm: Summary) => (
     <section aria-labelledby="owe-h" className={CARD}>
-      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line pb-4">
-        <h2 id="owe-h" className={H2}>
-          Owed to you
-        </h2>
-        {sm.people.length > 0 && (
-          <span className="tabular text-sm text-ink-2">
-            {sm.outstanding ? `${inr(sm.outstanding)} to get back` : "All settled"}
-          </span>
-        )}
-      </span>
-      {sm.people.length ? (
-        people(t, sm.people)
-      ) : (
-        <span className="pt-4 text-sm text-pretty text-ink-2">
-          When you pay for others, turn on “I paid for others” on the expense. What each person owes shows up here.
-        </span>
-      )}
+      <details key={t.id} open className="group/owed">
+        <summary className="cursor-pointer list-none rounded-lg [&::-webkit-details-marker]:hidden">
+          <h2 className={`${H2} flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1`}>
+            <span id="owe-h" className="mr-auto">
+              Owed to you
+            </span>
+            {sm.people.length > 0 && (
+              <span className="tabular font-sans text-sm text-ink-2">
+                {sm.outstanding ? `${inr(sm.outstanding)} to get back` : "All settled"}
+              </span>
+            )}
+            <ChevronDown
+              size={18}
+              aria-hidden
+              className="shrink-0 text-muted transition-transform group-open/owed:rotate-180 motion-reduce:transition-none"
+            />
+          </h2>
+        </summary>
+        <div className="mt-3 border-t border-line">
+          {sm.people.length ? (
+            people(t, sm.people)
+          ) : (
+            <p className="m-0 pt-4 text-sm text-pretty text-ink-2">
+              When you pay for others, turn on “I paid for others” on the expense. What each person owes shows up here.
+            </p>
+          )}
+        </div>
+      </details>
     </section>
   );
   const names = (list: string[]) =>
@@ -806,6 +824,8 @@ export default function Trips({
               ctx={ctx}
               editId={groupEdit?.entryId}
               onEditHandled={onGroupEditHandled}
+              receiptId={groupReceipt?.entryId}
+              onReceiptHandled={onGroupReceiptHandled}
               add={!!expense}
               closeAdd={() => setExpense(null)}
               openBooking={picking}
@@ -979,6 +999,19 @@ export default function Trips({
           catName={catName}
           act={act}
           onClose={() => setPicking(false)}
+          onPickShare={(entry) => {
+            setPicking(false);
+            setLegacyReceipt(entry);
+          }}
+        />
+      )}
+      {trip && !trip.group_currency && legacyReceipt && (
+        <LegacyTripReceiptDialog
+          trip={trip}
+          ctx={ctx}
+          booking={legacyReceipt}
+          onClose={() => setLegacyReceipt(null)}
+          onSaved={() => setLegacyReceipt(null)}
         />
       )}
       {trip && sm && (
@@ -1006,6 +1039,7 @@ function BookingPicker({
   catName,
   act,
   onClose,
+  onPickShare,
 }: {
   open: boolean;
   trip: Trip;
@@ -1013,9 +1047,13 @@ function BookingPicker({
   catName: (id: string | null | undefined) => string;
   act: Act;
   onClose: () => void;
+  onPickShare: (entry: Tx) => void;
 }) {
-  const list = (bookable(trip, entries) as Tx[]).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const list = (bookable(trip, entries) as Tx[])
+    .filter((entry) => !isSharedTripReceipt(entry) || canLinkTripReceipt(entry))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
   const add = (t: Tx) => {
+    if (isSharedTripReceipt(t)) return onPickShare(t);
     const db = createClient();
     void act(
       () => db.rpc("tag_trip", { p_tx: t.id, p_trip: trip.id }),
@@ -1042,28 +1080,33 @@ function BookingPicker({
       </p>
       {list.length ? (
         <div className="flex flex-col">
-          {list.map((t) => (
-            <div
-              key={t.id}
-              className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0"
-              data-testid="bookable"
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-semibold">{t.note || catName(t.category_id)}</span>
-                <span className="truncate text-[13px] text-muted">
-                  {shortDate(t.date)} · {catName(t.category_id)}
-                </span>
-              </span>
-              <span className="tabular flex-none font-bold">{inr(Number(t.amount))}</span>
-              <button
-                type="button"
-                onClick={() => add(t)}
-                className="h-10 flex-none cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-lime hover:bg-lime-soft"
+          {list.map((t) => {
+            const { shared, total, currency } = receiptAmounts(t, "");
+            return (
+              <div
+                key={t.id}
+                className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0"
+                data-testid="bookable"
               >
-                Add
-              </button>
-            </div>
-          ))}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-semibold">{t.note || catName(t.category_id)}</span>
+                  <span className="truncate text-[13px] text-muted">
+                    {shortDate(t.date)} · {catName(t.category_id)}
+                  </span>
+                </span>
+                <span className="tabular flex-none font-bold">
+                  {shared ? `Your share ${formatTrimmed(total, currency)}` : inr(Number(t.amount))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => add(t)}
+                  className="h-10 flex-none cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:border-lime hover:bg-lime-soft"
+                >
+                  Add
+                </button>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <span className="text-sm text-muted">No other expenses in that window.</span>

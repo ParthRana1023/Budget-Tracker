@@ -50,7 +50,10 @@ import { bankEntries, cashInHand, cashTracked } from "@/lib/cash.mjs";
 import { bankGap, seenBy, trackedBalance, whenSaid } from "@/lib/accountBalance.mjs";
 import Investments, { InvestmentsCard } from "./dashboard/Investments";
 import Trips, { TripsCard } from "./dashboard/Trips";
-import { goalHeld, openTrips, statusOf, summarize } from "@/lib/trips.mjs";
+import { GroupExpenseSheet } from "./dashboard/GroupTrip";
+import { bookable, goalHeld, openTrips, statusOf, summarize } from "@/lib/trips.mjs";
+import { canLinkTripReceipt, isSharedTripReceipt } from "@/lib/tripSettlement.mjs";
+import { LegacyTripReceiptDialog } from "./dashboard/TripBookingPicker";
 import { bankMoves, valueOf } from "@/lib/investments.mjs";
 import { savingsPool } from "@/lib/savings.mjs";
 import SafeToSpend from "./dashboard/SafeToSpend";
@@ -310,6 +313,8 @@ export default function DashboardClient(props: DashboardClientProps) {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
   const [groupEdit, setGroupEdit] = useState<{ tripId: string; entryId: string } | null>(null);
+  const [groupReceipt, setGroupReceipt] = useState<{ tripId: string; entryId: string } | null>(null);
+  const [tripLink, setTripLink] = useState<{ trip: Trip; entry: Tx } | null>(null);
   // Record reimbursement for everyday expenses (Ledger).
   const [reimb, setReimb] = useState<ReimburseOpen | null>(null);
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
@@ -1349,12 +1354,17 @@ export default function DashboardClient(props: DashboardClientProps) {
     toast(`Exported ${transactions.length} entries as CSV`);
   };
 
+  const eligibleReceiptTrips =
+    editing && canLinkTripReceipt(editing)
+      ? trips.filter((trip) => !trip.ended_at && bookable(trip, [editing]).length)
+      : [];
+
   const logDraft = (d: BankDraft, categoryId: string | null, reimburse = false) => {
     const typed = String(toMajor(d.amount, d.currency));
     if (d.kind === "credit")
       return setIncome({
         typed,
-        draft: { id: d.id, payee: d.payee, date: d.sms_date, currency: d.currency, reimburse },
+        draft: { id: d.id, amount: d.amount, payee: d.payee, date: d.sms_date, currency: d.currency, reimburse },
       });
     openExpense({
       typed,
@@ -1584,6 +1594,8 @@ export default function DashboardClient(props: DashboardClientProps) {
           <Trips
             groupEdit={groupEdit}
             onGroupEditHandled={() => setGroupEdit(null)}
+            groupReceipt={groupReceipt}
+            onGroupReceiptHandled={() => setGroupReceipt(null)}
             ctx={popupCtx}
             categoryColor={categoryColor}
             trips={trips}
@@ -2026,7 +2038,51 @@ export default function DashboardClient(props: DashboardClientProps) {
           }}
         />
       )}
-      {editing && <EditEntryDialog ctx={popupCtx} entry={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EditEntryDialog
+          ctx={popupCtx}
+          entry={editing}
+          onClose={() => setEditing(null)}
+          linkTrips={eligibleReceiptTrips}
+          onLinkTrip={(trip) => {
+            setEditing(null);
+            if (trip.group_currency || isSharedTripReceipt(editing)) {
+              setTripLink({ trip, entry: editing });
+              return;
+            }
+            const db = createClient();
+            void act(
+              () => db.rpc("tag_trip", { p_tx: editing.id, p_trip: trip.id }),
+              `Linked expense to ${trip.name}`,
+              "Couldn’t link the expense to the trip.",
+              () => db.rpc("tag_trip", { p_tx: editing.id, p_trip: null }),
+            );
+          }}
+          receiptTrips={eligibleReceiptTrips.filter((trip) => trip.group_currency)}
+          onSplitReceipt={(tripId) => {
+            setGroupReceipt({ tripId, entryId: editing.id });
+            setEditing(null);
+            go("trips");
+          }}
+        />
+      )}
+      {tripLink &&
+        (tripLink.trip.group_currency ? (
+          <GroupExpenseSheet
+            trip={tripLink.trip}
+            ctx={popupCtx}
+            booking={tripLink.entry}
+            onClose={() => setTripLink(null)}
+          />
+        ) : (
+          <LegacyTripReceiptDialog
+            trip={tripLink.trip}
+            ctx={popupCtx}
+            booking={tripLink.entry}
+            onClose={() => setTripLink(null)}
+            onSaved={() => setTripLink(null)}
+          />
+        ))}
       <ReimburseDialog state={reimb} ctx={popupCtx} act={act} onClose={() => setReimb(null)} />
       <LastCycleDialog
         open={lastOpen}
