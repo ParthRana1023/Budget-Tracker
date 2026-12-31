@@ -47,6 +47,7 @@ import { useExtraChoice } from "./ExtraChoice";
 import type { ReimburseOpen } from "./TripReimburse";
 import { inOrder, moveTo as moveId, sortDay } from "@/lib/dayOrder.mjs";
 import { dayLabel, shortDate } from "@/lib/cycle.mjs";
+import ExpenseShareDetails from "./ExpenseShareDetails";
 import { isLocked, ledgerCycles } from "@/lib/ledgerCycles.mjs";
 import type { PayDayEntry } from "@/lib/periods.mjs";
 import {
@@ -675,87 +676,92 @@ export default function Ledger({
   const owedList = (t: Tx) => {
     const names = Object.keys(t.shares ?? {});
     if (!names.length || selecting) return null;
+    const outstanding = names.reduce(
+      (total, name) => total + Math.max(0, Number(t.shares![name]) - (bb.back[t.id]?.[name] ?? 0)),
+      0,
+    );
     return (
-      <div
-        role="list"
-        aria-label={`Who owes you for ${t.note || "this expense"}`}
-        className="mb-1.5 ml-3 border-l border-line-2 pl-4"
+      <ExpenseShareDetails
+        title="Owed by"
+        total={outstanding ? `${formatTrimmed(outstanding)} to get back` : "All settled"}
       >
-        {names.map((p) => {
-          const sh = Number(t.shares![p]);
-          const back = bb.back[t.id]?.[p] ?? 0;
-          const done = back >= sh;
-          const last = bb.last[`${t.id}|${p}`] as Tx | undefined;
-          // Undo takes only the part of that payment that went to this expense.
-          const part = last ? (bb.uses[last.id]?.[t.id] ?? 0) : 0;
-          const how =
-            last &&
-            ({ upi: "UPI", cash: "cash", other: "other" } as Record<string, string>)[last.payment_method ?? "upi"];
-          return (
-            <div
-              key={p}
-              role="listitem"
-              data-testid="owed-sub"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
-            >
-              <span
-                aria-hidden
-                className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-tile-2 text-xs font-bold text-ink-2"
+        <div role="list" aria-label={`Who owes you for ${t.note || "this expense"}`}>
+          {names.map((p) => {
+            const sh = Number(t.shares![p]);
+            const back = bb.back[t.id]?.[p] ?? 0;
+            const done = back >= sh;
+            const last = bb.last[`${t.id}|${p}`] as Tx | undefined;
+            // Undo takes only the part of that payment that went to this expense.
+            const part = last ? (bb.uses[last.id]?.[t.id] ?? 0) : 0;
+            const how =
+              last &&
+              ({ upi: "UPI", cash: "cash", other: "other" } as Record<string, string>)[last.payment_method ?? "upi"];
+            return (
+              <div
+                key={p}
+                role="listitem"
+                data-testid="owed-sub"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
               >
-                {p.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="flex min-w-0 flex-[1_1_160px] flex-col">
-                <span className="text-sm font-semibold">{p}</span>
-                <span className="tabular text-xs text-pretty text-muted">
-                  Share {inr(sh)}
-                  {last && back > 0 ? ` · last paid ${shortDate(last.date)}${how ? ` by ${how}` : ""}` : ""}
+                <span
+                  aria-hidden
+                  className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-tile-2 text-xs font-bold text-ink-2"
+                >
+                  {p.slice(0, 1).toUpperCase()}
                 </span>
-              </span>
-              <span
-                className="tabular flex items-center gap-1 text-[13px] font-semibold"
-                style={{ color: done ? "var(--lime-text)" : back > 0 ? "var(--ink)" : "var(--ink-2)" }}
-              >
-                {done && <Check size={14} aria-hidden />}
-                {done ? `${inr(sh)} back` : back > 0 ? `${inr(back)} of ${inr(sh)} back` : `Owes ${inr(sh)}`}
-              </span>
-              {last && !locked(last) && act && (
-                <button
-                  type="button"
-                  aria-label={`Undo ${p}’s last payment`}
-                  onClick={() => {
-                    const db = createClient();
-                    void act(
-                      () =>
-                        db.rpc(
-                          "bulk_delete",
-                          part < Number(last.amount)
-                            ? { p_ids: [], p_shrink: [{ id: last.id, amount: Number(last.amount) - part }] }
-                            : { p_ids: [last.id] },
-                        ),
-                      `Removed ${p}’s ${inr(part)} payment`,
-                      "Couldn’t remove it. Check your connection and try again.",
-                      (snap) => db.rpc("restore_rows", { p_rows: snap }),
-                    );
-                  }}
-                  className="h-9 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-[13px] font-semibold text-ink-2 underline underline-offset-2 hover:text-ink"
+                <span className="flex min-w-0 flex-[1_1_160px] flex-col">
+                  <span className="text-sm font-semibold">{p}</span>
+                  <span className="tabular text-xs text-pretty text-muted">
+                    Share {inr(sh)}
+                    {last && back > 0 ? ` · last paid ${shortDate(last.date)}${how ? ` by ${how}` : ""}` : ""}
+                  </span>
+                </span>
+                <span
+                  className="tabular flex items-center gap-1 text-[13px] font-semibold"
+                  style={{ color: done ? "var(--lime-text)" : back > 0 ? "var(--ink)" : "var(--ink-2)" }}
                 >
-                  Undo
-                </button>
-              )}
-              {!done && onReimburse && (
-                <button
-                  type="button"
-                  aria-label={`Record ${p}’s payment`}
-                  onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "in", person: p, tx: t })}
-                  className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:bg-tile-2"
-                >
-                  Record
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  {done && <Check size={14} aria-hidden />}
+                  {done ? `${inr(sh)} back` : back > 0 ? `${inr(back)} of ${inr(sh)} back` : `Owes ${inr(sh)}`}
+                </span>
+                {last && !locked(last) && act && (
+                  <button
+                    type="button"
+                    aria-label={`Undo ${p}’s last payment`}
+                    onClick={() => {
+                      const db = createClient();
+                      void act(
+                        () =>
+                          db.rpc(
+                            "bulk_delete",
+                            part < Number(last.amount)
+                              ? { p_ids: [], p_shrink: [{ id: last.id, amount: Number(last.amount) - part }] }
+                              : { p_ids: [last.id] },
+                          ),
+                        `Removed ${p}’s ${inr(part)} payment`,
+                        "Couldn’t remove it. Check your connection and try again.",
+                        (snap) => db.rpc("restore_rows", { p_rows: snap }),
+                      );
+                    }}
+                    className="h-9 cursor-pointer rounded-full border-0 bg-transparent px-2.5 text-[13px] font-semibold text-ink-2 underline underline-offset-2 hover:text-ink"
+                  >
+                    Undo
+                  </button>
+                )}
+                {!done && onReimburse && (
+                  <button
+                    type="button"
+                    aria-label={`Record ${p}’s payment`}
+                    onClick={() => onReimburse({ trip: EVERYDAY_TRIP, dir: "in", person: p, tx: t })}
+                    className="h-9 cursor-pointer rounded-full border border-line-2 bg-transparent px-3.5 text-[13px] font-semibold text-ink hover:bg-tile-2"
+                  >
+                    Record
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </ExpenseShareDetails>
     );
   };
 

@@ -130,6 +130,12 @@ test("everyday expense others owe part of: record, spill over, undo, edit, extra
   const sub = page.getByTestId("owed-sub");
   await expect(sub).toHaveCount(2);
   await expect(sub.filter({ hasText: "Riya" })).toContainText("Owes ₹800");
+  const owedBy = page.locator("summary").filter({ hasText: "Owed by" });
+  await owedBy.click();
+  await expect(owedBy).toContainText("₹1,600 to get back");
+  await expect(sub.first()).toBeHidden();
+  await owedBy.press("Enter");
+  await expect(sub.first()).toBeVisible();
 
   // ₹1,000 from Riya: her ₹800, the other ₹200 for Arjun.
   await page.getByRole("button", { name: "Record reimbursement ₹1,600 owed" }).click();

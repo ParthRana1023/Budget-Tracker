@@ -73,6 +73,13 @@ test("trips: new goal trip, split expense, record payment, end trip with the lef
   );
   await expect(page.getByTestId("trip-row")).toContainText("Beach dinner");
   await expect(page.getByTestId("trip-row")).toContainText("Yours ₹1,000");
+  const tripExpense = page.getByTestId("trip-row").filter({ hasText: "Beach dinner" });
+  const expenseShares = tripExpense.locator("summary").filter({ hasText: "Owed by" });
+  await expenseShares.click();
+  await expect(expenseShares).toContainText("₹2,000 to get back");
+  await expect(tripExpense.getByRole("list")).toBeHidden();
+  await expenseShares.press("Enter");
+  await expect(tripExpense.getByRole("list")).toBeVisible();
 
   // Rohan pays back his ₹1,000.
   const owed = page.getByRole("region", { name: "Owed to you" });

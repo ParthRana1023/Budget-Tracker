@@ -38,6 +38,7 @@ import { AllTrips, TripAnalysis } from "./TripCharts";
 import type { CategoryChartColor } from "@/lib/chartColors.mjs";
 import ReimburseDialog, { type ReimburseOpen } from "./TripReimburse";
 import GroupTrip from "./GroupTrip";
+import ExpenseShareDetails from "./ExpenseShareDetails";
 import { LegacyTripReceiptDialog, receiptAmounts } from "./TripBookingPicker";
 import { canLinkTripReceipt, isSharedTripReceipt } from "@/lib/tripSettlement.mjs";
 import CountUp from "@/components/ui/CountUp";
@@ -318,37 +319,48 @@ export default function Trips({
       const paid = ob.back[t.id]?.[t.paid_by] ?? 0;
       const done = paid >= sh;
       return (
-        <div role="list" className="ml-3 border-l border-line-2 pl-4">
-          {subRow(
-            t.paid_by,
-            `${t.paid_by} paid`,
-            `${inr(Number(t.amount))} in all · your share ${inr(sh)}${paid > 0 ? paidLine(ob.last[`${t.id}|${t.paid_by}`] as Tx, done) : ""}`,
-            done ? "✓ Paid back" : paid > 0 ? `${inr(paid)} of ${inr(sh)} paid` : `You owe ${inr(sh)}`,
-            done ? "var(--lime-text)" : "var(--warn)",
-            done ? undefined : ["Pay back", () => setPaying({ trip: from, dir: "out", person: t.paid_by!, tx: t })],
-          )}
-        </div>
+        <ExpenseShareDetails title="You owe" total={done ? "Paid back" : `${formatTrimmed(sh - paid)} to pay back`}>
+          <div role="list" aria-label="What you owe on this expense">
+            {subRow(
+              t.paid_by,
+              `${t.paid_by} paid`,
+              `${inr(Number(t.amount))} in all · your share ${inr(sh)}${paid > 0 ? paidLine(ob.last[`${t.id}|${t.paid_by}`] as Tx, done) : ""}`,
+              done ? "✓ Paid back" : paid > 0 ? `${inr(paid)} of ${inr(sh)} paid` : `You owe ${inr(sh)}`,
+              done ? "var(--lime-text)" : "var(--warn)",
+              done ? undefined : ["Pay back", () => setPaying({ trip: from, dir: "out", person: t.paid_by!, tx: t })],
+            )}
+          </div>
+        </ExpenseShareDetails>
       );
     }
     const names = Object.keys(t.shares ?? {});
     if (!names.length) return null;
     const bb = backByTx(from, entries);
+    const outstanding = names.reduce(
+      (total, name) => total + Math.max(0, Number(t.shares![name]) - (bb.back[t.id]?.[name] ?? 0)),
+      0,
+    );
     return (
-      <div role="list" className="ml-3 border-l border-line-2 pl-4">
-        {names.map((p) => {
-          const sh = Number(t.shares![p]);
-          const back = bb.back[t.id]?.[p] ?? 0;
-          const done = back >= sh;
-          return subRow(
-            p,
-            p,
-            `Share ${inr(sh)}${back > 0 ? paidLine(bb.last[`${t.id}|${p}`] as Tx, done) : ""}`,
-            done ? `✓ ${inr(sh)} back` : back > 0 ? `${inr(back)} of ${inr(sh)} back` : `Owes ${inr(sh)}`,
-            done ? "var(--lime-text)" : back > 0 ? "var(--ink)" : "var(--ink-2)",
-            done ? undefined : ["Record", () => setPaying({ trip: from, dir: "in", person: p, tx: t })],
-          );
-        })}
-      </div>
+      <ExpenseShareDetails
+        title="Owed by"
+        total={outstanding ? `${formatTrimmed(outstanding)} to get back` : "All settled"}
+      >
+        <div role="list" aria-label="Who owes you for this expense">
+          {names.map((p) => {
+            const sh = Number(t.shares![p]);
+            const back = bb.back[t.id]?.[p] ?? 0;
+            const done = back >= sh;
+            return subRow(
+              p,
+              p,
+              `Share ${inr(sh)}${back > 0 ? paidLine(bb.last[`${t.id}|${p}`] as Tx, done) : ""}`,
+              done ? `✓ ${inr(sh)} back` : back > 0 ? `${inr(back)} of ${inr(sh)} back` : `Owes ${inr(sh)}`,
+              done ? "var(--lime-text)" : back > 0 ? "var(--ink)" : "var(--ink-2)",
+              done ? undefined : ["Record", () => setPaying({ trip: from, dir: "in", person: p, tx: t })],
+            );
+          })}
+        </div>
+      </ExpenseShareDetails>
     );
   };
 

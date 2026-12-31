@@ -16,6 +16,7 @@ import {
 } from "@/lib/tripSettlement.mjs";
 import { SplitAllocation } from "../MoneySplit";
 import Dialog from "../ui/Dialog";
+import ExpenseShareDetails from "./ExpenseShareDetails";
 import TripBookingPicker, { receiptAmounts, tripReceipts, TripReceiptPortion } from "./TripBookingPicker";
 import { categoryButtonStyle, FIELD } from "./popups/parts";
 import { categoryChartColors } from "@/lib/chartColors.mjs";
@@ -215,40 +216,50 @@ export default function GroupTrip({
       <h2 className="m-0 font-serif text-[28px]">{heading}</h2>
       {list.length ? (
         <ul className="m-0 list-none p-0">
-          {list.map((e) => (
-            <li
-              key={e.id}
-              data-testid="trip-row"
-              className="flex flex-wrap items-center gap-2 border-t border-line py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{e.details.note}</div>
-                <div className="text-sm text-muted">
-                  {shortDate(e.date)} · Paid by {data.members[e.from_member]} · Yours {money(e.shares?.you ?? 0)}
+          {list.map((e) => {
+            const shares = Object.entries(e.shares ?? {}).filter(([, share]) => share > 0);
+            return (
+              <li
+                key={e.id}
+                data-testid="trip-row"
+                className="flex flex-wrap items-center gap-2 border-t border-line py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{e.details.note}</div>
+                  <div className="text-sm text-muted">
+                    {shortDate(e.date)} · Paid by {data.members[e.from_member]} · Yours {money(e.shares?.you ?? 0)}
+                  </div>
                 </div>
-                <div className="text-sm text-muted">
-                  {Object.entries(e.shares ?? {})
-                    .map(([id, share]) => `${data.members[id]} ${money(share)}`)
-                    .join(" · ")}
-                </div>
-              </div>
-              <span className="tabular font-semibold">{money(e.amount)}</span>
-              {!trip.ended_at && (
-                <>
-                  <button className={BUTTON} aria-label={`Edit ${e.details.note}`} onClick={() => setEditing(e)}>
-                    Edit
-                  </button>
-                  <button
-                    className={BUTTON}
-                    aria-label={`Remove ${e.details.note} from the trip`}
-                    onClick={() => setRemoving(e)}
-                  >
-                    Remove
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
+                <span className="tabular font-semibold">{money(e.amount)}</span>
+                {!trip.ended_at && (
+                  <>
+                    <button className={BUTTON} aria-label={`Edit ${e.details.note}`} onClick={() => setEditing(e)}>
+                      Edit
+                    </button>
+                    <button
+                      className={BUTTON}
+                      aria-label={`Remove ${e.details.note} from the trip`}
+                      onClick={() => setRemoving(e)}
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+                {shares.some(([id]) => id !== "you") && (
+                  <div className="basis-full">
+                    <ExpenseShareDetails
+                      title="Cost shares"
+                      total={`${shares.length} ${shares.length === 1 ? "person" : "people"}`}
+                    >
+                      <p className="m-0 py-1 text-sm text-muted">
+                        {shares.map(([id, share]) => `${data.members[id]} ${money(share)}`).join(" · ")}
+                      </p>
+                    </ExpenseShareDetails>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="m-0 text-sm text-muted">
